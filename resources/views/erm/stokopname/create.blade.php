@@ -341,6 +341,7 @@
                         <option value="">All</option>
                         <option value="with">Selisih belum terjelaskan</option>
                         <option value="without">Sesuai / sudah terjelaskan</option>
+                        <option value="belum_ada">Belum dihitung, stok sistem ada (jadi selisih jika dijadikan 0)</option>
                     </select>
 
                     <label class="mr-2 ml-2" for="filterKategori" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Kategori:</label>

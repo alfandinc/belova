@@ -1099,6 +1099,10 @@ class StokOpnameController extends Controller
                 $query->whereRaw($adjustExpr . ' <> 0');
             } elseif ($filterSelisih === 'without') {
                 $query->whereRaw($adjustExpr . ' = 0');
+            } elseif ($filterSelisih === 'belum_ada') {
+                // Not counted yet while the system still has stok: becomes selisih if made 0 at Submit
+                $query->whereNull('erm_stok_opname_items.stok_fisik')
+                    ->whereRaw('ABS(erm_stok_opname_items.stok_sistem) >= 0.000001');
             }
             if (!empty($filterKategori)) {
                 $query->where('erm_obat.kategori', $filterKategori);
