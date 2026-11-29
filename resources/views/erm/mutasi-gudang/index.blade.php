@@ -90,7 +90,7 @@
                                 <select name="gudang_asal_id" id="gudang_asal_id" class="form-control" required>
                                     <option value="">Pilih Gudang Asal</option>
                                     @foreach($gudangTransfer as $gudang)
-                                        <option value="{{ $gudang->id }}">{{ $gudang->nama }}</option>
+                                        <option value="{{ $gudang->id }}">{{ $gudang->nama }}{{ (int) $gudang->id === (int) $expiredGudangId ? ' (Gudang ED)' : '' }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -101,7 +101,7 @@
                                 <select name="gudang_tujuan_id" id="gudang_tujuan_id" class="form-control" required>
                                     <option value="">Pilih Gudang Tujuan</option>
                                     @foreach($gudangTransfer as $gudang)
-                                        <option value="{{ $gudang->id }}">{{ $gudang->nama }}</option>
+                                        <option value="{{ $gudang->id }}">{{ $gudang->nama }}{{ (int) $gudang->id === (int) $expiredGudangId ? ' (Gudang ED)' : '' }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -125,6 +125,11 @@
                     <div class="d-flex flex-wrap justify-content-between align-items-center">
                         <button type="button" id="add-item" class="btn btn-sm btn-outline-primary mb-2"><i class="fas fa-plus"></i> Tambah Obat</button>
                         <small class="text-muted mb-2" id="item-summary"></small>
+                    </div>
+                    <div class="form-group mt-3 mb-2">
+                        <label for="mutasi_keterangan" class="mb-1">4. Catatan <span class="text-danger d-none" id="catatan-wajib">* wajib (gudang ED)</span></label>
+                        <textarea id="mutasi_keterangan" class="form-control" rows="2" maxlength="1000" placeholder="Opsional"></textarea>
+                        <small class="text-danger d-none" id="catatan-ed-info"><i class="fas fa-exclamation-triangle"></i> Transfer ini melibatkan gudang ED. Tulis alasannya, mis. batch salah dikarantina / ED keliru input.</small>
                     </div>
                     <small class="text-muted d-block">Tips: tekan <kbd>Enter</kbd> di kolom jumlah untuk menambah baris obat berikutnya. Stok yang tampil adalah semua stok di gudang asal; obat dengan stok ED diberi tanda <span class="badge badge-danger">ED</span>. Batch layak pakai diambil dulu, batch ED hanya bila jumlahnya melebihi stok layak pakai.</small>
                 </div>
@@ -349,6 +354,18 @@ $(document).ready(function() {
         width: '100%'
     });
 
+    // Gudang ED as source or destination: the catatan becomes required
+    var GUDANG_ED_ID = @json($expiredGudangId ? (string) $expiredGudangId : null);
+    function libatkanGudangEd() {
+        return !!GUDANG_ED_ID && ($('#gudang_asal_id').val() === GUDANG_ED_ID || $('#gudang_tujuan_id').val() === GUDANG_ED_ID);
+    }
+    function syncCatatanWajib() {
+        var wajib = libatkanGudangEd();
+        $('#catatan-wajib, #catatan-ed-info').toggleClass('d-none', !wajib);
+        $('#mutasi_keterangan').attr('placeholder', wajib ? 'Alasan transfer dari / ke gudang ED' : 'Opsional');
+    }
+    $('#gudang_asal_id, #gudang_tujuan_id').on('change', syncCatatanWajib);
+
     // A gudang cannot be both source and destination
     function syncTujuanOptions() {
         var asal = $('#gudang_asal_id').val();
@@ -521,6 +538,7 @@ $(document).ready(function() {
         $('#form-mutasi')[0].reset();
         $('#gudang_asal_id, #gudang_tujuan_id').val('').trigger('change.select2');
         syncTujuanOptions();
+        syncCatatanWajib();
         lastGudangAsal = '';
         $('#mutasi-items-table tbody').empty();
         addItemRow();
@@ -611,8 +629,13 @@ $(document).ready(function() {
 
         if (problem) return notifyWarning(problem);
         if (!items.length) return notifyWarning('Tambahkan minimal satu obat.');
+        if (libatkanGudangEd() && $.trim($('#mutasi_keterangan').val()).length < 5) {
+            $('#mutasi_keterangan').focus();
+            return notifyWarning('Transfer dari / ke gudang ED wajib diisi catatan alasannya (minimal 5 karakter).');
+        }
 
-        if (edItems.length) {
+        // Moving into the gudang ED is the point, so no "stok ED" warning there
+        if (edItems.length && $('#gudang_tujuan_id').val() !== GUDANG_ED_ID) {
             Swal.fire({
                 icon: 'warning',
                 title: 'Transfer stok yang sudah ED?',
@@ -636,7 +659,7 @@ $(document).ready(function() {
         $.ajax({
             url: form.attr('action'),
             type: 'POST',
-            data: { _token: CSRF, gudang_asal_id: gudangAsal, gudang_tujuan_id: gudangTujuan, items: items }
+            data: { _token: CSRF, gudang_asal_id: gudangAsal, gudang_tujuan_id: gudangTujuan, items: items, keterangan: $.trim($('#mutasi_keterangan').val()) }
         }).done(function(response) {
             $('#modalMutasi').modal('hide');
             table.draw(false);

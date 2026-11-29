@@ -124,15 +124,13 @@ class MutasiGudangController extends Controller
     public function index()
     {
         $gudangs = Gudang::orderBy('nama')->get();
-        // The gudang expired is neither a source nor a destination of a transfer
+        // The gudang expired may be a source or destination, but then the catatan is required
         $expiredGudangId = app(GudangExpiredService::class)->gudangId();
-        $gudangTransfer = $gudangs->reject(function ($g) use ($expiredGudangId) {
-            return $expiredGudangId && (int) $g->id === (int) $expiredGudangId;
-        })->values();
+        $gudangTransfer = $gudangs;
 
         $canRequest = MutasiAkses::canAny(MutasiAkses::MUTASI_GUDANG, 'request');
 
-        return view('erm.mutasi-gudang.index', compact('gudangs', 'gudangTransfer', 'canRequest'));
+        return view('erm.mutasi-gudang.index', compact('gudangs', 'gudangTransfer', 'canRequest', 'expiredGudangId'));
     }
 
     public function data(Request $request)
@@ -333,6 +331,7 @@ class MutasiGudangController extends Controller
             'items.*.obat_id' => 'required|exists:erm_obat,id',
             'items.*.jumlah' => 'required|numeric|min:0.01',
             'items.*.keterangan' => 'nullable|string|max:255',
+            'keterangan' => 'nullable|string|max:1000',
         ], [
             'gudang_tujuan_id.different' => 'Gudang tujuan tidak boleh sama dengan gudang asal.',
             'items.required' => 'Tambahkan minimal satu obat.',
@@ -349,12 +348,11 @@ class MutasiGudangController extends Controller
             // Begin first: the catch below rolls back, and must only undo this method's own transaction
             DB::beginTransaction();
 
-            // Stok in the gudang expired may only leave through Retur Pembelian or Pemusnahan,
-            // and usable stok must not be sent there
+            // A transfer out of or into the gudang expired needs a catatan (the reason)
             $expiredService = app(GudangExpiredService::class);
-            $expiredService->assertBukanGudangExpired($request->gudang_asal_id, 'dimutasi ke gudang lain');
-            if ($expiredService->isGudangExpired($request->gudang_tujuan_id)) {
-                throw new \Exception('Gudang ED tidak bisa menjadi tujuan transfer. Pindahkan batch kadaluarsa lewat Manajemen Stok (Pindah ke Gudang ED).');
+            if (($expiredService->isGudangExpired($request->gudang_asal_id) || $expiredService->isGudangExpired($request->gudang_tujuan_id))
+                && mb_strlen(trim((string) $request->keterangan)) < 5) {
+                throw new \Exception('Transfer dari / ke gudang ED wajib diisi catatan alasannya (minimal 5 karakter).');
             }
 
             // One line per obat: the same obat entered twice is summed before the stok check
@@ -386,7 +384,7 @@ class MutasiGudangController extends Controller
                 'nomor_mutasi' => $this->nomorMutasi(),
                 'gudang_asal_id' => $request->gudang_asal_id,
                 'gudang_tujuan_id' => $request->gudang_tujuan_id,
-                'keterangan' => $request->keterangan ?: null,
+                'keterangan' => trim((string) $request->keterangan) ?: null,
                 'status' => 'pending',
                 'requested_by' => Auth::id(),
             ]);
@@ -514,12 +512,8 @@ class MutasiGudangController extends Controller
                 throw new \Exception($this->decideError($mutasi));
             }
 
-            // Re-checked at approval: requests created before these rules may still involve the gudang expired
-            $expiredService = app(GudangExpiredService::class);
-            $expiredService->assertBukanGudangExpired($mutasi->gudang_asal_id, 'dimutasi ke gudang lain');
-            if ($expiredService->isGudangExpired($mutasi->gudang_tujuan_id)) {
-                throw new \Exception('Gudang ED tidak bisa menjadi tujuan transfer. Tolak transfer ini dan pindahkan batch kadaluarsa lewat Manajemen Stok.');
-            }
+            // Into the gudang expired: expired batches go first; otherwise usable batches first
+            $keGudangEd = app(GudangExpiredService::class)->isGudangExpired($mutasi->gudang_tujuan_id);
 
             $stokService = app(StokService::class);
             $gudangAsal = $mutasi->gudangAsal->nama;
@@ -536,7 +530,7 @@ class MutasiGudangController extends Controller
                 $stokGudangList = ObatStokGudang::where('obat_id', $item->obat_id)
                     ->where('gudang_id', $mutasi->gudang_asal_id)
                     ->where('stok', '>', 0)
-                    ->orderByRaw(ObatStokGudang::sqlSudahEd())
+                    ->orderByRaw(ObatStokGudang::sqlSudahEd() . ($keGudangEd ? ' DESC' : ''))
                     ->urutFefo()
                     ->lockForUpdate()
                     ->get();
