@@ -84,17 +84,50 @@ class StokOpnameController extends Controller
      * Fill stok fisik 0 on every uncounted item whose stok sistem is 0, so "Belum Dihitung"
      * only lists obat that still have stok. Stok does not change (0 -> 0).
      */
-    public function isiNolStokSistemNol($id)
+    /**
+     * Preview for "Isi 0": the uncounted items with stok sistem 0 that would be filled.
+     */
+    public function isiNolStokSistemNolPreview($id)
+    {
+        $stokOpname = StokOpname::findOrFail($id);
+        $rows = DB::table('erm_stok_opname_items as i')
+            ->leftJoin('erm_obat as o', 'i.obat_id', '=', 'o.id')
+            ->where('i.stok_opname_id', $stokOpname->id)
+            ->whereNull('i.stok_fisik')
+            ->whereRaw('ABS(i.stok_sistem) < 0.000001')
+            ->orderBy('o.nama')
+            ->select('o.nama', 'o.status_aktif', DB::raw("COALESCE(NULLIF(o.satuan_stok, ''), o.satuan) as satuan"))
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'jumlah' => $rows->count(),
+            'data' => $rows->map(fn ($r) => [
+                'nama' => $r->nama ?? '-',
+                'satuan' => $r->satuan,
+                'nonaktif' => (int) $r->status_aktif === 0,
+            ])->values(),
+        ]);
+    }
+
+    public function isiNolStokSistemNol(Request $request, $id)
     {
         $stokOpname = StokOpname::findOrFail($id);
         if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
             return $blocked;
         }
-        // No temuan can exist on an uncounted item, so selisih = 0 - 0 = 0
-        $jumlah = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
+        $query = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
             ->whereNull('stok_fisik')
-            ->whereRaw('ABS(stok_sistem) < 0.000001')
-            ->update(['stok_fisik' => 0, 'selisih' => 0]);
+            ->whereRaw('ABS(stok_sistem) < 0.000001');
+        // Apply only what the preview showed; if someone filled items meanwhile, ask to look again
+        if ($request->filled('jumlah') && (int) $request->input('jumlah') !== (clone $query)->count()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Daftar obat berubah sejak preview dibuka. Klik Isi 0 lagi untuk melihat daftar terbaru.',
+            ], 409);
+        }
+        // No temuan can exist on an uncounted item, so selisih = 0 - 0 = 0
+        $jumlah = $query->update(['stok_fisik' => 0, 'selisih' => 0]);
 
         return response()->json([
             'success' => true,

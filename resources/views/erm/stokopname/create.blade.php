@@ -637,18 +637,40 @@ $(function () {
     // Fill stok fisik 0 on every uncounted item whose stok sistem is 0 (stok does not change)
     $('#isiNolStokNolBtn').on('click', function(e) {
         e.preventDefault();
+        // Preview first: list the obat that would be filled, then confirm
+        $.get("{{ route('erm.stokopname.isiNolStokSistemNolPreview', $stokOpname->id) }}")
+        .fail(function(xhr) {
+            Swal.fire({type: 'error', icon: 'error', title: 'Gagal', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memuat daftar obat.'});
+        })
+        .done(function(prev) {
+        var jumlah = prev.jumlah || 0;
+        if (jumlah === 0) {
+            Swal.fire({type: 'info', icon: 'info', title: 'Tidak ada yang perlu diisi', text: 'Tidak ada obat dengan stok sistem 0 yang stok fisiknya masih kosong.'});
+            return;
+        }
+        var rows = (prev.data || []).map(function(n, i) {
+            return '<tr><td class="text-right text-muted">' + (i + 1) + '</td><td>' + esc(n.nama)
+                + (n.nonaktif ? ' <span class="badge badge-secondary">nonaktif</span>' : '') + '</td>'
+                + '<td class="text-right">0' + (n.satuan ? ' <small class="text-muted">' + esc(n.satuan) + '</small>' : '') + '</td>'
+                + '<td class="text-right"><strong>0</strong></td></tr>';
+        }).join('');
         Swal.fire({
             type: 'question',
             icon: 'question',
-            title: 'Isi stok fisik 0?',
-            html: 'Semua obat yang <strong>stok sistemnya 0</strong> dan stok fisiknya masih kosong akan diisi <strong>0</strong>. Stoknya tidak berubah. '
-                + 'Jika ada yang ternyata fisiknya ada, ubah angkanya setelah ini.',
+            width: 700,
+            title: 'Isi stok fisik 0 untuk ' + jumlah + ' obat?',
+            html: '<div class="text-left" style="font-size:13px;">'
+                + 'Obat berikut <strong>stok sistemnya 0</strong> dan stok fisiknya masih kosong. Stoknya tidak berubah. '
+                + 'Jika ada yang ternyata fisiknya ada, ubah angkanya setelah ini.'
+                + '<div style="max-height:300px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-0" style="background:#fff;">'
+                + '<thead><tr><th class="text-right">#</th><th>Obat</th><th class="text-right">Stok Sistem</th><th class="text-right">Stok Fisik</th></tr></thead>'
+                + '<tbody>' + rows + '</tbody></table></div></div>',
             showCancelButton: true,
-            confirmButtonText: 'Ya, isi 0',
+            confirmButtonText: 'Ya, isi 0 (' + jumlah + ' obat)',
             cancelButtonText: 'Batal'
         }).then(function(r) {
             if (!r.value) return;
-            $.post("{{ route('erm.stokopname.isiNolStokSistemNol', $stokOpname->id) }}", {_token: '{{ csrf_token() }}'})
+            $.post("{{ route('erm.stokopname.isiNolStokSistemNol', $stokOpname->id) }}", {_token: '{{ csrf_token() }}', jumlah: jumlah})
                 .done(function(res) {
                     Swal.fire({type: 'success', icon: 'success', title: 'Selesai', text: res.message, timer: 1800, showConfirmButton: false});
                     table.ajax.reload(null, false);
@@ -657,6 +679,7 @@ $(function () {
                 .fail(function(xhr) {
                     Swal.fire({type: 'error', icon: 'error', title: 'Gagal', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal mengisi 0.'});
                 });
+        });
         });
     });
 
