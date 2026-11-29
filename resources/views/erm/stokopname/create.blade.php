@@ -227,6 +227,11 @@
                             @if($stokOpname->status !== 'proses') style="display:none;" @endif>
                             <i class="fa fa-plus"></i> Tambah Item
                         </button>
+                        <button type="button" class="btn btn-outline-secondary mr-2" id="isiNolStokNolBtn"
+                            title="Isi stok fisik 0 untuk semua obat yang stok sistemnya 0 dan belum diisi"
+                            @if($stokOpname->status !== 'proses') style="display:none;" @endif>
+                            <i class="fa fa-magic"></i> Isi 0 (stok sistem 0)
+                        </button>
                         @php
                             $hasItems = $items->count() > 0;
                             $isCompleted = in_array($stokOpname->status, ['selesai', 'batal'], true);
@@ -627,6 +632,32 @@ $(function () {
     // Reload table when filter changes
     $('#filterSelisih, #filterKategori, #filterMetode, #filterExpYear, #filterStokFisik, #sembunyikanNonaktif').on('change', function() {
         table.ajax.reload();
+    });
+
+    // Fill stok fisik 0 on every uncounted item whose stok sistem is 0 (stok does not change)
+    $('#isiNolStokNolBtn').on('click', function(e) {
+        e.preventDefault();
+        Swal.fire({
+            type: 'question',
+            icon: 'question',
+            title: 'Isi stok fisik 0?',
+            html: 'Semua obat yang <strong>stok sistemnya 0</strong> dan stok fisiknya masih kosong akan diisi <strong>0</strong>. Stoknya tidak berubah. '
+                + 'Jika ada yang ternyata fisiknya ada, ubah angkanya setelah ini.',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, isi 0',
+            cancelButtonText: 'Batal'
+        }).then(function(r) {
+            if (!r.value) return;
+            $.post("{{ route('erm.stokopname.isiNolStokSistemNol', $stokOpname->id) }}", {_token: '{{ csrf_token() }}'})
+                .done(function(res) {
+                    Swal.fire({type: 'success', icon: 'success', title: 'Selesai', text: res.message, timer: 1800, showConfirmButton: false});
+                    table.ajax.reload(null, false);
+                    syncTotals();
+                })
+                .fail(function(xhr) {
+                    Swal.fire({type: 'error', icon: 'error', title: 'Gagal', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal mengisi 0.'});
+                });
+        });
     });
 
     // Update summary counts (total items & items with selisih)
@@ -1128,6 +1159,7 @@ $(function () {
                         // Status is now 'proses': Submit and Tambah Item become available
                         $('#updateStockBtn').show().prop('disabled', false);
                         $('#addItemBtn').show();
+                        $('#isiNolStokNolBtn').show();
                         // Update header to 'proses' (yellow) and update status text
                         $('#stokOpnameHeader').removeClass('bg-primary bg-success bg-warning text-white text-dark').addClass('bg-warning text-dark');
                         var newStatus = (res.status || 'proses').toUpperCase();

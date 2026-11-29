@@ -79,6 +79,29 @@ class StokOpnameController extends Controller
             'totalItems' => $items->count(),
         ];
     }
+
+    /**
+     * Fill stok fisik 0 on every uncounted item whose stok sistem is 0, so "Belum Dihitung"
+     * only lists obat that still have stok. Stok does not change (0 -> 0).
+     */
+    public function isiNolStokSistemNol($id)
+    {
+        $stokOpname = StokOpname::findOrFail($id);
+        if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
+            return $blocked;
+        }
+        // No temuan can exist on an uncounted item, so selisih = 0 - 0 = 0
+        $jumlah = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
+            ->whereNull('stok_fisik')
+            ->whereRaw('ABS(stok_sistem) < 0.000001')
+            ->update(['stok_fisik' => 0, 'selisih' => 0]);
+
+        return response()->json([
+            'success' => true,
+            'jumlah' => $jumlah,
+            'message' => $jumlah . ' obat dengan stok sistem 0 diisi stok fisik 0.',
+        ]);
+    }
     /**
      * Inline update stok fisik and recalculate selisih
      */
