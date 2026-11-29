@@ -376,6 +376,13 @@
                         <option value="nonzero">Stok fisik &gt; 0</option>
                     </select>
 
+                    <div class="custom-control custom-checkbox ml-2" title="Obat nonaktif masuk opname hanya karena stoknya belum 0. Jika tidak diisi, saat Submit bisa dijadikan 0.">
+                        <input type="checkbox" class="custom-control-input" id="sembunyikanNonaktif" checked>
+                        <label class="custom-control-label" for="sembunyikanNonaktif" style="font-size:0.85rem; color:#6c757d; text-transform:none;">
+                            Sembunyikan obat nonaktif <span id="jumlahNonaktifText"></span>
+                        </label>
+                    </div>
+
                     {{-- Sync button commented out --}}
                 </div>
             </div>
@@ -540,6 +547,7 @@ $(function () {
                 d.filter_metode = $('#filterMetode').val();
                 d.filter_exp_year = $('#filterExpYear').val();
                 d.filter_stok_fisik = $('#filterStokFisik').val();
+                d.sembunyikan_nonaktif = $('#sembunyikanNonaktif').is(':checked') ? '1' : '0';
             }
         },
         // Default order: Selisih column (index 6) ascending so biggest negative values appear first
@@ -617,7 +625,7 @@ $(function () {
     });
 
     // Reload table when filter changes
-    $('#filterSelisih, #filterKategori, #filterMetode, #filterExpYear, #filterStokFisik').on('change', function() {
+    $('#filterSelisih, #filterKategori, #filterMetode, #filterExpYear, #filterStokFisik, #sembunyikanNonaktif').on('change', function() {
         table.ajax.reload();
     });
 
@@ -635,6 +643,9 @@ $(function () {
             }
             if (ajaxJson && typeof ajaxJson.belum_dihitung !== 'undefined') {
                 $('#belumDihitungText').text(ajaxJson.belum_dihitung);
+            }
+            if (ajaxJson && typeof ajaxJson.jumlah_nonaktif !== 'undefined') {
+                $('#jumlahNonaktifText').text('(' + ajaxJson.jumlah_nonaktif + ')');
             }
         } catch (e) {
             console.error('updateCounts error', e);
@@ -1157,7 +1168,7 @@ $(function () {
         if (checkReq.status === 200 && cek.belum_dihitung > 0) {
             var contoh = cek.belum_dihitung_contoh || [];
             var rowsBelum = contoh.map(function(n) {
-                return '<tr><td>' + esc(n.nama) + '</td><td class="text-right">' + formatQty(n.stok_sistem) + (n.satuan ? ' <small class="text-muted">' + esc(n.satuan) + '</small>' : '') + '</td><td class="text-right"><strong>0</strong></td></tr>';
+                return '<tr><td>' + esc(n.nama) + (n.nonaktif ? ' <span class="badge badge-secondary">nonaktif</span>' : '') + '</td><td class="text-right">' + formatQty(n.stok_sistem) + (n.satuan ? ' <small class="text-muted">' + esc(n.satuan) + '</small>' : '') + '</td><td class="text-right"><strong>0</strong></td></tr>';
             }).join('');
             var lainnya = cek.belum_dihitung > contoh.length
                 ? '<div><small>... dan ' + (cek.belum_dihitung - contoh.length) + ' obat lainnya (lihat dengan filter Stok Fisik: "Belum dihitung")</small></div>' : '';
@@ -1185,6 +1196,8 @@ $(function () {
                 if (r.value) return cek.belum_dihitung;
                 if (r.dismiss === 'cancel' || r.dismiss === Swal.DismissReason.cancel) {
                     $('#filterStokFisik').val('kosong');
+                    // Show every uncounted item, inactive ones included, so the list matches this dialog
+                    $('#sembunyikanNonaktif').prop('checked', false);
                     table.ajax.reload();
                 }
                 return null;

@@ -1067,6 +1067,11 @@ class StokOpnameController extends Controller
                 });
             }
 
+            // Inactive obat (in the opname only to empty leftover stok) are hidden by default; Submit still covers them
+            if ($request->get('sembunyikan_nonaktif') === '1') {
+                $query->where('erm_obat.status_aktif', 1);
+            }
+
             // filter by stok_fisik: kosong (belum dihitung, NULL) / zero / non-zero
             $filterStokFisik = $request->get('filter_stok_fisik');
             if ($filterStokFisik === 'kosong') {
@@ -1087,9 +1092,14 @@ class StokOpnameController extends Controller
                 ->where('stok_opname_id', $id)
                 ->whereNull('stok_fisik')
                 ->count();
+            $jumlahNonaktif = DB::table('erm_stok_opname_items')
+                ->join('erm_obat', 'erm_stok_opname_items.obat_id', '=', 'erm_obat.id')
+                ->where('stok_opname_id', $id)
+                ->where('erm_obat.status_aktif', 0)
+                ->count();
 
             return datatables()->of($query)
-                ->with(['items_with_selisih' => $itemsWithSelisih, 'belum_dihitung' => $belumDihitung])
+                ->with(['items_with_selisih' => $itemsWithSelisih, 'belum_dihitung' => $belumDihitung, 'jumlah_nonaktif' => $jumlahNonaktif])
                 // Override selisih column to show adjusted selisih that includes unprocessed record-only temuan
                 ->addColumn('selisih', function($row) {
                     // $row is stdClass; use adjusted_selisih if present, else fallback to stored selisih
@@ -1378,6 +1388,7 @@ class StokOpnameController extends Controller
                     'nama' => $nama . ($item->batch_name ? ' (' . $item->batch_name . ')' : ''),
                     'stok_sistem' => (float) $item->stok_sistem,
                     'satuan' => $item->obat ? ($item->obat->satuan_stok ?: $item->obat->satuan) : null,
+                    'nonaktif' => $item->obat && (int) $item->obat->status_aktif === 0,
                 ];
                 $nilaiBelumDihitung += ($item->obat ? (float) ($item->obat->hpp ?? 0) : 0) * (float) $item->stok_sistem;
                 // Previewed below as 0: that is what "Jadikan 0" at Submit would apply
