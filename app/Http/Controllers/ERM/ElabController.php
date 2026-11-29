@@ -544,7 +544,10 @@ class ElabController extends Controller
             'requests' => 'nullable|array'
         ]);
 
-        \App\Models\Finance\Invoice::assertNotLocked($request->visitation_id);
+        if (\App\Models\Finance\Invoice::isLockedForVisitation($request->visitation_id)) {
+            // Paid: the list of tests stays as billed, but the lab still moves the status forward
+            return $this->updateStatusesOnly($request->visitation_id, $request->requests ?? []);
+        }
 
         try {
             $visitationId = $request->visitation_id;
@@ -665,6 +668,44 @@ class ElabController extends Controller
                 'message' => 'Gagal menyimpan permintaan lab: ' . $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Save after the invoice is paid: only the status of the tests already requested may change.
+     * Adding, removing or moving a test between paket would change the bill, so it stays blocked.
+     */
+    private function updateStatusesOnly($visitationId, array $requestsData)
+    {
+        $existing = LabPermintaan::where('visitation_id', $visitationId)->get()->keyBy('lab_test_id');
+
+        $sameTests = collect(array_keys($requestsData))->map(fn ($id) => (int) $id)->sort()->values()->all()
+            === $existing->keys()->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $samePaket = $sameTests && $existing->every(function ($permintaan, $testId) use ($requestsData) {
+            $paketId = $requestsData[$testId]['lab_paket_id'] ?? null;
+            return (int) ($paketId ?: 0) === (int) ($permintaan->lab_paket_id ?: 0);
+        });
+
+        if (!$samePaket) {
+            throw new \App\Exceptions\InvoiceLockedException();
+        }
+
+        if (!(Auth::user() && Auth::user()->hasAnyRole(['Lab', 'Admin']))) {
+            return response()->json(['message' => 'Permintaan lab berhasil disimpan']);
+        }
+
+        DB::transaction(function () use ($existing, $requestsData) {
+            foreach ($existing as $testId => $permintaan) {
+                $status = $requestsData[$testId]['status'] ?? $permintaan->status;
+                if (!in_array($status, ['requested', 'processing', 'completed'], true) || $permintaan->status === $status) {
+                    continue;
+                }
+                $this->applyStatusTimestamps($permintaan, $status);
+                $permintaan->status = $status;
+                $permintaan->save();
+            }
+        });
+
+        return response()->json(['message' => 'Status permintaan lab berhasil disimpan']);
     }
 
     /**

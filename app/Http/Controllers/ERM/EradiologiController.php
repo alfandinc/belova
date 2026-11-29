@@ -94,11 +94,31 @@ class EradiologiController extends Controller
             'requests.*' => 'in:requested,processing,completed',
         ]);
 
-        \App\Models\Finance\Invoice::assertNotLocked($request->visitation_id);
-
         $visitationId = $request->visitation_id;
         $wanted = collect($request->input('requests', []))->mapWithKeys(fn ($status, $testId) => [(int) $testId => $status]);
         $canEditStatus = Auth::user() && Auth::user()->hasAnyRole(['Lab', 'Admin']);
+
+        if (\App\Models\Finance\Invoice::isLockedForVisitation($visitationId)) {
+            // Paid: the list of tests stays as billed, but the lab still moves the status forward
+            $existing = RadiologiPermintaan::where('visitation_id', $visitationId)->get()->keyBy('radiologi_test_id');
+            if ($wanted->keys()->sort()->values()->all() !== $existing->keys()->map(fn ($id) => (int) $id)->sort()->values()->all()) {
+                throw new \App\Exceptions\InvoiceLockedException();
+            }
+            if ($canEditStatus) {
+                foreach ($existing as $testId => $permintaan) {
+                    if ($permintaan->status !== $wanted[(int) $testId]) {
+                        $permintaan->update(['status' => $wanted[(int) $testId]]);
+                    }
+                }
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Status permintaan radiologi berhasil disimpan',
+                'statuses' => RadiologiPermintaan::where('visitation_id', $visitationId)->pluck('status', 'radiologi_test_id'),
+                'paket' => (object) $this->paketTests($visitationId),
+            ]);
+        }
 
         // Newly added tests, for the notification to the staff
         $addedTests = [];
