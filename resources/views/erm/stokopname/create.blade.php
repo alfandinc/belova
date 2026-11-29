@@ -227,10 +227,10 @@
                             @if($stokOpname->status !== 'proses') style="display:none;" @endif>
                             <i class="fa fa-plus"></i> Tambah Item
                         </button>
-                        <button type="button" class="btn btn-outline-secondary mr-2" id="isiNolStokNolBtn"
+                        <button type="button" class="btn btn-info mr-2" id="isiNolStokNolBtn"
                             title="Isi stok fisik 0 untuk semua obat yang stok sistemnya 0 dan belum diisi"
                             @if($stokOpname->status !== 'proses') style="display:none;" @endif>
-                            <i class="fa fa-magic"></i> Isi 0 (stok sistem 0)
+                            <i class="fa fa-magic"></i> Isi 0
                         </button>
                         @php
                             $hasItems = $items->count() > 0;
@@ -1339,6 +1339,7 @@ $(function () {
                         $('#updateStockBtn').hide();
                         $('#generateItemsBtn').hide();
                         $('#addItemBtn').hide();
+                        $('#isiNolStokNolBtn').hide();
 
                         // Opname is final now: the reloaded rows render stok fisik inputs disabled
                         isCompleted = true;
