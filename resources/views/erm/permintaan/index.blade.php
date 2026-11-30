@@ -27,6 +27,9 @@
         .pr-total { border: 1px solid #dbe4f0; border-radius: .5rem; background: #f8fbff; padding: .5rem .9rem; }
         .pr-total-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6c7a92; }
         .pr-total-value { font-size: 1.2rem; font-weight: 700; color: #1f3b73; }
+        #permintaan-table .pr-pick { width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
+        #permintaan-table tr.pr-selected td { background-color: #eaf2ff; }
+        .pr-selbar { display: none; border: 1px solid #b8d0f5; background: #f1f6ff; border-radius: .4rem; padding: .4rem .75rem; }
     </style>
 
     <div class="d-flex flex-wrap align-items-center justify-content-between mt-3 mb-3">
@@ -78,10 +81,16 @@
                 </div>
             </div>
 
+            <div class="pr-selbar mb-2 align-items-center flex-wrap" id="prSelBar">
+                <span class="mr-3"><strong id="prSelCount">0</strong> permintaan dipilih</span>
+                <button type="button" class="btn btn-sm btn-danger mr-2" id="btnExportPdf"><i class="fas fa-file-pdf"></i> Export PDF</button>
+                <button type="button" class="btn btn-sm btn-light" id="btnClearSelection"><i class="fas fa-times"></i> Batal pilih</button>
+            </div>
+
             <table class="table table-bordered table-sm w-100" id="permintaan-table">
                 <thead class="thead-light">
                     <tr>
-                        <th>Nomor</th>
+                        <th><input type="checkbox" class="pr-pick mr-1" id="prPickPage" title="Pilih semua di halaman ini"> Nomor</th>
                         <th class="permintaan-col-obat">Obat</th>
                         <th class="text-right">Diminta</th>
                         <th class="text-right">Terpenuhi</th>
@@ -204,6 +213,51 @@ $(document).ready(function() {
 
     var STATUS_BADGE = { waiting_approval: 'badge-warning', approved: 'badge-success', rejected: 'badge-danger' };
 
+    // ---------- Selection for Export PDF (kept across pages, tabs and filters) ----------
+    var selected = {};
+
+    function selectedIds() { return Object.keys(selected); }
+
+    function syncSelectionUi() {
+        var n = selectedIds().length;
+        $('#prSelCount').text(n);
+        $('#prSelBar').css('display', n ? 'flex' : 'none');
+        var $rows = $('#permintaan-table .pr-pick-row');
+        var checkedOnPage = $rows.filter(':checked').length;
+        $('#prPickPage').prop('checked', $rows.length > 0 && checkedOnPage === $rows.length)
+            .prop('indeterminate', checkedOnPage > 0 && checkedOnPage < $rows.length);
+    }
+
+    function setPicked(checkbox) {
+        var id = checkbox.value;
+        if (checkbox.checked) selected[id] = true; else delete selected[id];
+        $(checkbox).closest('tr').toggleClass('pr-selected', checkbox.checked);
+    }
+
+    $('#permintaan-table').on('change', '.pr-pick-row', function() {
+        setPicked(this);
+        syncSelectionUi();
+    });
+    $('#prPickPage').on('change', function() {
+        var on = this.checked;
+        $('#permintaan-table .pr-pick-row').each(function() { this.checked = on; setPicked(this); });
+        syncSelectionUi();
+    });
+    $('#btnClearSelection').on('click', function() {
+        selected = {};
+        $('#permintaan-table .pr-pick-row').prop('checked', false).closest('tr').removeClass('pr-selected');
+        syncSelectionUi();
+    });
+    $('#btnExportPdf').on('click', function() {
+        var ids = selectedIds();
+        if (!ids.length) return;
+        if (ids.length > 200) {
+            Swal.fire({ icon: 'warning', title: 'Terlalu banyak', text: 'Maksimal 200 permintaan per export. Saat ini ' + ids.length + ' dipilih.' });
+            return;
+        }
+        window.open('{{ route('erm.permintaan.export-pdf') }}?' + $.param({ ids: ids }), '_blank');
+    });
+
     var table = $('#permintaan-table').DataTable({
         processing: true,
         serverSide: true,
@@ -221,12 +275,13 @@ $(document).ready(function() {
         },
         createdRow: function(row, data) {
             if (data.status === 'waiting_approval') $(row).addClass('pr-waiting');
+            if (selected[data.id]) $(row).addClass('pr-selected');
         },
         columns: [
             {
                 data: 'no_permintaan',
                 render: function(data, type, row) {
-                    return '<div class="font-weight-bold text-nowrap">' + esc(data || '-') + '</div>'
+                    return '<div class="font-weight-bold text-nowrap"><input type="checkbox" class="pr-pick pr-pick-row mr-1" value="' + row.id + '"' + (selected[row.id] ? ' checked' : '') + '> ' + esc(data || '-') + '</div>'
                         + '<div class="small">' + esc(row.pemasok) + '</div>'
                         + '<div class="small text-muted">' + formatTanggal(row.request_date) + (row.dibuat_oleh ? ' · ' + esc(row.dibuat_oleh) : '') + '</div>'
                         + (row.notes ? '<div class="small text-muted font-italic" title="Catatan">' + esc(row.notes) + '</div>' : '');
@@ -300,6 +355,7 @@ $(document).ready(function() {
         },
         drawCallback: function() {
             alignStackRows();
+            syncSelectionUi();
             var json = this.api().ajax.json() || {};
             var counts = json.counts || {};
             $('#status-tabs [data-count]').each(function() { $(this).text(counts[$(this).data('count')] || 0); });

@@ -910,6 +910,7 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
         Route::get('laporan-pembelian/export', [App\Http\Controllers\ERM\LaporanPembelianController::class, 'export'])->name('erm.laporan-pembelian.export');
     });
     Route::get('permintaan/data', [App\Http\Controllers\ERM\PermintaanController::class, 'data'])->name('erm.permintaan.data')->middleware('role:Admin|Farmasi');
+    Route::get('permintaan/export-pdf', [App\Http\Controllers\ERM\PermintaanController::class, 'exportPdf'])->name('erm.permintaan.export-pdf')->middleware('role:Admin|Farmasi');
     Route::get('permintaan/master-faktur', [App\Http\Controllers\ERM\PermintaanController::class, 'getMasterFaktur'])->name('erm.permintaan.masterfaktur')->middleware('role:Admin|Farmasi');
     Route::get('permintaan/obat-options', [App\Http\Controllers\ERM\PermintaanController::class, 'getObatOptions'])->name('erm.permintaan.obat-options')->middleware('role:Admin|Farmasi');
     Route::get('permintaan/forecast-preview', [App\Http\Controllers\ERM\PermintaanController::class, 'forecastPreview'])->name('erm.permintaan.forecast-preview')->middleware('role:Admin|Farmasi');

@@ -772,10 +772,28 @@ class PermintaanController extends Controller
     public function nilaiPembelian($id)
     {
         $permintaan = Permintaan::with(['items.obat' => fn ($q) => $q->withInactive()->with('principal'), 'items.pemasok', 'items.principal'])->findOrFail($id);
-        $ppnRate = $this->ppnRate();
-        $masters = $this->buildMasterFakturMap(collect([$permintaan]));
+        $details = $this->nilaiDetails($permintaan, $this->buildMasterFakturMap(collect([$permintaan])));
 
-        $details = collect($permintaan->items)->map(function ($item) use ($ppnRate, $masters) {
+        return response()->json([
+            'success' => true,
+            'no_permintaan' => $permintaan->no_permintaan,
+            'request_date' => $permintaan->request_date,
+            'items' => $details,
+            'summary' => [
+                'subtotal' => (float) $details->sum('subtotal'),
+                'setelah_diskon' => (float) $details->sum('setelah_diskon'),
+                'ppn' => (float) $details->sum('ppn'),
+                'total_harga' => (float) $details->sum('total_harga'),
+            ],
+        ]);
+    }
+
+    /** Per item: Master Pembelian price, discount, PPN and total (the "rincian" numbers). */
+    protected function nilaiDetails($permintaan, $masters)
+    {
+        $ppnRate = $this->ppnRate();
+
+        return collect($permintaan->items)->map(function ($item) use ($ppnRate, $masters) {
             $master = $masters->get($item->obat_id . '|' . $item->pemasok_id);
             $harga = (float) ($master->harga ?? 0);
             $qty = (float) ($item->qty_total ?? 0);
@@ -803,18 +821,68 @@ class PermintaanController extends Controller
                 'total_harga' => $setelahDiskon + $ppnValue,
             ];
         })->values();
+    }
 
-        return response()->json([
-            'success' => true,
-            'no_permintaan' => $permintaan->no_permintaan,
-            'request_date' => $permintaan->request_date,
-            'items' => $details,
-            'summary' => [
-                'subtotal' => (float) $details->sum('subtotal'),
+    /**
+     * Rekap PDF of the permintaan ticked on the list: a summary table, then each permintaan's items with their value.
+     */
+    public function exportPdf(Request $request)
+    {
+        $request->validate([
+            'ids' => 'required|array|min:1|max:200',
+            'ids.*' => 'integer',
+        ]);
+
+        $permintaans = Permintaan::with([
+                'items.obat' => fn ($q) => $q->withInactive()->with('principal:id,nama'),
+                'items.pemasok:id,nama',
+                'items.principal:id,nama',
+                'creator:id,name',
+                'approver:id,name',
+                'rejecter:id,name',
+            ])
+            ->whereIn('id', $request->input('ids'))
+            ->orderBy('request_date')
+            ->orderBy('no_permintaan')
+            ->get();
+
+        abort_if($permintaans->isEmpty(), 404, 'Permintaan tidak ditemukan.');
+
+        $masters = $this->buildMasterFakturMap($permintaans);
+        $rows = $permintaans->map(function ($p) use ($masters) {
+            $details = $this->nilaiDetails($p, $masters);
+
+            return [
+                'permintaan' => $p,
+                'pemasok' => optional(optional($p->items->first())->pemasok)->nama ?? '-',
+                'status_label' => self::STATUS_LABEL[$p->status] ?? $p->status,
+                'items' => $details,
                 'setelah_diskon' => (float) $details->sum('setelah_diskon'),
                 'ppn' => (float) $details->sum('ppn'),
-                'total_harga' => (float) $details->sum('total_harga'),
-            ],
+                'total' => (float) $details->sum('total_harga'),
+            ];
+        });
+
+        $html = view('erm.permintaan.export-pdf', [
+            'rows' => $rows,
+            'ppnRate' => $this->ppnRate(),
+            'grandSetelahDiskon' => (float) $rows->sum('setelah_diskon'),
+            'grandPpn' => (float) $rows->sum('ppn'),
+            'grandTotal' => (float) $rows->sum('total'),
+            'dicetakOleh' => optional(auth()->user())->name,
+        ])->render();
+
+        $mpdf = new \Mpdf\Mpdf(['format' => 'A4-L', 'margin_top' => 10, 'margin_bottom' => 12, 'margin_left' => 10, 'margin_right' => 10]);
+        $mpdf->SetFooter('Rekap Permintaan Pembelian|Dicetak ' . now()->format('d/m/Y H:i') . '|Hal {PAGENO}/{nbpg}');
+        $mpdf->WriteHTML($html);
+
+        $filename = $rows->count() === 1
+            ? 'Permintaan-' . $permintaans->first()->no_permintaan . '.pdf'
+            : 'Rekap-Permintaan-' . now()->format('Ymd-His') . '.pdf';
+
+        return response($mpdf->Output('', 'S'), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '"',
         ]);
     }
 
