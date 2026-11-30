@@ -857,6 +857,7 @@ class PermintaanController extends Controller
                 'pemasok' => optional(optional($p->items->first())->pemasok)->nama ?? '-',
                 'status_label' => self::STATUS_LABEL[$p->status] ?? $p->status,
                 'items' => $details,
+                'subtotal' => (float) $details->sum('subtotal'),
                 'setelah_diskon' => (float) $details->sum('setelah_diskon'),
                 'ppn' => (float) $details->sum('ppn'),
                 'total' => (float) $details->sum('total_harga'),
@@ -866,6 +867,7 @@ class PermintaanController extends Controller
         $html = view('erm.permintaan.export-pdf', [
             'rows' => $rows,
             'ppnRate' => $this->ppnRate(),
+            'grandSubtotal' => (float) $rows->sum('subtotal'),
             'grandSetelahDiskon' => (float) $rows->sum('setelah_diskon'),
             'grandPpn' => (float) $rows->sum('ppn'),
             'grandTotal' => (float) $rows->sum('total'),

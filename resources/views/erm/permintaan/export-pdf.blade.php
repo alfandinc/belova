@@ -4,18 +4,19 @@
 	<meta charset="utf-8">
 	<title>Rekap Permintaan Pembelian</title>
 	<style>
-		body { font-family: sans-serif; font-size: 10px; color: #222; }
+		body { font-family: sans-serif; font-size: 9.5px; color: #222; }
 		table { width: 100%; border-collapse: collapse; }
 		.grid th, .grid td { border: 1px solid #999; padding: 3px 4px; vertical-align: top; }
 		.grid th { background: #e9eef5; text-align: left; }
 		.r { text-align: right; }
 		.c { text-align: center; }
 		.muted { color: #666; }
-		.total-row td { background: #f3f6fa; font-weight: bold; }
-		h3 { font-size: 12px; margin: 14px 0 4px 0; }
-		.status-waiting_approval { color: #b07d00; font-weight: bold; }
-		.status-approved { color: #1e7e34; font-weight: bold; }
-		.status-rejected { color: #c82333; font-weight: bold; }
+		.group td { background: #dfe8f5; font-weight: bold; }
+		.sub td { background: #f3f6fa; font-weight: bold; }
+		.grand td { background: #c9d8ee; font-weight: bold; font-size: 10.5px; }
+		.status-waiting_approval { color: #b07d00; }
+		.status-approved { color: #1e7e34; }
+		.status-rejected { color: #c82333; }
 		.warn { color: #b07d00; font-size: 8px; }
 	</style>
 </head>
@@ -39,76 +40,38 @@
 		</tr>
 	</table>
 
-	{{-- Summary --}}
 	<table class="grid">
 		<thead>
 			<tr>
-				<th class="c" style="width:25px;">No</th>
-				<th>No Permintaan</th>
-				<th>Tanggal</th>
-				<th>Pemasok</th>
-				<th>Dibuat oleh</th>
-				<th>Status</th>
-				<th class="r">Item</th>
+				<th class="c" style="width:22px;">No</th>
+				<th>Obat</th>
+				<th>Principal</th>
+				<th class="r">Qty</th>
+				<th class="r">Box</th>
+				<th class="r">Harga</th>
+				<th class="r">Sebelum Diskon</th>
+				<th class="r">Diskon</th>
 				<th class="r">Setelah Diskon</th>
 				<th class="r">PPN {{ $num($ppnRate) }}%</th>
-				<th class="r">Nilai</th>
+				<th class="r">Total</th>
 			</tr>
 		</thead>
 		<tbody>
-			@foreach($rows as $i => $row)
+			@foreach($rows as $row)
 				@php $p = $row['permintaan']; @endphp
-				<tr>
-					<td class="c">{{ $i + 1 }}</td>
-					<td><b>{{ $p->no_permintaan }}</b></td>
-					<td>{{ $tgl($p->request_date) }}</td>
-					<td>{{ $row['pemasok'] }}</td>
-					<td>{{ optional($p->creator)->name ?? '-' }}</td>
-					<td class="status-{{ $p->status }}">{{ $row['status_label'] }}</td>
-					<td class="r">{{ $row['items']->count() }}</td>
-					<td class="r">{{ $rp($row['setelah_diskon']) }}</td>
-					<td class="r">{{ $rp($row['ppn']) }}</td>
-					<td class="r"><b>{{ $rp($row['total']) }}</b></td>
+				<tr class="group">
+					<td colspan="11">
+						{{ $p->no_permintaan }} — {{ $row['pemasok'] }}
+						<span style="font-weight:normal;">
+							· {{ $tgl($p->request_date) }}
+							· {{ optional($p->creator)->name ?? '-' }}
+							· <b class="status-{{ $p->status }}">{{ $row['status_label'] }}</b>
+							@if($p->status === 'approved' && $p->approver) oleh {{ $p->approver->name }} @endif
+							@if($p->status === 'rejected' && $p->rejected_reason) — {{ $p->rejected_reason }} @endif
+							@if($p->notes) · <i>Catatan: {{ $p->notes }}</i> @endif
+						</span>
+					</td>
 				</tr>
-			@endforeach
-			<tr class="total-row">
-				<td colspan="7" class="r">TOTAL</td>
-				<td class="r">{{ $rp($grandSetelahDiskon) }}</td>
-				<td class="r">{{ $rp($grandPpn) }}</td>
-				<td class="r">{{ $rp($grandTotal) }}</td>
-			</tr>
-		</tbody>
-	</table>
-
-	{{-- Detail per permintaan --}}
-	@foreach($rows as $row)
-		@php $p = $row['permintaan']; @endphp
-		<h3>
-			{{ $p->no_permintaan }} — {{ $row['pemasok'] }}
-			<span class="muted" style="font-weight:normal;">· {{ $tgl($p->request_date) }} · <span class="status-{{ $p->status }}">{{ $row['status_label'] }}</span>
-			@if($p->status === 'approved' && $p->approver) oleh {{ $p->approver->name }} @endif
-			@if($p->status === 'rejected' && $p->rejected_reason) — {{ $p->rejected_reason }} @endif
-			</span>
-		</h3>
-		@if($p->notes)
-			<div class="muted" style="margin-bottom:3px;"><i>Catatan: {{ $p->notes }}</i></div>
-		@endif
-		<table class="grid">
-			<thead>
-				<tr>
-					<th class="c" style="width:25px;">No</th>
-					<th>Obat</th>
-					<th>Principal</th>
-					<th class="r">Qty</th>
-					<th class="r">Box</th>
-					<th class="r">Harga</th>
-					<th class="r">Diskon</th>
-					<th class="r">Setelah Diskon</th>
-					<th class="r">PPN</th>
-					<th class="r">Total</th>
-				</tr>
-			</thead>
-			<tbody>
 				@forelse($row['items'] as $j => $item)
 					<tr>
 						<td class="c">{{ $j + 1 }}</td>
@@ -119,23 +82,34 @@
 						<td class="r">{{ $num($item['qty']) }}</td>
 						<td class="r">{{ $num($item['box']) }}</td>
 						<td class="r">{{ $rp($item['harga']) }}</td>
+						<td class="r">{{ $rp($item['subtotal']) }}</td>
 						<td class="r">{{ in_array($item['diskon_type'], ['persen', 'percent', '%'], true) ? $num($item['diskon']) . '%' : $rp($item['diskon']) }}</td>
 						<td class="r">{{ $rp($item['setelah_diskon']) }}</td>
 						<td class="r">{{ $rp($item['ppn']) }}</td>
 						<td class="r">{{ $rp($item['total_harga']) }}</td>
 					</tr>
 				@empty
-					<tr><td colspan="10" class="c muted">Belum ada item.</td></tr>
+					<tr><td colspan="11" class="c muted">Belum ada item.</td></tr>
 				@endforelse
-				<tr class="total-row">
-					<td colspan="7" class="r">Subtotal {{ $p->no_permintaan }}</td>
+				<tr class="sub">
+					<td colspan="6" class="r">Subtotal {{ $p->no_permintaan }}</td>
+					<td class="r">{{ $rp($row['subtotal']) }}</td>
+					<td class="r">{{ $rp($row['subtotal'] - $row['setelah_diskon']) }}</td>
 					<td class="r">{{ $rp($row['setelah_diskon']) }}</td>
 					<td class="r">{{ $rp($row['ppn']) }}</td>
 					<td class="r">{{ $rp($row['total']) }}</td>
 				</tr>
-			</tbody>
-		</table>
-	@endforeach
+			@endforeach
+			<tr class="grand">
+				<td colspan="6" class="r">TOTAL ({{ $rows->count() }} permintaan)</td>
+				<td class="r">{{ $rp($grandSubtotal) }}</td>
+				<td class="r">{{ $rp($grandSubtotal - $grandSetelahDiskon) }}</td>
+				<td class="r">{{ $rp($grandSetelahDiskon) }}</td>
+				<td class="r">{{ $rp($grandPpn) }}</td>
+				<td class="r">{{ $rp($grandTotal) }}</td>
+			</tr>
+		</tbody>
+	</table>
 
 	<p class="muted" style="margin-top:10px;">Nilai adalah perkiraan dari harga Master Pembelian + PPN {{ $num($ppnRate) }}%. Harga final mengikuti faktur dari pemasok.</p>
 </body>
