@@ -26,6 +26,43 @@ class VisitationController extends Controller
         return $message ? response()->json(['success' => false, 'message' => $message], 422) : null;
     }
 
+    /** 422 when the patient still lacks data a medical visit needs (e.g. a quick patient from a product purchase). */
+    private function dataPasienError($pasienId, int $jenis)
+    {
+        $pasien = Pasien::find($pasienId);
+        $kurang = $pasien ? $pasien->dataKurangPelayanan() : [];
+
+        if (!$kurang) {
+            return null;
+        }
+
+        $editUrl = $this->pasienEditUrl($pasien);
+
+        return response()->json([
+            'success' => false,
+            'data_kurang' => $kurang,
+            'edit_url' => $editUrl,
+            'message' => 'Data pasien belum lengkap (' . implode(', ', $kurang) . '). '
+                . ($editUrl ? 'Lengkapi data pasien dulu' : 'Minta bagian Pendaftaran melengkapi data pasien')
+                . ' sebelum kunjungan ' . Visitation::typeLabel($jenis) . '.',
+        ], 422);
+    }
+
+    /**
+     * Patient list with the edit modal opened (?edit=RM), or null when the user's roles cannot open
+     * that page (e.g. Marketing registering from CRM). Roles are read from the route itself.
+     */
+    private function pasienEditUrl(Pasien $pasien): ?string
+    {
+        $route = app('router')->getRoutes()->getByName('erm.pasiens.index');
+        $roleMiddleware = collect($route ? $route->gatherMiddleware() : [])
+            ->first(fn ($m) => is_string($m) && str_starts_with($m, 'role:'));
+        $allowed = $roleMiddleware === null
+            || (Auth::check() && Auth::user()->hasAnyRole(explode('|', substr($roleMiddleware, 5))));
+
+        return $allowed ? route('erm.pasiens.index', ['edit' => $pasien->id]) : null;
+    }
+
     public function create()
     {
         $pasiens = Pasien::all();
@@ -52,6 +89,9 @@ class VisitationController extends Controller
         $jenis = (int) ($request->jenis_kunjungan ?? 1);
         if ($layananError = $this->layananError($request->klinik_id, $jenis)) {
             return $layananError;
+        }
+        if (Visitation::isClinicalType($jenis) && ($dataError = $this->dataPasienError($request->pasien_id, $jenis))) {
+            return $dataError;
         }
         if (Visitation::isClinicalType($jenis)) {
             $dokterId = $request->filled('dokter_id') ? $request->dokter_id : null;
@@ -116,50 +156,182 @@ class VisitationController extends Controller
     public function storeProduk(Request $request)
     {
         // \Log::info($request->all()); // Tambahkan log ini untuk cek data terkirim
+        // Pasien baru (Beli Produk only): the buyer is often known by name only, so a quick patient is made
+        // from nama + jenis kelamin; the rest is filled in later (required before a medical visit).
+        $pasienBaru = $request->boolean('pasien_baru') && (int) $request->jenis_kunjungan !== Visitation::TYPE_RESELLER;
+
         $request->validate([
-            'pasien_id' => 'required|exists:erm_pasiens,id',
+            'pasien_id' => [$pasienBaru ? 'nullable' : 'required', 'exists:erm_pasiens,id'],
             'dokter_id' => 'nullable|exists:erm_dokters,id',
             'tanggal_visitation' => 'required|date',
             'metode_bayar_id' => 'required',
             'klinik_id' => 'required', // Add validation for klinik_id
             // Reseller follows the Beli Produk flow
             'jenis_kunjungan' => ['nullable', Rule::in([Visitation::TYPE_PRODUK, Visitation::TYPE_RESELLER])],
-        ] + Pasien::referralInputRules(false));
+            'nama' => [Rule::requiredIf($pasienBaru), 'nullable', 'string', 'max:255'],
+            'gender' => [Rule::requiredIf($pasienBaru), 'nullable', 'in:Laki-laki,Perempuan'],
+            'no_hp' => 'nullable|string|max:20',
+            'alamat' => 'nullable|string|max:191',
+            'force_create_duplicate' => 'nullable|boolean',
+        ] + Pasien::referralInputRules(false), [
+            'nama.required' => 'Nama pasien baru wajib diisi.',
+            'gender.required' => 'Jenis kelamin pasien baru wajib dipilih.',
+        ]);
 
         $jenis = (int) ($request->jenis_kunjungan ?: Visitation::TYPE_PRODUK);
         if ($layananError = $this->layananError($request->klinik_id, $jenis)) {
             return $layananError;
         }
 
-        // Buat ID custom
-        $customId = now()->format('YmdHis') . str_pad(mt_rand(1, 9999999), 7, '0', STR_PAD_LEFT);
-        $dokterId = $request->filled('dokter_id') ? $request->dokter_id : null;
+        $noHp = $pasienBaru ? $this->normalizeQuickPhone($request->no_hp) : null;
+        if ($pasienBaru && $noHp !== '' && strlen($noHp) < 9) {
+            return response()->json(['success' => false, 'message' => 'No HP terlalu pendek. Kosongkan bila belum tahu.'], 422);
+        }
 
-        $visitation = Visitation::create([
-            'id' => $customId, // <-- pastikan kolom 'id' di DB bisa diisi manual (non auto-increment)
-            'pasien_id' => $request->pasien_id,
-            'dokter_id' => $dokterId,
-            'tanggal_visitation' => $request->tanggal_visitation,
-            // 'no_antrian' => $request->no_antrian,
-            'metode_bayar_id' => $request->metode_bayar_id,
-            'klinik_id' => $request->klinik_id, // Add this line to store klinik_id
-            'status_kunjungan' => 2,
-            'jenis_kunjungan' => $jenis,
-            'user_id' => Auth::id(), // Menyimpan ID user yang login
-        ] + $this->requestedReferral($request));
+        // Same name already registered: the staff picks that patient or confirms a new one
+        if ($pasienBaru && !$request->boolean('force_create_duplicate')) {
+            $mirip = $this->findPasienNamaMirip((string) $request->nama);
+            if ($mirip->isNotEmpty()) {
+                return response()->json([
+                    'success' => false,
+                    'duplicate' => true,
+                    'candidates' => $mirip,
+                    'message' => 'Sudah ada pasien dengan nama mirip.',
+                ], 409);
+            }
+        }
 
-        // Generate no_resep and create resep detail
-        $noResep = 'RSP' . $customId;
-        \App\Models\ERM\ResepDetail::create([
-            'visitation_id' => $customId,
-            'no_resep' => $noResep,
-            'catatan_dokter' => null,
-        ]);
+        // Source referral of the new patient (the first visit copies it); a follow up needs an existing patient
+        $sumber = ['referral_type' => Pasien::REFERRAL_TYPE_WALK_IN, 'referral_detail' => null, 'referralable_type' => null, 'referralable_id' => null];
+        if ($pasienBaru && $request->filled('referral_type') && $request->referral_type !== Pasien::REFERRAL_TYPE_FOLLOW_UP) {
+            $sumber = Pasien::resolveReferralInput($request->all());
+        }
 
+        DB::beginTransaction();
+
+        try {
+            $pasienId = $request->pasien_id;
+            if ($pasienBaru) {
+                $pasienId = $this->createQuickPasien([
+                    'nama' => trim((string) $request->nama),
+                    'gender' => $request->gender,
+                    'no_hp' => $noHp,
+                    'alamat' => trim((string) $request->alamat) ?: null,
+                ] + $sumber)->id;
+            }
+
+            // Buat ID custom
+            $customId = now()->format('YmdHis') . str_pad(mt_rand(1, 9999999), 7, '0', STR_PAD_LEFT);
+            $dokterId = $request->filled('dokter_id') ? $request->dokter_id : null;
+
+            Visitation::create([
+                'id' => $customId, // <-- pastikan kolom 'id' di DB bisa diisi manual (non auto-increment)
+                'pasien_id' => $pasienId,
+                'dokter_id' => $dokterId,
+                'tanggal_visitation' => $request->tanggal_visitation,
+                'metode_bayar_id' => $request->metode_bayar_id,
+                'klinik_id' => $request->klinik_id, // Add this line to store klinik_id
+                'status_kunjungan' => 2,
+                'jenis_kunjungan' => $jenis,
+                'user_id' => Auth::id(), // Menyimpan ID user yang login
+            ] + ($pasienBaru ? [] : $this->requestedReferral($request)));
+
+            // Generate no_resep and create resep detail
+            \App\Models\ERM\ResepDetail::create([
+                'visitation_id' => $customId,
+                'no_resep' => 'RSP' . $customId,
+                'catatan_dokter' => null,
+            ]);
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            Log::error('Error creating produk visitation', ['error' => $e->getMessage()]);
+
+            return response()->json(['success' => false, 'message' => 'Gagal menyimpan kunjungan.'], 500);
+        }
 
         return response()->json([
             'success' => true,
-            'message' => 'Kunjungan berhasil disimpan.',
+            'message' => $pasienBaru
+                ? 'Pasien baru (RM ' . $pasienId . ') dan kunjungan berhasil disimpan. Data pasien belum lengkap: lengkapi saat pasien datang lagi.'
+                : 'Kunjungan berhasil disimpan.',
+            'pasien' => ['id' => $pasienId],
+        ]);
+    }
+
+    /** Digits only, 08… / 8… become 62…; '' when nothing was given. */
+    private function normalizeQuickPhone($value): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $value);
+
+        if ($digits === '' || str_starts_with($digits, '62')) {
+            return substr($digits, 0, 15);
+        }
+
+        if (str_starts_with($digits, '0')) {
+            $digits = substr($digits, 1);
+        }
+
+        return substr('62' . $digits, 0, 15);
+    }
+
+    /**
+     * Patients whose name starts a word with the given name ("Ani" finds "Ani", "Ani Lestari", "Siti Ani",
+     * not "Daniel"), exact matches first, for the duplicate warning.
+     */
+    private function findPasienNamaMirip(string $nama)
+    {
+        $nama = mb_strtolower(preg_replace('/\s+/', ' ', trim($nama)));
+        if (mb_strlen($nama) < 3) {
+            return collect();
+        }
+
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $nama);
+
+        return Pasien::query()
+            ->select(['id', 'nama', 'tanggal_lahir', 'no_hp', 'alamat'])
+            ->where(function ($q) use ($escaped) {
+                $q->whereRaw('LOWER(TRIM(nama)) LIKE ?', [$escaped . '%'])
+                    ->orWhereRaw('LOWER(nama) LIKE ?', ['% ' . $escaped . '%']);
+            })
+            ->orderByRaw('LOWER(TRIM(nama)) = ? DESC', [$nama])
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get()
+            ->map(fn (Pasien $p) => [
+                'id' => $p->id,
+                'nama' => $p->nama,
+                'tanggal_lahir' => $p->tanggal_lahir ? \Carbon\Carbon::parse($p->tanggal_lahir)->format('d/m/Y') : null,
+                'no_hp' => $p->no_hp,
+                'alamat' => $p->alamat,
+            ]);
+    }
+
+    /** New patient from the minimum data (nama + jenis kelamin); no_hp is stored empty when unknown (NOT NULL column). */
+    private function createQuickPasien(array $data): Pasien
+    {
+        $lastPasienId = DB::table('erm_pasiens')
+            ->select(DB::raw('MAX(CAST(id AS UNSIGNED)) as max_id'))
+            ->lockForUpdate()
+            ->value('max_id');
+
+        return Pasien::create([
+            'id' => $lastPasienId ? str_pad((int) $lastPasienId + 1, 6, '0', STR_PAD_LEFT) : '000001',
+            'identity_document' => Pasien::IDENTITY_DOCUMENT_KTP,
+            'identity_number' => null,
+            'referral_type' => $data['referral_type'],
+            'referral_detail' => $data['referral_detail'],
+            'referralable_type' => $data['referralable_type'],
+            'referralable_id' => $data['referralable_id'],
+            'nama' => $data['nama'],
+            'tanggal_lahir' => null,
+            'gender' => $data['gender'],
+            'alamat' => $data['alamat'],
+            'no_hp' => (string) $data['no_hp'],
+            'status_pasien' => 'Regular',
+            'status_akses' => 'normal',
+            'user_id' => Auth::id(),
         ]);
     }
     public function storeLab(Request $request)
@@ -175,6 +347,9 @@ class VisitationController extends Controller
 
         if ($layananError = $this->layananError($request->klinik_id, Visitation::TYPE_LAB)) {
             return $layananError;
+        }
+        if ($dataError = $this->dataPasienError($request->pasien_id, Visitation::TYPE_LAB)) {
+            return $dataError;
         }
 
         // Buat ID custom
@@ -615,6 +790,9 @@ class VisitationController extends Controller
                 'label' => optional($registrarDokter->user)->name ?: 'Dokter ID ' . $registrarDokter->id,
             ] : null,
             'follow_ups' => $followUps,
+            // Missing data a medical visit needs (the modal warns, and blocks konsultasi/lab/… until filled)
+            'data_kurang' => $pasien->dataKurangPelayanan(),
+            'edit_url' => $this->pasienEditUrl($pasien),
         ]);
     }
 

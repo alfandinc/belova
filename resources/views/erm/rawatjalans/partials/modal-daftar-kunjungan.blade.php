@@ -8,6 +8,8 @@
             <input type="hidden" name="jenis_kunjungan" id="rj_jenis_kunjungan" value="1">
             <input type="hidden" id="rj_mode" value="konsultasi">
             <input type="hidden" name="force_create_duplicate" id="rj_force_create_duplicate" value="0">
+            {{-- 1 = Beli Produk for a new patient known by name only (quick patient, data completed later) --}}
+            <input type="hidden" name="pasien_baru" id="rj_pasien_baru" value="0">
             <div class="modal-content">
                 <div class="modal-header bg-success text-white">
                     <h5 class="modal-title" id="modalDaftarKunjunganRawatJalanLabel">Daftarkan Kunjungan Pasien</h5>
@@ -111,7 +113,7 @@
                             <hr class="rj-section-sep">
 
                             <div class="form-group" id="rj_marketplace_patient_mode_group" style="display:none;">
-                                <label>Tipe Pasien Marketplace</label>
+                                <label id="rj_patient_mode_label">Tipe Pasien Marketplace</label>
                                 {{-- One-click toggle (same look as Cara Bayar); the hidden select keeps the value for the JS --}}
                                 <div class="btn-group d-flex rj-bayar-toggle" role="radiogroup" aria-label="Tipe Pasien Marketplace">
                                     <button type="button" class="btn btn-outline-primary flex-fill rj-mp-mode-btn active" data-value="existing" role="radio" aria-checked="true">Pasien Lama</button>
@@ -127,6 +129,46 @@
                                 <label id="rj_pasien_label">Pasien</label>
                                 <select id="rj_pasien_id" name="pasien_id" class="form-control select2" required></select>
                                 <small class="form-text text-muted d-none" id="rj_marketplace_pasien_hint">Pilih pasien lama jika sudah ada. Kosongkan pasien untuk membuat pasien marketplace baru.</small>
+                            </div>
+
+                            {{-- Chosen patient lacks data a medical visit needs (filled by the JS from the referral context) --}}
+                            <div class="alert d-none py-2 px-3 small" id="rj_data_kurang_alert" role="alert"></div>
+
+                            {{-- Marketplace pasien baru: short fields first, alamat last; jenis kelamin as a one-click toggle --}}
+                            <div id="rj_marketplace_patient_section" style="display:none;">
+                                <div class="alert alert-info py-2 px-3 small d-none" id="rj_quick_patient_note">
+                                    Cukup <strong>nama + jenis kelamin</strong>. Pasien ditandai <em>data belum lengkap</em>;
+                                    tanggal lahir, alamat &amp; No HP wajib dilengkapi sebelum konsultasi/tindakan/lab.
+                                </div>
+                                <div class="form-group">
+                                    <label for="rj_marketplace_nama">Nama Pasien Baru</label>
+                                    <input type="text" class="form-control" id="rj_marketplace_nama" name="nama" maxlength="255">
+                                </div>
+
+                                <div class="form-row">
+                                    <div class="col-sm form-group">
+                                        <label>Jenis Kelamin</label>
+                                        <div class="btn-group d-flex rj-bayar-toggle rj-select-toggle" data-select="#rj_marketplace_gender" role="radiogroup" aria-label="Jenis Kelamin">
+                                            <button type="button" class="btn btn-outline-primary flex-fill rj-gender-opt" data-value="Laki-laki" role="radio" aria-checked="false"><i class="fas fa-mars"></i>Laki-laki</button>
+                                            <button type="button" class="btn btn-outline-primary flex-fill rj-gender-opt" data-value="Perempuan" role="radio" aria-checked="false"><i class="fas fa-venus"></i>Perempuan</button>
+                                        </div>
+                                        <select class="d-none" id="rj_marketplace_gender" name="gender" aria-hidden="true" tabindex="-1">
+                                            <option value=""></option>
+                                            <option value="Laki-laki">Laki-laki</option>
+                                            <option value="Perempuan">Perempuan</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="col-sm form-group">
+                                        <label for="rj_marketplace_no_hp">No HP <span class="rj-label-optional rj-quick-optional d-none">(opsional)</span></label>
+                                        <input type="text" class="form-control" id="rj_marketplace_no_hp" name="no_hp" maxlength="20" inputmode="tel">
+                                    </div>
+                                </div>
+
+                                <div class="form-group">
+                                    <label for="rj_marketplace_alamat">Alamat <span class="rj-label-optional rj-quick-optional d-none">(opsional)</span></label>
+                                    <textarea class="form-control" id="rj_marketplace_alamat" name="alamat" rows="2"></textarea>
+                                </div>
                             </div>
 
                             <div id="rj_referral_section">
@@ -196,39 +238,6 @@
                                 </div>
                                 </div>
                                 <small class="rj-field-hint" id="rj_referral_hint">Pilih pasien terlebih dahulu.</small>
-                            </div>
-
-                            {{-- Marketplace pasien baru: short fields first, alamat last; jenis kelamin as a one-click toggle --}}
-                            <div id="rj_marketplace_patient_section" style="display:none;">
-                                <div class="form-group">
-                                    <label for="rj_marketplace_nama">Nama Pasien Baru</label>
-                                    <input type="text" class="form-control" id="rj_marketplace_nama" name="nama" maxlength="255">
-                                </div>
-
-                                <div class="form-row">
-                                    <div class="col-sm form-group">
-                                        <label>Jenis Kelamin</label>
-                                        <div class="btn-group d-flex rj-bayar-toggle rj-select-toggle" data-select="#rj_marketplace_gender" role="radiogroup" aria-label="Jenis Kelamin">
-                                            <button type="button" class="btn btn-outline-primary flex-fill rj-gender-opt" data-value="Laki-laki" role="radio" aria-checked="false"><i class="fas fa-mars"></i>Laki-laki</button>
-                                            <button type="button" class="btn btn-outline-primary flex-fill rj-gender-opt" data-value="Perempuan" role="radio" aria-checked="false"><i class="fas fa-venus"></i>Perempuan</button>
-                                        </div>
-                                        <select class="d-none" id="rj_marketplace_gender" name="gender" aria-hidden="true" tabindex="-1">
-                                            <option value=""></option>
-                                            <option value="Laki-laki">Laki-laki</option>
-                                            <option value="Perempuan">Perempuan</option>
-                                        </select>
-                                    </div>
-
-                                    <div class="col-sm form-group">
-                                        <label for="rj_marketplace_no_hp">No HP</label>
-                                        <input type="text" class="form-control" id="rj_marketplace_no_hp" name="no_hp" maxlength="20" inputmode="tel">
-                                    </div>
-                                </div>
-
-                                <div class="form-group">
-                                    <label for="rj_marketplace_alamat">Alamat</label>
-                                    <textarea class="form-control" id="rj_marketplace_alamat" name="alamat" rows="2"></textarea>
-                                </div>
                             </div>
 
                             {{-- Marketplace = the patient's source: required for a new patient, for an old one only when missing --}}

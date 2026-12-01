@@ -22,6 +22,13 @@ $(document).ready(function(){
         width: '100%',
         placeholder: 'Cari pasien (nama / RM / identitas)',
         allowClear: true,
+        // Quick patients (beli produk, nama only) carry a "Data belum lengkap" badge
+        templateResult: function(item) {
+            if (!item.id || !Array.isArray(item.data_kurang) || !item.data_kurang.length) return item.text;
+            return $('<span>').text(item.text + ' ')
+                .append($('<span class="badge badge-warning">').text('Data belum lengkap')
+                    .attr('title', 'Kurang: ' + item.data_kurang.join(', ')));
+        },
         ajax: {
             url: window.ErmRawatJalanConfig.routes["erm.pasiens.select2"],
             dataType: 'json',
@@ -102,6 +109,10 @@ $(document).ready(function(){
     }
 
     function isRjReferralEditable() {
+        // Pasien baru (Beli Produk): the referral picked here is the new patient's source
+        if (isProdukNewPatient()) {
+            return true;
+        }
         return !isMarketplaceMode()
             && !!currentRjPasienId()
             && !!rjReferralContext
@@ -188,7 +199,18 @@ $(document).ready(function(){
 
         rjReferralContext = null;
         resetRjReferralInputs();
+        renderRjDataKurang();
         $('#rj_referral_section').toggle(!isMarketplaceMode());
+        // A brand-new patient has no CRM follow up
+        $('#rj_referral_type option[value="follow_up"]').prop('disabled', isProdukNewPatient());
+        $('label[for="rj_referral_type"]').text(isProdukNewPatient() ? 'Sumber Pasien' : 'Referral');
+
+        if (isProdukNewPatient()) {
+            $('#rj_referral_type').val('walk_in').trigger('change.select2');
+            $('#rj_referral_hint').text('Dari mana pasien baru ini tahu klinik (default Walk-in).');
+            syncRjReferralFields();
+            return;
+        }
 
         if (isMarketplaceMode() || !pasienId) {
             $('#rj_referral_hint').text('Pilih pasien terlebih dahulu.');
@@ -206,6 +228,7 @@ $(document).ready(function(){
                 }
 
                 rjReferralContext = res || { is_first_visit: false, source: null };
+                renderRjDataKurang();
                 const sourceLabel = rjReferralSourceLabel(rjReferralContext.source);
 
                 if (rjReferralContext.is_first_visit) {
@@ -323,16 +346,75 @@ $(document).ready(function(){
         return isMarketplaceMode() && marketplacePatientMode() === 'new';
     }
 
+    function isProdukMode() {
+        return $('#rj_mode').val() === 'produk';
+    }
+
+    /** Beli Produk for a new patient known by name only: a quick patient is created with the visit. */
+    function isProdukNewPatient() {
+        return isProdukMode() && marketplacePatientMode() === 'new' && !(rjFixedPasienContext && rjFixedPasienContext.id);
+    }
+
+    // Medical visits need tanggal lahir, alamat and No HP (the server blocks them too)
+    const RJ_MEDICAL_MODES = ['konsultasi', 'slimming', 'vaksin', 'mcu', 'lab'];
+
+    function rjDataKurang() {
+        if (isProdukNewPatient() || !currentRjPasienId() || !rjReferralContext) return [];
+        return Array.isArray(rjReferralContext.data_kurang) ? rjReferralContext.data_kurang : [];
+    }
+
+    function renderRjDataKurang() {
+        const kurang = rjDataKurang();
+        const $alert = $('#rj_data_kurang_alert').removeClass('alert-warning alert-danger').addClass('d-none').empty();
+        if (!kurang.length) return;
+
+        const medical = RJ_MEDICAL_MODES.includes($('#rj_mode').val());
+        $alert.removeClass('d-none').addClass(medical ? 'alert-danger' : 'alert-warning')
+            .append($('<strong>').text('Data pasien belum lengkap: '))
+            .append(document.createTextNode(kurang.join(', ') + '. '))
+            .append(document.createTextNode(medical
+                ? 'Wajib dilengkapi sebelum kunjungan ini. '
+                : 'Tanyakan ke pasien lalu lengkapi. '));
+        if (rjReferralContext.edit_url) {
+            $alert.append($('<a target="_blank" rel="noopener" class="font-weight-bold">')
+                .attr('href', rjReferralContext.edit_url).text('Lengkapi Data →'));
+        } else {
+            $alert.append(document.createTextNode('Minta bagian Pendaftaran melengkapi.'));
+        }
+    }
+
+    // Back from the "Lengkapi Data" tab: re-check only the missing data (keeps the referral already chosen)
+    $(window).on('focus', function() {
+        const pasienId = currentRjPasienId();
+        if (!$('#modalDaftarKunjunganRawatJalan').hasClass('show') || !rjDataKurang().length) return;
+        $.get(window.ErmRawatJalanConfig.routes["erm.visitations.referral-context"], { pasien_id: pasienId })
+            .done(function(res) {
+                if (currentRjPasienId() !== pasienId || !rjReferralContext || !res) return;
+                rjReferralContext.data_kurang = res.data_kurang || [];
+                rjReferralContext.edit_url = res.edit_url || null;
+                renderRjDataKurang();
+            });
+    });
+
+    // Another name typed after "Bukan, Buat Pasien Baru": check for similar names again
+    $('#rj_marketplace_nama').on('input', function() {
+        $('#rj_force_create_duplicate').val('0');
+    });
+
     function syncMarketplaceState() {
         const marketplaceMode = isMarketplaceMode();
-        const newMarketplacePatient = isMarketplaceNewPatient();
+        const produkMode = isProdukMode();
+        const quickMode = marketplaceMode || produkMode;
         const hasFixedPasien = !!(rjFixedPasienContext && rjFixedPasienContext.id);
-        const existingMarketplacePatient = marketplaceMode && !newMarketplacePatient;
+        const newPatient = quickMode && marketplacePatientMode() === 'new' && !hasFixedPasien;
         // A fixed patient (opened from a patient/visit context) stays visible as a locked, read-only field.
-        const shouldShowPatientSelector = hasFixedPasien ? true : (!marketplaceMode || existingMarketplacePatient);
-        const shouldShowPatientModeGroup = marketplaceMode && !hasFixedPasien;
-        const shouldShowMarketplacePatientSection = newMarketplacePatient && !hasFixedPasien;
+        const shouldShowPatientSelector = hasFixedPasien ? true : !newPatient;
+        const shouldShowPatientModeGroup = quickMode && !hasFixedPasien;
+        const shouldShowMarketplacePatientSection = newPatient;
 
+        $('#rj_patient_mode_label').text(marketplaceMode ? 'Tipe Pasien Marketplace' : 'Tipe Pasien');
+        $('#rj_pasien_baru').val(newPatient && produkMode ? '1' : '0');
+        $('#rj_quick_patient_note, .rj-quick-optional').toggleClass('d-none', !(newPatient && produkMode));
         $('#rj_marketplace_patient_mode_group').toggle(shouldShowPatientModeGroup);
         // Toggle buttons mirror the hidden select (also when it is set from code)
         $('.rj-mp-mode-btn').each(function() {
@@ -350,8 +432,10 @@ $(document).ready(function(){
 
         // Visible inputs use the browser's required check; jenis kelamin + marketplace are hidden selects behind
         // toggle buttons (a hidden required field would silently block the submit), so the submit checks them.
-        $('#rj_marketplace_nama, #rj_marketplace_alamat, #rj_marketplace_no_hp')
-            .prop('required', shouldShowMarketplacePatientSection);
+        // Beli Produk pasien baru: only nama (+ jenis kelamin, checked on submit) is required
+        $('#rj_marketplace_nama').prop('required', shouldShowMarketplacePatientSection);
+        $('#rj_marketplace_alamat, #rj_marketplace_no_hp')
+            .prop('required', shouldShowMarketplacePatientSection && marketplaceMode);
         // Shares the referral_detail name with the visit referral fields; only submit it in marketplace mode.
         $('#rj_marketplace_referral_detail').prop('disabled', !marketplaceMode);
         $('#rj_marketplace_referral_label').text(shouldShowMarketplacePatientSection ? 'Marketplace' : 'Marketplace (opsional)');
@@ -380,6 +464,9 @@ $(document).ready(function(){
 
     /** Marketplace pasien baru: the toggle fields the browser cannot check (null = ok). */
     function validateRjMarketplaceNewPatient() {
+        if (isProdukNewPatient()) {
+            return $('#rj_marketplace_gender').val() ? null : 'Jenis kelamin pasien baru wajib dipilih.';
+        }
         if (!isMarketplaceNewPatient() || (rjFixedPasienContext && rjFixedPasienContext.id)) return null;
         if (!$('#rj_marketplace_gender').val()) return 'Jenis kelamin pasien baru wajib dipilih.';
         if (!$('#rj_marketplace_referral_detail').val()) return 'Marketplace pasien baru wajib dipilih.';
@@ -669,6 +756,10 @@ $(document).ready(function(){
                 $(document).trigger('rj:visitation-success-closed', [res]);
             });
         }).fail(function(xhr){
+            if (xhr && xhr.status === 409 && xhr.responseJSON && Array.isArray(xhr.responseJSON.candidates)) {
+                showProdukNamaMirip(xhr.responseJSON.candidates);
+                return;
+            }
             if (xhr && xhr.status === 409 && xhr.responseJSON && xhr.responseJSON.duplicate) {
                 showMarketplaceDuplicateWarning(submitRawatJalanForm, xhr.responseJSON.pasien || {});
                 return;
@@ -681,6 +772,52 @@ $(document).ready(function(){
             Swal.fire({ icon: 'error', title: 'Gagal', text: msg, confirmButtonText: 'OK' });
         });
     }
+
+    /** Beli Produk pasien baru: patients with a similar name. Pick one (switch to Pasien Lama) or create anyway. */
+    function showProdukNamaMirip(candidates) {
+        const esc = function(v) { return $('<div>').text(v || '-').html(); };
+        const rows = candidates.map(function(p) {
+            return '<tr>'
+                + '<td>' + esc(p.id) + '</td>'
+                + '<td>' + esc(p.nama) + '</td>'
+                + '<td>' + esc(p.tanggal_lahir) + '</td>'
+                + '<td>' + esc(p.no_hp) + '</td>'
+                + '<td class="text-truncate" style="max-width:160px;">' + esc(p.alamat) + '</td>'
+                + '<td><button type="button" class="btn btn-sm btn-primary rj-pakai-pasien" data-id="' + esc(p.id) + '" data-nama="' + esc(p.nama) + '">Pakai</button></td>'
+                + '</tr>';
+        }).join('');
+
+        Swal.fire({
+            icon: 'warning',
+            title: 'Nama Mirip Ditemukan',
+            width: 760,
+            html: '<div class="text-left mb-2">Pastikan pembeli ini belum terdaftar. Klik <strong>Pakai</strong> bila orangnya sama.</div>'
+                + '<div class="table-responsive"><table class="table table-sm table-bordered text-left mb-0">'
+                + '<thead><tr><th>RM</th><th>Nama</th><th>Tgl Lahir</th><th>No HP</th><th>Alamat</th><th></th></tr></thead>'
+                + '<tbody>' + rows + '</tbody></table></div>',
+            showCancelButton: true,
+            confirmButtonText: 'Bukan, Buat Pasien Baru',
+            cancelButtonText: 'Batal'
+        }).then(function(result) {
+            if (result.isConfirmed) {
+                $('#rj_force_create_duplicate').val('1');
+                submitRawatJalanForm();
+            }
+        });
+    }
+
+    // "Pakai" in the similar-name popup: register the visit for that existing patient instead
+    $(document).on('click', '.rj-pakai-pasien', function() {
+        const id = String($(this).data('id'));
+        const nama = String($(this).data('nama'));
+        Swal.close();
+        $('#rj_marketplace_patient_mode').val('existing');
+        if (!$('#rj_pasien_id').find('option').filter(function() { return this.value === id; }).length) {
+            $('#rj_pasien_id').append(new Option(nama + ' (RM: ' + id + ')', id, true, true));
+        }
+        $('#rj_pasien_id').val(id).trigger('change');
+        Swal.fire({ icon: 'info', title: 'Pasien dipilih', text: nama + ' (RM ' + id + ') dipilih. Periksa referral lalu klik Simpan.', confirmButtonText: 'OK' });
+    });
 
     function checkMarketplaceDuplicateThenSubmit() {
         $.get(window.ErmRawatJalanConfig.routes["erm.pasiens.marketplace.check-duplicate"], marketplaceDuplicatePayload())
@@ -711,6 +848,7 @@ $(document).ready(function(){
     function applyMode(mode, keepInputs){
         mode = (mode || 'konsultasi').toString();
         const wasMarketplace = isMarketplaceMode();
+        const wasProdukNew = isProdukNewPatient();
         $('#rj_mode').val(mode);
 
         if (mode === 'produk') {
@@ -764,8 +902,10 @@ $(document).ready(function(){
         }
 
         syncMarketplaceState();
-        if (!keepInputs || wasMarketplace !== isMarketplaceMode()) {
+        if (!keepInputs || wasMarketplace !== isMarketplaceMode() || wasProdukNew !== isProdukNewPatient()) {
             loadRjReferralContext();
+        } else {
+            renderRjDataKurang(); // same patient, other layanan: medical ones block on missing data
         }
         if (!keepInputs) {
             setRjMetodeBayarGroup('umum');
@@ -1039,6 +1179,7 @@ $(document).ready(function(){
             $('#rj_pasien_id').val(null).trigger('change');
         }
         syncMarketplaceState();
+        loadRjReferralContext(); // Beli Produk: pasien baru picks a source referral, pasien lama a visit referral
     });
 
     $('#rj_pasien_id').on('change', function(){
@@ -1069,6 +1210,20 @@ $(document).ready(function(){
 
         if (!isMarketplaceMode() && currentRjPasienId() && !rjReferralContext) {
             Swal.fire({ icon: 'info', title: 'Mohon tunggu', text: 'Referral pasien masih dimuat.', confirmButtonText: 'OK' });
+            return;
+        }
+
+        const kurang = rjDataKurang();
+        if (kurang.length && RJ_MEDICAL_MODES.includes($('#rj_mode').val())) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Data Pasien Belum Lengkap',
+                html: $('<div>').text('Kurang: ' + kurang.join(', ') + '. '
+                        + (rjReferralContext.edit_url ? 'Lengkapi data pasien dulu' : 'Minta bagian Pendaftaran melengkapi data pasien')
+                        + ' sebelum kunjungan ini.').html()
+                    + (rjReferralContext.edit_url ? '<div class="mt-3"><a target="_blank" rel="noopener" class="btn btn-primary" href="' + $('<div>').text(rjReferralContext.edit_url).html() + '">Lengkapi Data</a></div>' : ''),
+                confirmButtonText: 'Tutup'
+            });
             return;
         }
 

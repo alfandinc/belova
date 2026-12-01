@@ -111,6 +111,31 @@ class Pasien extends Model
     }
 
     /**
+     * Data a medical visit (konsultasi, lab, slimming, vaksin, MCU) needs, as labels of what is missing.
+     * A quick patient registered for a product purchase may lack these; they are filled in before such a visit.
+     * NIK and wilayah are not checked: many older patients never had them.
+     */
+    public function dataKurangPelayanan(): array
+    {
+        $blank = fn ($value) => $value === null || in_array(trim((string) $value), ['', '-', 'NULL'], true);
+        $tanggalLahir = $this->attributes['tanggal_lahir'] ?? null;
+        $noHp = $this->attributes['no_hp'] ?? null;
+
+        $missing = [];
+        if ($blank($tanggalLahir) || substr((string) $tanggalLahir, 0, 10) < '1901-01-01') {
+            $missing[] = 'Tgl Lahir';
+        }
+        if ($blank($this->attributes['alamat'] ?? null)) {
+            $missing[] = 'Alamat';
+        }
+        if ($blank($noHp) || strlen(trim((string) $noHp)) < 9) {
+            $missing[] = 'No. HP';
+        }
+
+        return $missing;
+    }
+
+    /**
      * Alamat + desa, kecamatan, kabupaten, provinsi (skips parts already written in alamat).
      */
     public function getFullAlamatAttribute(): string

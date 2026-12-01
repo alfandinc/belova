@@ -31,7 +31,7 @@ class PasienController extends Controller
     {
         $term = trim((string) $request->get('q', ''));
 
-        $query = Pasien::query()->select(['id', 'nama', 'identity_document', 'identity_number']);
+        $query = Pasien::query()->select(['id', 'nama', 'identity_document', 'identity_number', 'tanggal_lahir', 'alamat', 'no_hp']);
 
         if ($term !== '') {
             $query->where(function ($q) use ($term) {
@@ -53,6 +53,8 @@ class PasienController extends Controller
                 return [
                     'id' => (string) $p->id,
                     'text' => $label,
+                    // Shown as a "Data belum lengkap" badge in the search list
+                    'data_kurang' => $p->dataKurangPelayanan(),
                 ];
             })
             ->values();
