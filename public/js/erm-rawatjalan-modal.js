@@ -692,7 +692,8 @@ $(document).ready(function(){
             confirmButtonText: 'Lanjut Buat Pasien Baru',
             cancelButtonText: 'Batal'
         }).then(function(result) {
-            if (result.isConfirmed) {
+            // SweetAlert2 v9 (dastone plugin) has result.value only; isConfirmed came in v10
+            if (result.isConfirmed || result.value) {
                 $('#rj_force_create_duplicate').val('1');
                 onConfirm();
             }
@@ -799,7 +800,8 @@ $(document).ready(function(){
             confirmButtonText: 'Bukan, Buat Pasien Baru',
             cancelButtonText: 'Batal'
         }).then(function(result) {
-            if (result.isConfirmed) {
+            // SweetAlert2 v9 (dastone plugin) has result.value only; isConfirmed came in v10
+            if (result.isConfirmed || result.value) {
                 $('#rj_force_create_duplicate').val('1');
                 submitRawatJalanForm();
             }
