@@ -144,7 +144,7 @@ class BillingController extends Controller
         $klinikId = $request->input('klinik_id');
         $dokterId = $request->input('dokter_id');
 
-        $query = \App\Exports\Finance\RekapPenjualanExport::selectPrincipalNama(InvoiceItem::query())
+        $query = \App\Exports\Finance\RekapPenjualanExport::selectRetur(\App\Exports\Finance\RekapPenjualanExport::selectPrincipalNama(InvoiceItem::query()))
             ->whereHas('invoice.visitation', function($q) use ($startDate, $endDate, $klinikId, $dokterId) {
                 $q->whereBetween('tanggal_visitation', [$startDate, $endDate]);
                 if ($klinikId) $q->where('klinik_id', $klinikId);
@@ -202,6 +202,15 @@ class BillingController extends Controller
                 $isPercent = in_array($type, ['persen','percent','%'], true);
                 $diskonNominal = $isPercent ? ($total * $diskon / 100) : $diskon;
                 return $total - $diskonNominal;
+            })
+            ->addColumn('qty_retur', function($item){ return (float) ($item->qty_retur ?? 0) > 0 ? (float) $item->qty_retur : null; })
+            ->addColumn('nominal_retur', function($item){ return (float) ($item->nominal_retur ?? 0) > 0 ? (float) $item->nominal_retur : null; })
+            ->addColumn('setelah_retur', function($item){
+                $qty = $item->quantity ?? 1; $unit = $item->unit_price ?? 0; $total = $qty * $unit;
+                $diskon = $item->discount ?? 0; $type = strtolower(trim((string)($item->discount_type ?? 'nominal')));
+                $isPercent = in_array($type, ['persen','percent','%'], true);
+                $diskonNominal = $isPercent ? ($total * $diskon / 100) : $diskon;
+                return $total - $diskonNominal - (float) ($item->nominal_retur ?? 0);
             })
             ->addColumn('status', function($item){
                 $invoice = $item->invoice;

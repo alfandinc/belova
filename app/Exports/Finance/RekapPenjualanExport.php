@@ -48,9 +48,34 @@ class RekapPenjualanExport implements FromQuery, WithHeadings, WithMapping, Resp
             );
     }
 
+    /**
+     * Add `qty_retur` and `nominal_retur` (approved returs of this invoice line) to an InvoiceItem query.
+     * The line itself stays as sold; these show what was given back.
+     */
+    public static function selectRetur($query)
+    {
+        $approved = \App\Models\Finance\ReturPembelian::STATUS_APPROVED;
+
+        return $query
+            ->selectRaw(
+                "(SELECT COALESCE(SUM(ri.quantity_returned), 0)
+                    FROM finance_retur_pembelian_items ri
+                    JOIN finance_retur_pembelian r ON r.id = ri.retur_pembelian_id
+                    WHERE ri.invoice_item_id = finance_invoice_items.id AND r.status = ?) AS qty_retur",
+                [$approved]
+            )
+            ->selectRaw(
+                "(SELECT COALESCE(SUM(ri.total_amount), 0)
+                    FROM finance_retur_pembelian_items ri
+                    JOIN finance_retur_pembelian r ON r.id = ri.retur_pembelian_id
+                    WHERE ri.invoice_item_id = finance_invoice_items.id AND r.status = ?) AS nominal_retur",
+                [$approved]
+            );
+    }
+
     public function query()
     {
-        return self::selectPrincipalNama(InvoiceItem::query())
+        return self::selectRetur(self::selectPrincipalNama(InvoiceItem::query()))
             ->whereHas('invoice.visitation', function($q) {
                 $q->whereBetween('tanggal_visitation', [$this->startDate, $this->endDate]);
                 if ($this->klinikId) {
@@ -86,6 +111,9 @@ class RekapPenjualanExport implements FromQuery, WithHeadings, WithMapping, Resp
             'Diskon Nominal',
             'Diskon',
             'Harga Setelah Diskon',
+            'Qty Retur',
+            'Nominal Retur',
+            'Setelah Retur',
             'Status',
             'Payment Method',
             'Notes',
@@ -222,6 +250,9 @@ class RekapPenjualanExport implements FromQuery, WithHeadings, WithMapping, Resp
             $diskonNominal,
             $item->discount,
             $hargaSetelahDiskon,
+            (float) ($item->qty_retur ?? 0) > 0 ? (float) $item->qty_retur : null,
+            (float) ($item->nominal_retur ?? 0) > 0 ? (float) $item->nominal_retur : null,
+            $hargaSetelahDiskon - (float) ($item->nominal_retur ?? 0),
             $status,
             $paidMethod,
             $notes,

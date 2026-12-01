@@ -832,6 +832,16 @@
 
             $taxPct = $invoice->tax_percentage ?? 0;
             $taxAmount = $invoice->tax ?? 0;
+
+            // Approved returs only (retur_amount). Items and total stay as sold; the bill after retur is shown below them.
+            $returNominal = (float) ($invoice->retur_amount ?? 0);
+            $returItemsText = $returNominal > 0
+                ? $invoice->returPembelianItems()->get()->map(function ($r) {
+                    $qty = rtrim(rtrim(number_format((float) $r->quantity_returned, 2, ',', '.'), '0'), ',');
+                    return trim(($r->name ?? 'Item') . ' x' . $qty);
+                })->implode(', ')
+                : '';
+            $totalSetelahRetur = max(0, $computedTotalAmount - $returNominal);
         @endphp
 
         <div class="summary-after-items">
@@ -848,6 +858,21 @@
                     <td class="label summary-total" style="text-align:left;">TOTAL AMOUNT</td>
                     <td class="value summary-total" style="text-align:right;">Rp&nbsp;{{ number_format($computedTotalAmount, 0, ',', '.') }}</td>
                 </tr>
+                @if($returNominal > 0)
+                <tr>
+                    <td class="label" style="text-align:left;">
+                        RETUR
+                        @if($returItemsText !== '')
+                            <div style="font-size:8px; font-style:italic;">{{ $returItemsText }}</div>
+                        @endif
+                    </td>
+                    <td class="value" style="text-align:right;">-Rp&nbsp;{{ number_format($returNominal, 0, ',', '.') }}</td>
+                </tr>
+                <tr>
+                    <td class="label summary-total" style="text-align:left;">TOTAL SETELAH RETUR</td>
+                    <td class="value summary-total" style="text-align:right;">Rp&nbsp;{{ number_format($totalSetelahRetur, 0, ',', '.') }}</td>
+                </tr>
+                @endif
                 @if(empty($invoice->payment_method))
                 <tr>
                     <td colspan="2" style="text-align:right; padding-top:4px;"><strong>BELUM DIBAYAR</strong></td>
@@ -856,7 +881,7 @@
                 <tr>
                     <td colspan="2" style="text-align:right; padding-top:8px;">
                         <div class="summary-terbilang" style="display:inline-block;">
-                            <em>{{ ucfirst(terbilang((int)$computedTotalAmount)) }} rupiah</em>
+                            <em>{{ ucfirst(terbilang((int)($returNominal > 0 ? $totalSetelahRetur : $computedTotalAmount))) }} rupiah</em>
                         </div>
                     </td>
                 </tr>

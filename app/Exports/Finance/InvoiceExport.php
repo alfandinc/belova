@@ -47,13 +47,14 @@ class InvoiceExport extends DefaultValueBinder implements FromQuery, WithHeading
         'change_amount' => 'Change Amount',
         'kekurangan' => 'Kekurangan',
         'retur' => 'Retur',
+        'total_setelah_retur' => 'Total Setelah Retur',
         'payment_method' => 'Paid Method',
         'status' => 'Status',
         'notes' => 'Notes',
     ];
 
     private const TEXT_COLUMNS = ['invoice_number', 'no_rm'];
-    private const MONEY_COLUMNS = ['subtotal', 'discount', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'kekurangan', 'retur'];
+    private const MONEY_COLUMNS = ['subtotal', 'discount', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'kekurangan', 'retur', 'total_setelah_retur'];
 
     private $startDate;
     private $endDate;
@@ -150,6 +151,7 @@ class InvoiceExport extends DefaultValueBinder implements FromQuery, WithHeading
             'change_amount' => $invoice->change_amount,
             'kekurangan' => BillingRowFormatter::remainingAmount($invoice),
             'retur' => $retur > 0 ? $retur : null,
+            'total_setelah_retur' => $invoice->billAfterRetur(),
             'payment_method' => $paidMethod,
             'status' => BillingRowFormatter::statusLabel(
                 $invoice,

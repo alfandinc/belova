@@ -29,12 +29,12 @@
                     <label class="di-type-option active">
                         <input type="radio" name="di_type" value="rekap" checked>
                         <span class="di-type-title">Rekap Penjualan</span>
-                        <div class="di-type-desc">Per item terjual: tindakan, obat/produk, lab, dengan diskon, principal, status & metode bayar.</div>
+                        <div class="di-type-desc">Per item terjual: tindakan, obat/produk, lab, dengan diskon, principal, retur, status & metode bayar.</div>
                     </label>
                     <label class="di-type-option">
                         <input type="radio" name="di_type" value="invoice">
                         <span class="di-type-title">Invoice</span>
-                        <div class="di-type-desc">Per invoice: no invoice, referral, subtotal, diskon, pajak, total, dibayar, kembalian, kekurangan, retur, metode bayar & status.</div>
+                        <div class="di-type-desc">Per invoice: no invoice, referral, subtotal, diskon, pajak, total, dibayar, kembalian, kekurangan, retur, total setelah retur, metode bayar & status.</div>
                     </label>
                 </div>
 
@@ -126,6 +126,9 @@ $(function () {
             col('harga_sebelum_diskon', 'Sebelum Diskon', num(rupiah)),
             col('diskon_nominal', 'Diskon', num(rupiah)),
             col('harga_setelah_diskon', 'Setelah Diskon', num(rupiah)),
+            col('qty_retur', 'Qty Retur', { className: 'di-num' }),
+            col('nominal_retur', 'Nominal Retur', num(rupiah)),
+            col('setelah_retur', 'Setelah Retur', num(rupiah)),
             col('status', 'Status'),
             col('payment_method', 'Metode Bayar', { render: function (v, t) { return t === 'display' ? metode(v) : v; } }),
             col('notes', 'Catatan')
@@ -148,6 +151,7 @@ $(function () {
             col('change_amount', 'Kembalian', num(rupiah)),
             col('kekurangan', 'Kekurangan', num(rupiah)),
             col('retur', 'Retur', num(rupiah)),
+            col('total_setelah_retur', 'Total Setelah Retur', num(rupiah)),
             col('payment_method', 'Metode Bayar', { render: function (v, t) { return t === 'display' ? metode(v) : v; } }),
             col('status', 'Status'),
             col('notes', 'Catatan')

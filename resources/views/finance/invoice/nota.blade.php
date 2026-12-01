@@ -548,6 +548,17 @@
                 <td class="total-label total-row"><strong>Total</strong></td>
                 <td class="total-amount bold total-row">{{ number_format($computedTotal, 0, ',', '.') }}</td>
             </tr>
+            @php $returNominal = (float) ($invoice->retur_amount ?? 0); @endphp
+            @if($returNominal > 0)
+            <tr>
+                <td class="total-label">Retur</td>
+                <td class="total-amount">-{{ number_format($returNominal, 0, ',', '.') }}</td>
+            </tr>
+            <tr>
+                <td class="total-label"><strong>Total Setelah Retur</strong></td>
+                <td class="total-amount bold">{{ number_format(max(0, $computedTotal - $returNominal), 0, ',', '.') }}</td>
+            </tr>
+            @endif
             <tr>
                 <td class="total-label payment-separator">{{ $invoice->paymentMethodLabel() }}</td>
                 <td class="total-amount payment-separator">{{ number_format($invoice->amount_paid, 0, ',', '.') }}</td>
