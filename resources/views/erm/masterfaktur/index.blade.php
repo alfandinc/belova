@@ -21,6 +21,8 @@
         </div>
         <div class="btn-toolbar mt-2 mt-md-0">
             <button type="button" class="btn btn-primary mr-2" id="btnInputPenawaran"><i class="fas fa-file-invoice-dollar mr-1"></i> Input Penawaran</button>
+            <button type="button" class="btn btn-warning mr-2" id="btnUpdateHarga" title="Kenaikan harga dari distributor: naik massal (% / Rp) atau upload Excel"><i class="fas fa-level-up-alt mr-1"></i> Update Harga</button>
+            <button type="button" class="btn btn-outline-secondary mr-2" id="btnRiwayatUpdate" title="Semua perubahan harga: kapan, oleh siapa, dari mana"><i class="fas fa-history mr-1"></i> Riwayat Update</button>
             <button type="button" class="btn btn-outline-primary mr-2" id="btnBandingkan"><i class="fas fa-balance-scale mr-1"></i> Bandingkan Obat</button>
             <button type="button" class="btn btn-outline-info mr-2" id="btnKelolaPemasok"><i class="fas fa-truck mr-1"></i> Kelola Pemasok</button>
             <button type="button" class="btn btn-outline-success" id="btnDownloadPrincipal"><i class="fas fa-file-excel mr-1"></i> Download by Principal</button>
@@ -122,9 +124,13 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-8 mb-2">
+                    <div class="col-md-3 mb-2">
+                        <label for="pnTanggal" class="small font-weight-bold mb-1" title="Tanggal harga ini mulai berlaku / naik dari distributor. Waktu input ke sistem dicatat terpisah.">Tanggal harga berlaku <span class="text-danger">*</span></label>
+                        <input type="date" id="pnTanggal" class="form-control" max="{{ now()->toDateString() }}">
+                    </div>
+                    <div class="col-md-5 mb-2">
                         <label for="pnNotes" class="small font-weight-bold mb-1">Catatan <small class="text-muted">(opsional)</small></label>
-                        <input type="text" id="pnNotes" class="form-control" placeholder="mis. Penawaran Okt 2026, berlaku s/d 31 Des" maxlength="1000">
+                        <input type="text" id="pnNotes" class="form-control" placeholder="mis. Surat penawaran no. 123, berlaku s/d 31 Des" maxlength="1000">
                     </div>
                 </div>
 
@@ -230,6 +236,260 @@
         </div>
     </div>
 </div>
+
+{{-- Update Harga: naik massal or upload Excel, both previewed before saving --}}
+<div class="modal fade" id="updateModal" tabindex="-1" role="dialog" aria-labelledby="updateModalLabel" aria-hidden="true" data-backdrop="static">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="updateModalLabel"><i class="fas fa-level-up-alt mr-1"></i> Update Harga dari Distributor</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="col-md-4 mb-2">
+                        <label for="upPemasok" class="small font-weight-bold mb-1">Pemasok / distributor <span class="text-danger">*</span></label>
+                        <select id="upPemasok" class="form-control"></select>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label for="upTanggal" class="small font-weight-bold mb-1" title="Tanggal harga naik dari distributor. Waktu input ke sistem dicatat terpisah.">Tanggal harga naik / berlaku <span class="text-danger">*</span></label>
+                        <input type="date" id="upTanggal" class="form-control" max="{{ now()->toDateString() }}">
+                    </div>
+                    <div class="col-md-5 mb-2">
+                        <label for="upKeterangan" class="small font-weight-bold mb-1">Keterangan <small class="text-muted">(opsional)</small></label>
+                        <input type="text" id="upKeterangan" class="form-control" maxlength="1000" placeholder="mis. Surat kenaikan harga no. 45/XI/2026">
+                    </div>
+                </div>
+
+                <ul class="nav nav-tabs mb-2" role="tablist">
+                    <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#upPaneMassal" role="tab" data-mode="massal"><i class="fas fa-percent mr-1"></i> Naik massal</a></li>
+                    <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#upPaneUpload" role="tab" data-mode="upload"><i class="fas fa-file-excel mr-1"></i> Upload Excel</a></li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="upPaneMassal" role="tabpanel">
+                        <div class="form-row align-items-end bg-light border rounded px-2 pt-2 mb-2">
+                            <div class="col-md-3 mb-2">
+                                <label for="upPrincipal" class="small font-weight-bold mb-1">Principal <small class="text-muted">(opsional)</small></label>
+                                <select id="upPrincipal" class="form-control"></select>
+                            </div>
+                            <div class="col-md-2 mb-2">
+                                <label for="upJenis" class="small font-weight-bold mb-1">Harga naik</label>
+                                <select id="upJenis" class="form-control">
+                                    <option value="persen">Persen (%)</option>
+                                    <option value="nominal">Rp per satuan</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 mb-2">
+                                <label for="upNilai" class="small font-weight-bold mb-1">Nilai</label>
+                                <input type="text" id="upNilai" class="form-control text-right" inputmode="decimal" placeholder="mis. 5" title="Angka minus untuk harga turun">
+                            </div>
+                            <div class="col-md-2 mb-2">
+                                <label for="upBulat" class="small font-weight-bold mb-1">Pembulatan ke atas</label>
+                                <select id="upBulat" class="form-control">
+                                    <option value="0">Tidak</option>
+                                    <option value="1">Rp 1</option>
+                                    <option value="10">Rp 10</option>
+                                    <option value="100">Rp 100</option>
+                                    <option value="1000">Rp 1.000</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <label for="upDiskonMode" class="small font-weight-bold mb-1">Diskon</label>
+                                <div class="input-group">
+                                    <select id="upDiskonMode" class="form-control">
+                                        <option value="tetap">Tetap</option>
+                                        <option value="ubah">Ubah jadi</option>
+                                    </select>
+                                    <input type="text" id="upDiskonNilai" class="form-control text-right d-none" inputmode="decimal" placeholder="0">
+                                    <select id="upDiskonType" class="form-control d-none" style="max-width:70px">
+                                        <option value="percent">%</option>
+                                        <option value="nominal">Rp</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <small class="text-muted d-block mb-2">Pilih pemasok, isi kenaikan, lalu cek daftar di bawah. Harga per satuan baru masih bisa diubah satu per satu; obat yang tidak naik tinggal di-uncheck.</small>
+                    </div>
+                    <div class="tab-pane fade" id="upPaneUpload" role="tabpanel">
+                        <div class="bg-light border rounded p-2 mb-2">
+                            <ol class="small mb-2 pl-3">
+                                <li>Pilih pemasok, lalu <button type="button" class="btn btn-sm btn-outline-success py-0" id="btnUpTemplate"><i class="fas fa-download mr-1"></i> Download Template</button> (berisi semua obat pemasok ini + harga sekarang).</li>
+                                <li>Isi kolom kuning: <em>Harga per Satuan Baru</em> atau <em>Harga per Box Baru</em>, dan diskon bila berubah. Baris yang dikosongkan tidak diubah.</li>
+                                <li>Upload file, cek hasilnya di bawah, lalu Simpan.</li>
+                            </ol>
+                            <div class="form-row align-items-center">
+                                <div class="col-md-5 mb-1">
+                                    <div class="custom-file">
+                                        <input type="file" class="custom-file-input" id="upFile" accept=".xlsx,.xls,.csv">
+                                        <label class="custom-file-label" for="upFile">Pilih file Excel...</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-4 mb-1">
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input" id="upPpn">
+                                        <label class="custom-control-label small" for="upPpn">Harga di file sudah termasuk PPN {{ \App\Models\ERM\Obat::PPN_PERCENT }}%</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-3 mb-1 text-right">
+                                    <button type="button" class="btn btn-primary btn-sm" id="btnUpBaca"><i class="fas fa-file-import mr-1"></i> Baca File</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="upErrors" class="alert alert-warning small py-2 d-none"></div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center mb-1">
+                    <span class="small" id="upSummary"></span>
+                    <input type="search" id="upCari" class="form-control form-control-sm ml-auto" style="max-width:220px" placeholder="Cari obat di daftar">
+                </div>
+                <div class="table-responsive" style="max-height:52vh; overflow-y:auto">
+                    <table class="table table-sm table-bordered mb-0" id="upTable">
+                        <thead class="thead-light" style="position:sticky; top:0; z-index:1">
+                            <tr>
+                                <th style="width:32px" class="text-center"><input type="checkbox" id="upCekSemua" title="Pilih semua" checked></th>
+                                <th>Obat</th>
+                                <th class="text-right">Isi per box</th>
+                                <th class="text-right">Harga per satuan sekarang</th>
+                                <th class="text-right" style="width:170px">Harga per satuan baru</th>
+                                <th class="text-right">Perubahan</th>
+                                <th class="text-right">Diskon</th>
+                            </tr>
+                        </thead>
+                        <tbody><tr><td colspan="7" class="text-center text-muted py-4">Pilih pemasok terlebih dahulu.</td></tr></tbody>
+                    </table>
+                </div>
+                <small class="text-muted">Harga per satuan stok, belum termasuk PPN, sebelum diskon. Yang disimpan hanya baris yang dicentang dan berubah.</small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-primary" id="btnUpSimpan" disabled><i class="fas fa-save mr-1"></i> Simpan</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- After saving higher prices: obat whose margin drops below target, propose a new harga jual --}}
+<div class="modal fade" id="marginModal" tabindex="-1" role="dialog" aria-labelledby="marginModalLabel" aria-hidden="true" data-backdrop="static">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title text-warning" id="marginModalLabel"><i class="fas fa-exclamation-triangle mr-1"></i> Margin menipis</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2" id="mgIntro"></p>
+                <div class="table-responsive" style="max-height:50vh; overflow-y:auto">
+                    <table class="table table-sm table-bordered mb-2" id="mgTable">
+                        <thead class="thead-light" style="position:sticky; top:0; z-index:1">
+                            <tr>
+                                <th style="width:32px" class="text-center"><input type="checkbox" id="mgCekSemua" checked title="Pilih semua"></th>
+                                <th>Obat</th>
+                                <th class="text-right">Harga jual sekarang</th>
+                                <th class="text-right" title="HPP = HNA + PPN">Modal sekarang → baru</th>
+                                <th class="text-right">Margin sekarang → baru</th>
+                                <th class="text-right" style="width:160px">Harga jual baru</th>
+                                <th class="text-right">Margin jadi</th>
+                                <th class="text-center"></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <label for="mgAlasan" class="small font-weight-bold mb-1">Alasan pengajuan <span class="text-danger">*</span></label>
+                <input type="text" id="mgAlasan" class="form-control" maxlength="500">
+                <small class="text-muted">Harga jual baru diajukan dulu dan berlaku setelah di-approve Admin / Finance (sama seperti di halaman Harga Jual). Modal baru = harga per satuan baru + PPN, belum termasuk ongkir.</small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Nanti saja</button>
+                <button type="button" class="btn btn-primary" id="btnMgAjukan"><i class="fas fa-paper-plane mr-1"></i> Ajukan harga jual</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Riwayat harga of one obat from one pemasok --}}
+<div class="modal fade" id="riwayatModal" tabindex="-1" role="dialog" aria-labelledby="riwayatModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="riwayatModalLabel"><i class="fas fa-history mr-1"></i> Riwayat Harga</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body" id="riwayatContent"></div>
+            <div class="modal-footer">
+                <small class="text-muted mr-auto">Tanggal berlaku = tanggal harga naik (diisi user). Dicatat = waktu disimpan di sistem.</small>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Riwayat Update: every save of prices (batch), detail and cancel --}}
+<div class="modal fade" id="batchModal" tabindex="-1" role="dialog" aria-labelledby="batchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="batchModalLabel"><i class="fas fa-history mr-1"></i> Riwayat Update Harga</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div id="batchList">
+                    <div class="form-row align-items-end mb-2">
+                        <div class="col-md-4 mb-1">
+                            <label for="btPemasok" class="small font-weight-bold mb-1">Pemasok</label>
+                            <select id="btPemasok" class="form-control"></select>
+                        </div>
+                        <div class="col-md-3 mb-1">
+                            <label for="btSumber" class="small font-weight-bold mb-1">Sumber</label>
+                            <select id="btSumber" class="form-control">
+                                <option value="">Semua</option>
+                                @foreach (\App\Models\ERM\MasterFakturBatch::SUMBER as $k => $v)
+                                    <option value="{{ $k }}">{{ $v }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-1">
+                            <label for="btDari" class="small font-weight-bold mb-1">Berlaku dari</label>
+                            <input type="date" id="btDari" class="form-control">
+                        </div>
+                        <div class="col-md-2 mb-1">
+                            <label for="btSampai" class="small font-weight-bold mb-1">s/d</label>
+                            <input type="date" id="btSampai" class="form-control">
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered table-hover mb-1" id="btTable">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th>Tanggal berlaku</th>
+                                    <th>Dicatat</th>
+                                    <th>Pemasok</th>
+                                    <th>Sumber</th>
+                                    <th>Keterangan</th>
+                                    <th class="text-right">Item</th>
+                                    <th class="text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex align-items-center">
+                        <small class="text-muted" id="btInfo"></small>
+                        <div class="btn-group btn-group-sm ml-auto">
+                            <button type="button" class="btn btn-light border" id="btPrev">&lsaquo; Sebelumnya</button>
+                            <button type="button" class="btn btn-light border" id="btNext">Berikutnya &rsaquo;</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="batchDetail" class="d-none"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @section('styles')
@@ -290,6 +550,7 @@
     $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') } });
 
     const PPN_FACTOR = 1 + @json(\App\Models\ERM\Obat::PPN_PERCENT) / 100;
+    const TODAY = @json(now()->toDateString());
     const URLS = {
         data: @json(route('erm.masterfaktur.data')),
         info: @json(route('erm.masterfaktur.penawaran.info')),
@@ -445,6 +706,7 @@
     function renderAksi(d, t, r) {
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-bandingkan" data-obat-id="' + r.obat_id + '" data-obat-nama="' + escapeHtml(r.obat) + '" title="Bandingkan dengan obat lain"><i class="fas fa-balance-scale"></i></button>' +
+            '<button type="button" class="btn btn-outline-info btn-riwayat" data-obat-id="' + r.obat_id + '" data-pemasok-id="' + r.pemasok_id + '" data-label="' + escapeHtml(r.obat + ' — ' + r.pemasok) + '" title="Riwayat harga & diskon"><i class="fas fa-history"></i></button>' +
             '<button type="button" class="btn btn-outline-primary btn-edit" data-id="' + r.id + '" title="Edit"><i class="fas fa-edit"></i></button>' +
             '<button type="button" class="btn btn-outline-danger btn-delete" data-id="' + r.id + '" title="Hapus"><i class="fas fa-trash"></i></button></div>';
     }
@@ -864,6 +1126,7 @@
         $('#pnPemasok').empty().trigger('change.select2');
         $('#pnPemasok').prop('disabled', false);
         $('#pnNotes').val('');
+        $('#pnTanggal').val(TODAY);
         $('#pasteText').val('');
         $('#pastePanel, #pemasokBaruBox').addClass('d-none');
         $('#pnSummary, #pnFooterInfo').empty();
@@ -1009,6 +1272,7 @@
         if (!$('#pnPemasok').val()) { notify('warning', 'Pilih pemasok terlebih dahulu'); $('#pnPemasok').select2('open'); return; }
         const c = collectRows();
         if (!c.rows.length) { notify('warning', 'Belum ada obat yang diisi'); return; }
+        if (!$('#pnTanggal').val()) { notify('warning', 'Isi tanggal harga berlaku'); $('#pnTanggal').trigger('focus'); return; }
         if (c.errors.length) { notify('warning', 'Lengkapi dulu', c.errors.slice(0, 8).map(escapeHtml).join('<br>') + (c.errors.length > 8 ? '<br>…' : '')); return; }
 
         const naik = $('#pnTable tbody tr').filter(function () { return $(this).data('status') === 'naik'; }).length;
@@ -1021,14 +1285,17 @@
                 url: URLS.save, type: 'POST', contentType: 'application/json',
                 data: JSON.stringify({
                     pemasok_id: $('#pnPemasok').val(),
+                    tanggal_berlaku: $('#pnTanggal').val(),
                     notes: $('#pnNotes').val(), rows: c.rows
                 })
             })
                 .done(function (res) {
                     dirty = false;
+                    const pemasok = $('#pnPemasok').find('option:selected').text();
+                    const tgl = $('#pnTanggal').val();
                     $('#penawaranModal').modal('hide');
                     table.ajax.reload(null, false);
-                    notify('success', 'Tersimpan', escapeHtml(res.message || ''));
+                    notify('success', 'Tersimpan', escapeHtml(res.message || '')).then(function () { showMarginWarning(res, pemasok, tgl); });
                 })
                 .fail(function (xhr) { notify('error', 'Gagal menyimpan', ajaxErrorHtml(xhr)); })
                 .always(function () { $btn.prop('disabled', false); saving = false; });
@@ -1217,6 +1484,534 @@
             $('input[name="pnMode"][value="box"]').prop('checked', true).closest('label').addClass('active').siblings().removeClass('active');
             updateModeHint();
         });
+    });
+
+    // =====================================================================
+    // Update Harga (naik massal / upload Excel) + riwayat
+    // =====================================================================
+    const UP_URLS = {
+        items: @json(route('erm.masterfaktur.update.items')),
+        template: @json(route('erm.masterfaktur.update.template')),
+        upload: @json(route('erm.masterfaktur.update.upload')),
+        riwayat: @json(route('erm.masterfaktur.riwayat')),
+        hargaJual: @json(route('erm.harga-jual.index')),
+        ajukanHargaJual: @json(route('erm.harga-jual.store')),
+        batches: @json(route('erm.masterfaktur.riwayat.batches')),
+        batch: '/erm/masterfaktur-riwayat/batch/'
+    };
+    let upMode = 'massal';
+    let upItems = [];      // [{id, obat_id, kode, nama, satuan, aktif, qty_per_box, harga, diskon, diskon_type, baru:{...}, cek, manual}]
+    let upNamaFile = null;
+    let upSaving = false;
+    let upDirty = false;
+    let upLoadToken = 0;
+
+    function fmtTanggal(d, withTime) {
+        if (!d) return '-';
+        const date = new Date(d.length > 10 ? d.replace(' ', 'T') : d + 'T00:00:00');
+        let s = date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        if (withTime) s += ' ' + date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        return s;
+    }
+    function diskonText(v, type) {
+        if (v === null || v === undefined) return '-';
+        if (!Number(v)) return '0';
+        return type === 'percent' ? num(v) + '%' : rupiah(v, 0);
+    }
+    function changeBadge(lama, baru) {
+        if (lama === null || lama === undefined) return '<span class="badge badge-baru">Baru</span>';
+        if (baru === null || baru === undefined) return '';
+        const p = pctDiff(baru, lama);
+        if (p === null || Math.abs(baru - lama) < 0.005) return '<span class="badge badge-sama">tetap</span>';
+        return '<span class="badge ' + (p > 0 ? 'badge-naik' : 'badge-turun') + '">' + (p > 0 ? '+' : '−') + num(Math.abs(p)) + '%</span>';
+    }
+    function isChanged(it) {
+        if (it.harga === null) return true; // new for this pemasok
+        const b = it.baru;
+        return Math.abs(b.harga - it.harga) >= 0.005 || Math.abs(b.diskon - it.diskon) >= 0.005
+            || b.diskon_type !== it.diskon_type || b.qty_per_box !== it.qty_per_box;
+    }
+
+    // ---- naik massal ----
+    function massalBaru(it) {
+        const jenis = $('#upJenis').val();
+        const v = parseNum($('#upNilai').val());
+        const bulat = Number($('#upBulat').val());
+        let h = it.harga;
+        if (!isNaN(v)) h = jenis === 'persen' ? it.harga * (1 + v / 100) : it.harga + v;
+        if (bulat > 0 && !isNaN(v) && v !== 0) h = Math.ceil(Math.round(h * 100) / 100 / bulat) * bulat;
+        h = Math.max(0, Math.round(h * 100) / 100);
+        const ubahDiskon = $('#upDiskonMode').val() === 'ubah';
+        const d = parseNum($('#upDiskonNilai').val());
+        return {
+            harga: it.manual ? it.baru.harga : h,
+            diskon: ubahDiskon ? (isNaN(d) ? 0 : d) : it.diskon,
+            diskon_type: ubahDiskon ? $('#upDiskonType').val() : it.diskon_type,
+            qty_per_box: it.qty_per_box
+        };
+    }
+    function recomputeMassal() {
+        if (upMode !== 'massal') return;
+        upItems.forEach(function (it) { it.baru = massalBaru(it); });
+        renderUpTable();
+    }
+    function loadMassalItems() {
+        const pemasokId = $('#upPemasok').val();
+        upItems = [];
+        if (!pemasokId) { renderUpTable(); return; }
+        $('#upTable tbody').html('<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat...</td></tr>');
+        const token = ++upLoadToken; // a slower answer for a previous pemasok must not replace this one
+        $.get(UP_URLS.items, { pemasok_id: pemasokId, principal_id: $('#upPrincipal').val() || '' })
+            .done(function (res) {
+                if (token !== upLoadToken || upMode !== 'massal') return;
+                // Obat without satuan stok cannot be saved (penawaranSave refuses the whole list), so they stay out
+                upItems = (res.data || []).map(function (r) { return $.extend(r, { cek: !!r.satuan, manual: false, baru: {} }); });
+                recomputeMassal();
+            })
+            .fail(function (xhr) { if (token !== upLoadToken) return; notify('error', 'Gagal memuat harga', ajaxErrorHtml(xhr)); renderUpTable(); });
+    }
+
+    // ---- upload Excel ----
+    function bacaFile() {
+        const pemasokId = $('#upPemasok').val();
+        const file = $('#upFile')[0].files[0];
+        if (!pemasokId) { notify('warning', 'Pilih pemasok terlebih dahulu'); return; }
+        if (!file) { notify('warning', 'Pilih file Excel terlebih dahulu'); return; }
+        const fd = new FormData();
+        fd.append('pemasok_id', pemasokId);
+        fd.append('file', file);
+        fd.append('harga_ppn', $('#upPpn').is(':checked') ? 1 : 0);
+        const $btn = $('#btnUpBaca').prop('disabled', true);
+        $('#upErrors').addClass('d-none').empty();
+        $.ajax({ url: UP_URLS.upload, type: 'POST', data: fd, processData: false, contentType: false })
+            .done(function (res) {
+                upNamaFile = res.nama_file || null;
+                upItems = (res.data || []).map(function (r) { return $.extend(r, { cek: true, manual: false }); });
+                upDirty = upItems.length > 0;
+                const errs = res.errors || [];
+                if (errs.length) {
+                    $('#upErrors').removeClass('d-none').html('<strong>' + errs.length + ' baris tidak bisa dibaca (tidak disimpan):</strong><ul class="mb-0 pl-3">' +
+                        errs.slice(0, 30).map(function (e) { return '<li>Baris ' + e.baris + ' — ' + escapeHtml(e.nama) + ': ' + escapeHtml(e.pesan) + '</li>'; }).join('') +
+                        (errs.length > 30 ? '<li>…</li>' : '') + '</ul>');
+                }
+                renderUpTable();
+                if (!upItems.length && !errs.length) notify('info', 'Tidak ada perubahan', 'Kolom harga / diskon baru di file masih kosong.');
+            })
+            .fail(function (xhr) { notify('error', 'Gagal membaca file', ajaxErrorHtml(xhr)); })
+            .always(function () { $btn.prop('disabled', false); });
+    }
+
+    // ---- preview table (both modes) ----
+    function renderUpTable() {
+        const $body = $('#upTable tbody').empty();
+        const cari = ($('#upCari').val() || '').toLowerCase().trim();
+        if (!upItems.length) {
+            const msg = !$('#upPemasok').val() ? 'Pilih pemasok terlebih dahulu.'
+                : (upMode === 'upload' ? 'Upload file template yang sudah diisi.' : 'Pemasok ini belum punya harga di Master Pembelian.');
+            $body.html('<tr><td colspan="7" class="text-center text-muted py-4">' + msg + '</td></tr>');
+            updateUpSummary();
+            return;
+        }
+        const rows = [];
+        upItems.forEach(function (it, i) {
+            if (cari && (it.nama + ' ' + (it.kode || '')).toLowerCase().indexOf(cari) < 0) return;
+            const b = it.baru;
+            const changed = isChanged(it);
+            const isi = it.qty_per_box !== null && it.qty_per_box !== b.qty_per_box
+                ? num(it.qty_per_box || 0) + ' → <strong>' + num(b.qty_per_box) + '</strong>' : num(b.qty_per_box);
+            const diskonSama = it.harga !== null && Math.abs(b.diskon - it.diskon) < 0.005 && b.diskon_type === it.diskon_type;
+            const diskon = diskonSama ? diskonText(b.diskon, b.diskon_type)
+                : (it.harga === null ? '' : diskonText(it.diskon, it.diskon_type) + ' → ') + '<strong>' + diskonText(b.diskon, b.diskon_type) + '</strong>';
+            const tanpaSatuan = !it.satuan;
+            rows.push('<tr data-i="' + i + '" class="' + (changed && !tanpaSatuan ? '' : 'text-muted') + '">' +
+                '<td class="text-center"><input type="checkbox" class="up-cek"' + (it.cek ? ' checked' : '') + (tanpaSatuan ? ' disabled title="Isi satuan stok di Master Obat dulu"' : '') + '></td>' +
+                '<td><span class="font-weight-bold">' + escapeHtml(it.nama) + '</span>' + (it.aktif ? '' : ' <span class="badge badge-danger">Tidak Aktif</span>') +
+                    (tanpaSatuan ? ' <span class="badge badge-missing" title="Harga per satuan dihitung dalam satuan stok">satuan stok belum diisi di Master Obat</span>' : '') +
+                    '<div class="mf-meta">' + escapeHtml(it.kode || '') + (it.satuan ? ' · per ' + escapeHtml(it.satuan) : '') +
+                    (it.nama_file ? ' · di file: ' + escapeHtml(it.nama_file) : '') + (it.baris ? ' · baris ' + it.baris : '') + '</div></td>' +
+                '<td class="text-right">' + isi + '</td>' +
+                '<td class="text-right">' + (it.harga === null ? DASH : rupiah(it.harga)) + '</td>' +
+                '<td class="text-right"><input type="text" class="form-control form-control-sm text-right up-harga' + (it.manual ? ' border-warning' : '') + '" value="' + num(b.harga) + '" inputmode="decimal"' + (it.manual ? ' title="Diubah manual"' : '') + '></td>' +
+                '<td class="text-right">' + changeBadge(it.harga, b.harga) + '</td>' +
+                '<td class="text-right">' + diskon + '</td></tr>');
+        });
+        $body.html(rows.join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Tidak ada obat yang cocok dengan pencarian.</td></tr>');
+        updateUpSummary();
+    }
+    function updateUpSummary() {
+        let naik = 0, turun = 0, baru = 0, simpan = 0;
+        upItems.forEach(function (it) {
+            if (!it.cek || !isChanged(it)) return;
+            simpan++;
+            if (it.harga === null) baru++;
+            else if (it.baru.harga > it.harga + 0.004) naik++;
+            else if (it.baru.harga < it.harga - 0.004) turun++;
+        });
+        const parts = [upItems.length + ' obat', '<strong>' + simpan + ' akan disimpan</strong>'];
+        if (naik) parts.push('<span class="badge badge-naik">' + naik + ' naik</span>');
+        if (turun) parts.push('<span class="badge badge-turun">' + turun + ' turun</span>');
+        if (baru) parts.push('<span class="badge badge-baru">' + baru + ' baru</span>');
+        $('#upSummary').html(upItems.length ? parts.join(' · ') : '');
+        $('#btnUpSimpan').prop('disabled', simpan === 0).html('<i class="fas fa-save mr-1"></i> Simpan' + (simpan ? ' (' + simpan + ')' : ''));
+        const bisa = upItems.filter(function (it) { return !!it.satuan; });
+        $('#upCekSemua').prop('checked', bisa.length > 0 && bisa.every(function (it) { return it.cek; }));
+    }
+
+    function saveUpdate() {
+        const pemasokId = $('#upPemasok').val();
+        if (!pemasokId) { notify('warning', 'Pilih pemasok terlebih dahulu'); return; }
+        if (!$('#upTanggal').val()) { notify('warning', 'Isi tanggal harga naik / berlaku'); $('#upTanggal').trigger('focus'); return; }
+        const rows = upItems.filter(function (it) { return it.cek && isChanged(it); }).map(function (it) {
+            return { id: it.id || null, obat_id: it.obat_id, harga: it.baru.harga, qty_per_box: it.baru.qty_per_box, diskon: it.baru.diskon, diskon_type: it.baru.diskon_type };
+        });
+        if (!rows.length) { notify('info', 'Tidak ada perubahan untuk disimpan'); return; }
+        const pemasok = $('#upPemasok').find('option:selected').text();
+        confirmDialog('Simpan ' + rows.length + ' harga?', pemasok + ', berlaku ' + fmtTanggal($('#upTanggal').val()) + '. Perubahan tercatat di riwayat dan bisa dibatalkan.', 'Ya, simpan').then(function (ok) {
+            if (!ok) return;
+            const $btn = $('#btnUpSimpan').prop('disabled', true);
+            upSaving = true;
+            $.ajax({
+                url: URLS.save, type: 'POST', contentType: 'application/json',
+                data: JSON.stringify({
+                    pemasok_id: pemasokId,
+                    sumber: upMode,
+                    tanggal_berlaku: $('#upTanggal').val(),
+                    notes: $('#upKeterangan').val(),
+                    nama_file: upMode === 'upload' ? upNamaFile : null,
+                    rows: rows
+                })
+            })
+                .done(function (res) {
+                    upDirty = false;
+                    $('#updateModal').modal('hide');
+                    table.ajax.reload(null, false);
+                    const tgl = $('#upTanggal').val();
+                    notify('success', 'Tersimpan', escapeHtml(res.message || '')).then(function () { showMarginWarning(res, pemasok, tgl); });
+                })
+                .fail(function (xhr) { notify('error', 'Gagal menyimpan', ajaxErrorHtml(xhr)); updateUpSummary(); })
+                .always(function () { upSaving = false; });
+        });
+    }
+
+    function resetUpdate() {
+        upItems = []; upNamaFile = null; upDirty = false;
+        $('#upTanggal').val(TODAY);
+        $('#upKeterangan, #upNilai, #upDiskonNilai, #upCari').val('');
+        $('#upJenis').val('persen'); $('#upBulat').val('0'); $('#upDiskonMode').val('tetap').trigger('change');
+        $('#upPrincipal').val(null).trigger('change.select2');
+        $('#upFile').val('').next('.custom-file-label').text('Pilih file Excel...');
+        $('#upErrors').addClass('d-none').empty();
+        $('#updateModal .nav-link[data-mode="massal"]').tab('show');
+        upMode = 'massal';
+    }
+    function openUpdate() {
+        resetUpdate();
+        $('#upPemasok').empty();
+        const fp = $('#filterPemasok').val();
+        if (fp) $('#upPemasok').append(new Option($('#filterPemasok').find('option:selected').text(), fp, true, true));
+        $('#upPemasok').trigger('change.select2');
+        loadMassalItems();
+        $('#updateModal').modal('show');
+    }
+
+    // ---- cek margin after saving (both Input Penawaran and Update Harga) ----
+    let mgRows = [];
+    function pctText(v) { return v === null || v === undefined ? '-' : num(v) + '%'; }
+    function marginJadi(harga, modal) { return harga > 0 && modal > 0 ? Math.round((harga - modal) / modal * 1000) / 10 : null; }
+    function showMarginWarning(res, pemasok, tanggal) {
+        mgRows = (res && res.margin) || [];
+        if (!mgRows.length) return false;
+        const target = res.target_margin;
+        $('#mgIntro').html('<strong>' + mgRows.length + ' obat</strong> marginnya akan di bawah target <strong>' + num(target) + '%</strong> kalau dibeli dengan harga baru. ' +
+            'Ajukan harga jual baru sekarang, atau klik <em>Nanti saja</em>.');
+        $('#mgAlasan').val('Harga beli dari ' + pemasok + ' naik' + (tanggal ? ' (berlaku ' + fmtTanggal(tanggal) + ')' : '') + ', margin di bawah target ' + num(target) + '%');
+        $('#mgTable tbody').html(mgRows.map(function (r, i) {
+            return '<tr data-i="' + i + '" data-target="' + target + '">' +
+                '<td class="text-center"><input type="checkbox" class="mg-cek" checked></td>' +
+                '<td><span class="font-weight-bold">' + escapeHtml(r.nama) + '</span><div class="mf-meta">' + escapeHtml(r.kode || '') + '</div>' +
+                    (r.pengajuan_menunggu ? '<div class="mf-meta text-primary">Ada pengajuan menunggu: ' + rupiah(r.pengajuan_menunggu, 0) + ' (akan diganti)</div>' : '') + '</td>' +
+                '<td class="text-right">' + rupiah(r.harga_jual, 0) + '</td>' +
+                '<td class="text-right text-nowrap">' + rupiah(r.modal_lama) + ' → <strong>' + rupiah(r.modal_baru) + '</strong></td>' +
+                '<td class="text-right text-nowrap">' + pctText(r.margin_lama) + ' → <strong class="' + (r.margin_baru < 0 ? 'text-danger' : 'text-warning') + '">' + pctText(r.margin_baru) + '</strong></td>' +
+                '<td><input type="text" class="form-control form-control-sm text-right mg-harga" inputmode="decimal" value="' + num(r.saran) + '" title="Saran: modal baru + target margin, dibulatkan"></td>' +
+                '<td class="text-right mg-jadi">' + pctText(marginJadi(r.saran, r.modal_baru)) + '</td>' +
+                '<td class="text-center"><a href="' + UP_URLS.hargaJual + '?ajukan=' + r.obat_id + '" target="_blank" class="btn btn-sm btn-outline-secondary" title="Buka di halaman Harga Jual"><i class="fas fa-external-link-alt"></i></a></td></tr>';
+        }).join(''));
+        $('#mgCekSemua').prop('checked', true);
+        $('#marginModal').modal('show');
+        return true;
+    }
+    function ajukanHargaJual() {
+        const items = [];
+        let salah = false;
+        $('#mgTable tbody tr').each(function () {
+            if (!$(this).find('.mg-cek').is(':checked')) return;
+            const v = parseNum($(this).find('.mg-harga').val());
+            if (isNaN(v) || v <= 0) { salah = true; return; }
+            items.push({ obat_id: mgRows[$(this).data('i')].obat_id, harga_baru: v });
+        });
+        if (salah) { notify('warning', 'Harga jual baru belum benar', 'Isi harga jual baru untuk obat yang dicentang.'); return; }
+        if (!items.length) { notify('warning', 'Pilih minimal satu obat'); return; }
+        if (!$('#mgAlasan').val().trim()) { notify('warning', 'Isi alasan pengajuan'); $('#mgAlasan').trigger('focus'); return; }
+        const $btn = $('#btnMgAjukan').prop('disabled', true);
+        $.ajax({ url: UP_URLS.ajukanHargaJual, type: 'POST', contentType: 'application/json', headers: { Accept: 'application/json' },
+            data: JSON.stringify({ items: items, alasan: $('#mgAlasan').val().trim() }) })
+            .done(function (res) {
+                $('#marginModal').modal('hide');
+                const skip = (res.dilewati || []).length ? '<br><small>Dilewati: ' + res.dilewati.map(escapeHtml).join(', ') + '</small>' : '';
+                notify('success', 'Pengajuan dibuat', escapeHtml(res.message || '') + skip);
+            })
+            .fail(function (xhr) { notify('error', 'Gagal mengajukan', ajaxErrorHtml(xhr)); })
+            .always(function () { $btn.prop('disabled', false); });
+    }
+
+    // ---- riwayat per obat + pemasok ----
+    function hargaCell(r) {
+        if (r.aksi === 'hapus') return '<span class="text-muted">' + rupiah(r.harga_lama) + '</span> → <span class="badge badge-secondary">dihapus</span>';
+        const lama = r.harga_lama !== null ? rupiah(r.harga_lama) + ' → ' : '';
+        return lama + '<strong>' + rupiah(r.harga_baru) + '</strong> ' + (r.aksi === 'awal' ? '' : changeBadge(r.harga_lama, r.harga_baru));
+    }
+    function diskonCell(r) {
+        if (r.aksi === 'hapus') return diskonText(r.diskon_lama, r.diskon_type_lama);
+        const sama = r.diskon_lama !== null && Math.abs(r.diskon_lama - r.diskon_baru) < 0.005 && r.diskon_type_lama === r.diskon_type_baru;
+        if (sama || r.diskon_lama === null) return diskonText(r.diskon_baru, r.diskon_type_baru);
+        return diskonText(r.diskon_lama, r.diskon_type_lama) + ' → <strong>' + diskonText(r.diskon_baru, r.diskon_type_baru) + '</strong>';
+    }
+    function isiCell(r) {
+        if (r.aksi === 'hapus') return num(r.qty_per_box_lama || 0);
+        if (r.qty_per_box_lama !== null && r.qty_per_box_lama !== r.qty_per_box_baru) return num(r.qty_per_box_lama) + ' → <strong>' + num(r.qty_per_box_baru) + '</strong>';
+        return num(r.qty_per_box_baru || 0);
+    }
+    function sumberCell(r) {
+        let s = '<span class="badge badge-light border">' + escapeHtml(r.sumber_label) + '</span>';
+        if (r.dibatalkan_at) s += ' <span class="badge badge-danger" title="Dibatalkan ' + escapeHtml(fmtTanggal(r.dibatalkan_at, true)) + ' oleh ' + escapeHtml(r.dibatalkan_oleh || '-') + '">dibatalkan</span>';
+        if (r.keterangan) s += '<div class="mf-meta" style="white-space:normal">' + escapeHtml(r.keterangan) + '</div>';
+        if (r.nama_file) s += '<div class="mf-meta"><i class="fas fa-file-excel"></i> ' + escapeHtml(r.nama_file) + '</div>';
+        return s;
+    }
+    function olehCell(r) {
+        return escapeHtml(r.oleh || '-') + '<div class="mf-meta">' + escapeHtml(fmtTanggal(r.dicatat_at, true)) + '</div>';
+    }
+    function openRiwayat(obatId, pemasokId, label) {
+        $('#riwayatModalLabel').html('<i class="fas fa-history mr-1"></i> Riwayat Harga — ' + escapeHtml(label));
+        $('#riwayatContent').html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat...</div>');
+        $('#riwayatModal').modal('show');
+        $.get(UP_URLS.riwayat, { obat_id: obatId, pemasok_id: pemasokId }).done(function (res) {
+            const data = res.data || [];
+            const hna = res.hna || [];
+            const o = res.obat || {};
+            let html = '<h6 class="mb-1">Harga dari pemasok ini (Master Pembelian)</h6>';
+            html += !data.length ? '<div class="text-muted small mb-3">Belum ada riwayat.</div>'
+                : '<div class="table-responsive mb-3"><table class="table table-sm table-bordered mb-0"><thead class="thead-light"><tr>' +
+                '<th>Tanggal berlaku</th><th class="text-right">Harga per satuan</th><th class="text-right">Diskon</th><th class="text-right">Isi per box</th><th>Sumber</th><th>Diubah oleh / dicatat</th></tr></thead><tbody>' +
+                data.map(function (r) {
+                    return '<tr' + (r.dibatalkan_at ? ' class="text-muted" style="text-decoration:line-through"' : '') + '><td class="text-nowrap">' + escapeHtml(fmtTanggal(r.tanggal_berlaku)) + '</td>' +
+                        '<td class="text-right text-nowrap">' + hargaCell(r) + '</td><td class="text-right text-nowrap">' + diskonCell(r) + '</td>' +
+                        '<td class="text-right">' + isiCell(r) + '</td><td>' + sumberCell(r) + '</td><td class="text-nowrap">' + olehCell(r) + '</td></tr>';
+                }).join('') + '</tbody></table></div>';
+
+            // Modal in Master Obat: changes when a faktur is approved, from any pemasok
+            html += '<h6 class="mb-1">Modal obat (HNA / HPP di Master Obat) <small class="text-muted">— sekarang HNA ' + rupiah(o.hna) + ' · HPP ' + rupiah(o.hpp) + ' · harga jual ' + rupiah(o.harga_jual) + '</small></h6>';
+            html += !hna.length ? '<div class="text-muted small">Belum ada riwayat HNA / HPP.</div>'
+                : '<div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead class="thead-light"><tr>' +
+                '<th>Tanggal</th><th class="text-right">HNA</th><th class="text-right">HPP (+PPN)</th><th>Sumber</th><th>Oleh / dicatat</th></tr></thead><tbody>' +
+                hna.map(function (r) {
+                    const lama = function (v) { return v === null ? '' : rupiah(v) + ' → '; };
+                    return '<tr><td class="text-nowrap">' + escapeHtml(fmtTanggal(r.tanggal)) + '</td>' +
+                        '<td class="text-right text-nowrap">' + lama(r.hna_lama) + '<strong>' + rupiah(r.hna_baru) + '</strong> ' + (r.sumber === 'awal' ? '' : changeBadge(r.hna_lama, r.hna_baru)) + '</td>' +
+                        '<td class="text-right text-nowrap">' + lama(r.hpp_lama) + '<strong>' + rupiah(r.hpp_baru) + '</strong></td>' +
+                        '<td><span class="badge badge-light border">' + escapeHtml(r.sumber_label) + '</span>' +
+                            (r.no_faktur ? ' ' + escapeHtml(r.no_faktur) : '') + (r.pemasok ? '<div class="mf-meta">' + escapeHtml(r.pemasok) + '</div>' : '') +
+                            (r.keterangan && !r.no_faktur ? '<div class="mf-meta" style="white-space:normal">' + escapeHtml(r.keterangan) + '</div>' : '') + '</td>' +
+                        '<td class="text-nowrap">' + escapeHtml(r.oleh) + '<div class="mf-meta">' + escapeHtml(fmtTanggal(r.dicatat_at, true)) + '</div></td></tr>';
+                }).join('') + '</tbody></table></div>';
+            $('#riwayatContent').html(html);
+        }).fail(function (xhr) { $('#riwayatContent').html('<div class="alert alert-danger">' + ajaxErrorHtml(xhr) + '</div>'); });
+    }
+
+    // ---- riwayat update (batches) ----
+    let btPage = 1, btLastPage = 1;
+    function loadBatches(page) {
+        btPage = page || 1;
+        $('#btTable tbody').html('<tr><td colspan="7" class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat...</td></tr>');
+        $.get(UP_URLS.batches, {
+            pemasok_id: $('#btPemasok').val() || '', sumber: $('#btSumber').val() || '',
+            dari: $('#btDari').val() || '', sampai: $('#btSampai').val() || '', page: btPage
+        }).done(function (res) {
+            btLastPage = res.last_page || 1;
+            const data = res.data || [];
+            $('#btTable tbody').html(data.length ? data.map(function (b) {
+                const item = num(b.jumlah_item) + ' obat' +
+                    (b.naik ? ' <span class="badge badge-naik">' + b.naik + ' naik</span>' : '') +
+                    (b.turun ? ' <span class="badge badge-turun">' + b.turun + ' turun</span>' : '');
+                return '<tr' + (b.dibatalkan_at ? ' class="text-muted"' : '') + '><td class="text-nowrap">' + escapeHtml(fmtTanggal(b.tanggal_berlaku)) + '</td>' +
+                    '<td class="text-nowrap">' + olehCell(b) + '</td><td>' + escapeHtml(b.pemasok) + '</td><td>' + sumberCell($.extend({}, b, { keterangan: null, nama_file: null })) + '</td>' +
+                    '<td style="white-space:normal; max-width:280px" class="small">' + escapeHtml(b.keterangan || '') + (b.nama_file ? '<div class="mf-meta"><i class="fas fa-file-excel"></i> ' + escapeHtml(b.nama_file) + '</div>' : '') + '</td>' +
+                    '<td class="text-right text-nowrap">' + item + '</td>' +
+                    '<td class="text-center text-nowrap"><div class="btn-group btn-group-sm">' +
+                        '<button type="button" class="btn btn-outline-primary bt-detail" data-id="' + b.batch_id + '"><i class="fas fa-list mr-1"></i>Detail</button>' +
+                        (b.bisa_dibatalkan ? '<button type="button" class="btn btn-outline-danger bt-batal" data-id="' + b.batch_id + '" title="Kembalikan harga ke sebelum update ini"><i class="fas fa-undo mr-1"></i>Batalkan</button>' : '') +
+                    '</div></td></tr>';
+            }).join('') : '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada update harga.</td></tr>');
+            $('#btInfo').text(res.total ? 'Halaman ' + res.page + ' dari ' + btLastPage + ' (' + res.total + ' update)' : '');
+            $('#btPrev').prop('disabled', btPage <= 1);
+            $('#btNext').prop('disabled', btPage >= btLastPage);
+        }).fail(function (xhr) { $('#btTable tbody').html('<tr><td colspan="7" class="text-danger">' + ajaxErrorHtml(xhr) + '</td></tr>'); });
+    }
+    function showBatchDetail(id) {
+        $('#batchList').addClass('d-none');
+        $('#batchDetail').removeClass('d-none').html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat...</div>');
+        $.get(UP_URLS.batch + id).done(function (res) {
+            const b = res.batch, data = res.data || [];
+            $('#batchDetail').html(
+                '<div class="d-flex flex-wrap align-items-start mb-2">' +
+                    '<button type="button" class="btn btn-sm btn-light border mr-3 bt-back"><i class="fas fa-arrow-left mr-1"></i> Kembali</button>' +
+                    '<div class="small"><div><strong>' + escapeHtml(b.pemasok) + '</strong> · ' + sumberCell($.extend({}, b, { keterangan: null, nama_file: null })) + '</div>' +
+                    '<div>Berlaku <strong>' + escapeHtml(fmtTanggal(b.tanggal_berlaku)) + '</strong> · diubah oleh <strong>' + escapeHtml(b.oleh || '-') + '</strong>, dicatat ' + escapeHtml(fmtTanggal(b.dicatat_at, true)) + '</div>' +
+                    (b.keterangan ? '<div class="text-muted">' + escapeHtml(b.keterangan) + '</div>' : '') +
+                    (b.nama_file ? '<div class="text-muted"><i class="fas fa-file-excel"></i> ' + escapeHtml(b.nama_file) + '</div>' : '') + '</div>' +
+                    (b.bisa_dibatalkan ? '<button type="button" class="btn btn-sm btn-outline-danger ml-auto bt-batal" data-id="' + b.batch_id + '"><i class="fas fa-undo mr-1"></i> Batalkan update ini</button>' : '') +
+                '</div>' +
+                '<div class="table-responsive" style="max-height:55vh; overflow-y:auto"><table class="table table-sm table-bordered mb-0"><thead class="thead-light"><tr>' +
+                '<th>Obat</th><th class="text-right">Harga per satuan</th><th class="text-right">Diskon</th><th class="text-right">Isi per box</th><th>Status</th></tr></thead><tbody>' +
+                data.map(function (r) {
+                    return '<tr><td><span class="font-weight-bold">' + escapeHtml(r.nama) + '</span><div class="mf-meta">' + escapeHtml(r.kode || '') + (r.satuan ? ' · per ' + escapeHtml(r.satuan) : '') + '</div></td>' +
+                        '<td class="text-right text-nowrap">' + hargaCell(r) + '</td><td class="text-right text-nowrap">' + diskonCell(r) + '</td>' +
+                        '<td class="text-right">' + isiCell(r) + '</td><td>' + escapeHtml(r.aksi_label) + '</td></tr>';
+                }).join('') + '</tbody></table></div>');
+        }).fail(function (xhr) { $('#batchDetail').html('<div class="alert alert-danger">' + ajaxErrorHtml(xhr) + '</div>'); });
+    }
+    function batalkanBatch(id) {
+        Swal.fire({
+            title: 'Batalkan update ini?',
+            html: 'Harga obat di update ini dikembalikan ke harga sebelumnya. Obat yang harganya sudah diubah lagi setelah update ini tidak diubah.<br>Pembatalan juga tercatat di riwayat.',
+            icon: 'warning', input: 'text', inputPlaceholder: 'Alasan (opsional)',
+            showCancelButton: true, confirmButtonText: 'Ya, batalkan', cancelButtonText: 'Tidak'
+        }).then(function (r) {
+            if (!(r.value !== undefined || r.isConfirmed) || r.dismiss) return;
+            $.post('/erm/masterfaktur-riwayat/batch/' + id + '/batalkan', { alasan: r.value || '' })
+                .done(function (res) {
+                    notify('success', 'Dibatalkan', escapeHtml(res.message || ''));
+                    table.ajax.reload(null, false);
+                    $('#batchDetail').addClass('d-none').empty();
+                    $('#batchList').removeClass('d-none');
+                    loadBatches(btPage);
+                })
+                .fail(function (xhr) { notify('error', 'Gagal membatalkan', ajaxErrorHtml(xhr)); });
+        });
+    }
+    function openBatches() {
+        $('#batchDetail').addClass('d-none').empty();
+        $('#batchList').removeClass('d-none');
+        $('#btPemasok').empty();
+        const fp = $('#filterPemasok').val();
+        if (fp) $('#btPemasok').append(new Option($('#filterPemasok').find('option:selected').text(), fp, true, true));
+        $('#btPemasok').trigger('change.select2');
+        $('#batchModal').modal('show');
+        loadBatches(1);
+    }
+
+    $(function () {
+        $('#btnUpdateHarga').on('click', openUpdate);
+        $('#btnRiwayatUpdate').on('click', openBatches);
+        $('#master-faktur-table').on('click', '.btn-riwayat', function (e) {
+            e.stopPropagation();
+            openRiwayat($(this).data('obat-id'), $(this).data('pemasok-id'), $(this).data('label'));
+        });
+
+        // Update Harga modal
+        $('#upPemasok').select2(select2Ajax(URLS.pemasok, 'Pilih pemasok', $('#updateModal'), { allowClear: false }));
+        $('#upPrincipal').select2(select2Ajax(URLS.principal, 'Semua principal', $('#updateModal')));
+        $('#upPemasok').on('change', function () {
+            $('#upErrors').addClass('d-none').empty();
+            if (upMode === 'massal') loadMassalItems();
+            else { upItems = []; renderUpTable(); }
+        });
+        $('#upPrincipal').on('change', function () { if (upMode === 'massal') loadMassalItems(); });
+        $('#upJenis, #upBulat, #upDiskonType').on('change', function () { upDirty = true; recomputeMassal(); });
+        $('#upNilai, #upDiskonNilai').on('input', function () { upDirty = true; recomputeMassal(); });
+        $('#upDiskonMode').on('change', function () {
+            const ubah = $(this).val() === 'ubah';
+            $('#upDiskonNilai, #upDiskonType').toggleClass('d-none', !ubah);
+            recomputeMassal();
+        });
+        $('#updateModal a[data-toggle="tab"]').on('shown.bs.tab', function () {
+            const mode = $(this).data('mode');
+            if (mode === upMode) return;
+            upMode = mode;
+            upItems = [];
+            $('#upErrors').addClass('d-none').empty();
+            if (upMode === 'massal') loadMassalItems(); else renderUpTable();
+        });
+        $('#btnUpTemplate').on('click', function () {
+            const pemasokId = $('#upPemasok').val();
+            if (!pemasokId) { notify('warning', 'Pilih pemasok terlebih dahulu'); $('#upPemasok').select2('open'); return; }
+            window.location.href = UP_URLS.template + '?pemasok_id=' + encodeURIComponent(pemasokId);
+        });
+        $('#upFile').on('change', function () {
+            const f = this.files[0];
+            $(this).next('.custom-file-label').text(f ? f.name : 'Pilih file Excel...');
+        });
+        $('#btnUpBaca').on('click', bacaFile);
+        $('#upCari').on('input', renderUpTable);
+        $('#upCekSemua').on('change', function () {
+            const on = $(this).is(':checked');
+            upItems.forEach(function (it) { it.cek = on && !!it.satuan; });
+            renderUpTable();
+        });
+        const $up = $('#upTable');
+        $up.on('change', '.up-cek', function () {
+            upItems[$(this).closest('tr').data('i')].cek = $(this).is(':checked');
+            updateUpSummary();
+        });
+        // Typing a price fixes it for that obat (a later change of the % no longer overwrites it)
+        $up.on('change', '.up-harga', function () {
+            const it = upItems[$(this).closest('tr').data('i')];
+            const v = parseNum($(this).val());
+            if (isNaN(v) || v < 0) { $(this).val(num(it.baru.harga)); return; }
+            it.baru.harga = Math.round(v * 100) / 100;
+            it.manual = true;
+            upDirty = true;
+            // Update this row only: re-rendering the table would drop the focus on the next input (Tab)
+            const $tr = $(this).closest('tr');
+            $(this).val(num(it.baru.harga)).addClass('border-warning').attr('title', 'Diubah manual');
+            $tr.toggleClass('text-muted', !isChanged(it));
+            $tr.children('td').eq(5).html(changeBadge(it.harga, it.baru.harga));
+            updateUpSummary();
+        });
+        $up.on('keydown', '.up-harga', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            $(this).trigger('change');
+            $(this).closest('tr').next('tr').find('.up-harga').trigger('focus').trigger('select');
+        });
+        $('#btnUpSimpan').on('click', saveUpdate);
+        $('#updateModal').on('hide.bs.modal', function (e) {
+            if (!upDirty || upSaving || !upItems.length) return;
+            e.preventDefault();
+            confirmDialog('Tutup tanpa menyimpan?', 'Perubahan harga yang belum disimpan akan hilang.', 'Ya, tutup').then(function (ok) {
+                if (!ok) return;
+                upDirty = false;
+                $('#updateModal').modal('hide');
+            });
+        });
+
+        // Margin warning modal
+        $('#mgTable').on('input', '.mg-harga', function () {
+            const $tr = $(this).closest('tr');
+            $tr.find('.mg-jadi').text(pctText(marginJadi(parseNum($(this).val()), mgRows[$tr.data('i')].modal_baru)));
+        });
+        $('#mgCekSemua').on('change', function () { $('#mgTable .mg-cek').prop('checked', $(this).is(':checked')); });
+        $('#btnMgAjukan').on('click', ajukanHargaJual);
+
+        // Riwayat Update modal
+        $('#btPemasok').select2(select2Ajax(URLS.pemasok, 'Semua pemasok', $('#batchModal')));
+        $('#btPemasok, #btSumber, #btDari, #btSampai').on('change', function () { loadBatches(1); });
+        $('#btPrev').on('click', function () { if (btPage > 1) loadBatches(btPage - 1); });
+        $('#btNext').on('click', function () { if (btPage < btLastPage) loadBatches(btPage + 1); });
+        $('#batchModal').on('click', '.bt-detail', function () { showBatchDetail($(this).data('id')); });
+        $('#batchModal').on('click', '.bt-batal', function () { batalkanBatch($(this).data('id')); });
+        $('#batchModal').on('click', '.bt-back', function () { $('#batchDetail').addClass('d-none').empty(); $('#batchList').removeClass('d-none'); });
     });
 })();
 </script>

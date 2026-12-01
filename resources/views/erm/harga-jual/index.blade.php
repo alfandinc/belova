@@ -192,6 +192,16 @@
                         <tbody id="riwayatBody"></tbody>
                     </table>
                 </div>
+                <h6 class="mt-3 mb-1">Riwayat Modal (HNA / HPP)</h6>
+                <small class="text-muted d-block mb-1">Berubah saat faktur pembelian di-approve (HNA = harga beli + ongkir, HPP = HNA + PPN).</small>
+                <div class="table-responsive" style="max-height:40vh; overflow-y:auto">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="thead-light">
+                            <tr><th>Tanggal</th><th class="text-right">HNA lama → baru</th><th class="text-right">HPP lama → baru</th><th>Sumber</th><th>Oleh / dicatat</th></tr>
+                        </thead>
+                        <tbody id="riwayatHnaBody"></tbody>
+                    </table>
+                </div>
             </div>
             <div class="modal-footer">
                 @if($canPropose)
@@ -515,6 +525,17 @@ $(function () {
                     + (r.keputusan_at ? '<div class="small text-muted">' + esc((r.keputusan_oleh ? r.keputusan_oleh + ' · ' : '') + r.keputusan_at) + '</div>' : '')
                     + (r.alasan_tolak ? '<div class="small text-danger">' + esc(r.alasan_tolak) + '</div>' : '') + '</td></tr>';
             }).join('') || '<tr><td colspan="5" class="text-center text-muted">Belum ada riwayat perubahan harga lewat pengajuan.</td></tr>');
+            $('#riwayatHnaBody').html((res.hna_rows || []).map(function (r) {
+                var naik = r.persen === null ? '' : ' <span class="badge ' + (r.persen > 0 ? 'badge-danger' : (r.persen < 0 ? 'badge-success' : 'badge-light')) + '">' + (r.persen > 0 ? '+' : '') + r.persen + '%</span>';
+                var lama = function (v) { return v === null ? '' : rupiah(v) + '<span class="hj-arrow">→</span>'; };
+                var tgl = function (s) { if (!s) return ''; var p = s.split(' '); return p[0].split('-').reverse().join('/') + (p[1] ? ' ' + p[1] : ''); };
+                return '<tr><td class="text-nowrap">' + esc(tgl(r.tanggal)) + '</td>'
+                    + '<td class="text-right text-nowrap">' + lama(r.hna_lama) + '<strong>' + rupiah(r.hna_baru) + '</strong>' + naik + '</td>'
+                    + '<td class="text-right text-nowrap">' + lama(r.hpp_lama) + '<strong>' + rupiah(r.hpp_baru) + '</strong></td>'
+                    + '<td class="small">' + esc(r.sumber_label) + (r.no_faktur ? ' ' + esc(r.no_faktur) : '') + (r.pemasok ? '<div class="text-muted">' + esc(r.pemasok) + '</div>' : '')
+                    + (r.keterangan && !r.no_faktur ? '<div class="text-muted">' + esc(r.keterangan) + '</div>' : '') + '</td>'
+                    + '<td class="small text-nowrap">' + esc(r.oleh) + '<div class="text-muted">' + esc(tgl(r.dicatat_at)) + '</div></td></tr>';
+            }).join('') || '<tr><td colspan="5" class="text-center text-muted">Belum ada riwayat HNA / HPP.</td></tr>');
             $('#riwayatModal').modal('show');
         }).fail(function (xhr) { fail(xhr, 'Riwayat tidak dapat dimuat.'); });
     }

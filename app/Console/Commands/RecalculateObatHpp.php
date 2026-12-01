@@ -110,6 +110,17 @@ class RecalculateObatHpp extends Command
                     'hpp' => $c['hpp_baru'],
                     'updated_at' => now(),
                 ]);
+                // DB::table bypasses the Obat model events, so the riwayat HNA/HPP is written here
+                \App\Models\ERM\ObatHnaRiwayat::create([
+                    'obat_id' => $c['obat_id'],
+                    'sumber' => 'perintah',
+                    'tanggal' => now()->toDateString(),
+                    'hna_lama' => $c['hna_lama'],
+                    'hna_baru' => $c['hna_baru'],
+                    'hpp_lama' => $c['hpp_lama'],
+                    'hpp_baru' => $c['hpp_baru'],
+                    'keterangan' => 'obat:recalc-hpp (' . $c['sumber'] . ')',
+                ]);
             }
         });
         Log::info('obat:recalc-hpp applied', ['updated' => count($changes)]);

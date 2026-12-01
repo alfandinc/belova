@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ERM;
 use App\Exports\ERM\MasterFakturByPrincipalExport;
 use App\Http\Controllers\Controller;
 use App\Models\ERM\MasterFaktur;
+use App\Models\ERM\MasterFakturBatch;
 use App\Models\ERM\Obat;
 use App\Models\ERM\Pemasok;
 use App\Models\ERM\Principal;
@@ -185,6 +186,7 @@ class MasterFakturController extends Controller
                 'satuan' => $mf->obat->satuan_stok ?? null,
                 'obat_aktif' => (bool) ($mf->obat->status_aktif ?? false),
                 'hna_obat' => $mf->obat && $mf->obat->hna !== null ? (float) $mf->obat->hna : null,
+                'pemasok_id' => $mf->pemasok_id,
                 'pemasok' => $mf->pemasok->nama ?? '-',
                 'principal' => $mf->obat->principal->nama ?? null,
                 'harga' => $harga,
@@ -350,12 +352,21 @@ class MasterFakturController extends Controller
     {
         $request->validate(['names' => 'required|array|max:300', 'names.*' => 'nullable|string|max:255']);
 
+        return response()->json(['data' => self::matchObatNames($request->names)]);
+    }
+
+    /**
+     * Per name: ['name', 'match' => ['id', 'text'] when sure enough, 'candidates' => up to 5 [id, text, score]].
+     * Also used by the Excel upload (MasterFakturUpdateController).
+     */
+    public static function matchObatNames(array $names): array
+    {
         $catalog = Obat::query()->get(['id', 'nama', 'kode_obat'])
             ->map(fn ($o) => ['id' => $o->id, 'nama' => $o->nama, 'kode' => $o->kode_obat, 'key' => self::normalizeObatName((string) $o->nama)]);
         $byKode = $catalog->filter(fn ($o) => $o['kode'])->keyBy(fn ($o) => mb_strtoupper($o['kode']));
 
         $results = [];
-        foreach ($request->names as $raw) {
+        foreach ($names as $raw) {
             $name = trim((string) $raw);
             $key = self::normalizeObatName($name);
             if ($key === '') {
@@ -431,7 +442,7 @@ class MasterFakturController extends Controller
             ];
         }
 
-        return response()->json(['data' => $results]);
+        return $results;
     }
 
     /**
@@ -443,7 +454,11 @@ class MasterFakturController extends Controller
         $request->validate([
             'pemasok_id' => 'required|exists:erm_pemasok,id',
             'notes' => 'nullable|string|max:1000',
-            'rows' => 'required|array|min:1|max:300',
+            // Riwayat: where the prices came from and the date they went up (usually entered after the fact)
+            'sumber' => 'nullable|in:penawaran,massal,upload',
+            'tanggal_berlaku' => 'required|date|before_or_equal:today',
+            'nama_file' => 'nullable|string|max:255',
+            'rows' => 'required|array|min:1|max:2000',
             'rows.*.id' => 'nullable|integer|exists:erm_master_faktur,id',
             'rows.*.obat_id' => 'required|integer|exists:erm_obat,id',
             'rows.*.harga' => 'required|numeric|min:0',
@@ -457,6 +472,8 @@ class MasterFakturController extends Controller
             'rows.*.harga.required' => 'Ada baris yang harganya belum diisi.',
             'rows.*.qty_per_box.required' => 'Ada baris yang isi per box-nya belum diisi.',
             'rows.*.qty_per_box.min' => 'Isi per box minimal 1.',
+            'tanggal_berlaku.required' => 'Isi tanggal harga berlaku / naik.',
+            'tanggal_berlaku.before_or_equal' => 'Tanggal harga berlaku tidak boleh setelah hari ini.',
         ]);
 
         $pemasokId = (int) $request->pemasok_id;
@@ -479,8 +496,19 @@ class MasterFakturController extends Controller
 
         $notes = trim((string) $request->input('notes', ''));
         $counts = ['created' => 0, 'updated' => 0];
+        // Edit Harga shows the row's stored catatan: it is the riwayat keterangan only when it was changed
+        $catatanLama = MasterFaktur::whereIn('id', $rows->pluck('id')->filter())->pluck('notes')->map(fn ($n) => trim((string) $n));
+        $catatanSama = $catatanLama->isNotEmpty() && $rows->every(fn ($r) => !empty($r['id'])) && $catatanLama->every(fn ($n) => $n === $notes);
+        $batchAttrs = [
+            'pemasok_id' => $pemasokId,
+            'sumber' => $request->input('sumber') ?: 'penawaran',
+            'tanggal_berlaku' => $request->input('tanggal_berlaku'),
+            'keterangan' => $notes !== '' && !$catatanSama ? $notes : null,
+            'nama_file' => $request->input('nama_file'),
+        ];
 
-        DB::transaction(function () use ($rows, $pemasokId, $notes, &$counts) {
+        $naik = []; // obat_id => new harga, for the margin check
+        $simpan = function () use ($rows, $pemasokId, $notes, &$counts, &$naik) {
             foreach ($rows as $row) {
                 $obatId = (int) $row['obat_id'];
                 $existing = MasterFaktur::where('obat_id', $obatId)->where('pemasok_id', $pemasokId)->first();
@@ -509,15 +537,22 @@ class MasterFakturController extends Controller
                     $record->notes = $notes;
                 }
 
+                if (!$record->exists || $record->isDirty('harga')) {
+                    $naik[$obatId] = (float) $record->harga;
+                }
                 $counts[$record->exists ? 'updated' : 'created']++;
                 $record->save();
             }
-        });
+        };
+        DB::transaction(fn () => MasterFakturBatch::jalankan($batchAttrs, $simpan));
 
         return response()->json([
             'success' => true,
             'message' => "Tersimpan: {$counts['created']} baru, {$counts['updated']} diperbarui.",
             'counts' => $counts,
+            // Obat whose margin falls below target at the new price (offered to propose a new harga jual)
+            'margin' => MasterFakturUpdateController::cekMargin($naik),
+            'target_margin' => (float) config('pembelian.target_margin_persen', 30),
         ]);
     }
 

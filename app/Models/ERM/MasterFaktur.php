@@ -25,6 +25,17 @@ class MasterFaktur extends Model
         'notes',
     ];
 
+    /**
+     * Every price change is kept in erm_master_faktur_riwayat (under the running MasterFakturBatch, or a 'manual' one).
+     * Changes through DB::table() bypass this, so write through the model.
+     */
+    protected static function booted(): void
+    {
+        static::created(fn (self $mf) => MasterFakturRiwayat::catat($mf, 'buat'));
+        static::updated(fn (self $mf) => MasterFakturRiwayat::catat($mf, 'ubah'));
+        static::deleted(fn (self $mf) => MasterFakturRiwayat::catat($mf, 'hapus'));
+    }
+
     public function obat()
     {
         return $this->belongsTo(Obat::class, 'obat_id');

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ERM;
 use App\Http\Controllers\Controller;
 use App\Models\ERM\Obat;
 use App\Models\ERM\ObatHargaPengajuan;
+use App\Models\ERM\ObatHnaRiwayat;
 use App\Services\ERM\HnaFakturService;
 use App\Services\ERM\MasterPembelianService;
 use Illuminate\Http\Request;
@@ -433,8 +434,13 @@ class HargaJualController extends Controller
                     $dilewati[] = $obat->nama . ': belum ada faktur dan HNA kosong';
                     continue;
                 }
-                // Obat::saving makes HPP = HNA + PPN
-                $obat->save();
+                // Obat::saving makes HPP = HNA + PPN; the change is kept in the riwayat HNA/HPP
+                ObatHnaRiwayat::dengan([
+                    'sumber' => 'hitung_ulang',
+                    'ref_type' => $f ? 'faktur_pembelian' : null,
+                    'ref_id' => $f->fakturbeli_id ?? null,
+                    'keterangan' => $f ? 'Hitung ulang dari faktur ' . $f->no_faktur : 'Hitung ulang: HPP = HNA + PPN',
+                ], fn () => $obat->save());
                 $baru = ['hna' => (float) $obat->hna, 'hpp' => (float) $obat->hpp];
                 if (abs($baru['hna'] - $lama['hna']) < 0.005 && abs($baru['hpp'] - $lama['hpp']) < 0.005) {
                     $sama++;
@@ -567,6 +573,7 @@ class HargaJualController extends Controller
                 'saran' => $this->saran($modal),
             ],
             'rows' => $rows,
+            'hna_rows' => ObatHnaRiwayat::untukObat($obat->id),
         ]);
     }
 }

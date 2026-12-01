@@ -35,6 +35,9 @@ class PemasokController extends SupplierMasterController
             'master_faktur' => ['erm_master_faktur', 'pemasok_id', 'master faktur'],
             'permintaan' => ['erm_permintaan_items', 'pemasok_id', 'item permintaan'],
             'retur' => ['erm_fakturretur', 'pemasok_id', 'retur'],
+            // Riwayat harga moves with a merge
+            'riwayat_harga' => ['erm_master_faktur_riwayat', 'pemasok_id', 'riwayat harga'],
+            'update_harga' => ['erm_master_faktur_batch', 'pemasok_id', 'update harga'],
         ];
     }
 

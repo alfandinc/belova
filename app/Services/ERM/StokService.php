@@ -108,7 +108,16 @@ class StokService {
                 $obat = Obat::withInactive()->find($obatId);
                 if ($obat) {
                     $obat->hna = round($hargaMaster, 2);
-                    $obat->save();
+                    // Riwayat HNA/HPP: from which faktur, dated by its received date
+                    $faktur = $refType === 'faktur_pembelian' && $refId ? \App\Models\ERM\FakturBeli::find($refId) : null;
+                    $tglFaktur = $faktur && $faktur->received_date ? Carbon::parse($faktur->received_date) : null;
+                    \App\Models\ERM\ObatHnaRiwayat::dengan([
+                        'sumber' => $faktur ? 'faktur' : 'lainnya',
+                        'tanggal' => $tglFaktur && !$tglFaktur->isFuture() ? $tglFaktur->toDateString() : now()->toDateString(),
+                        'ref_type' => $refType,
+                        'ref_id' => $refId,
+                        'keterangan' => $keterangan,
+                    ], fn () => $obat->save());
                 }
             }
 

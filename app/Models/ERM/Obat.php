@@ -254,6 +254,18 @@ class Obat extends Model
                 $obat->kode_obat = self::nextKode($prefix);
             }
         });
+
+        // Riwayat HNA / HPP (erm_obat_hna_riwayat); writes through DB::table() must log it themselves
+        static::created(function (Obat $obat) {
+            if ((float) $obat->hna > 0 || (float) $obat->hpp > 0) {
+                ObatHnaRiwayat::catat($obat, true);
+            }
+        });
+        static::updated(function (Obat $obat) {
+            if ($obat->wasChanged('hna') || $obat->wasChanged('hpp')) {
+                ObatHnaRiwayat::catat($obat);
+            }
+        });
     }
 
     /**

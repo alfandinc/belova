@@ -931,6 +931,14 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
     Route::post('masterfaktur-penawaran/match', [App\Http\Controllers\ERM\MasterFakturController::class, 'penawaranMatch'])->name('erm.masterfaktur.penawaran.match')->middleware('role:Admin|Farmasi');
     Route::post('masterfaktur-penawaran/save', [App\Http\Controllers\ERM\MasterFakturController::class, 'penawaranSave'])->name('erm.masterfaktur.penawaran.save')->middleware('role:Admin|Farmasi');
     Route::get('masterfaktur/export-excel', [App\Http\Controllers\ERM\MasterFakturController::class, 'exportExcel'])->name('erm.masterfaktur.export-excel')->middleware('role:Admin|Farmasi');
+    // Update harga cepat (massal / upload Excel) + riwayat harga
+    Route::get('masterfaktur-update/items', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'items'])->name('erm.masterfaktur.update.items')->middleware('role:Admin|Farmasi');
+    Route::get('masterfaktur-update/template', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'template'])->name('erm.masterfaktur.update.template')->middleware('role:Admin|Farmasi');
+    Route::post('masterfaktur-update/upload', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'uploadPreview'])->name('erm.masterfaktur.update.upload')->middleware('role:Admin|Farmasi');
+    Route::get('masterfaktur-riwayat', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'riwayat'])->name('erm.masterfaktur.riwayat')->middleware('role:Admin|Farmasi');
+    Route::get('masterfaktur-riwayat/batch', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'batches'])->name('erm.masterfaktur.riwayat.batches')->middleware('role:Admin|Farmasi');
+    Route::get('masterfaktur-riwayat/batch/{id}', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'batch'])->name('erm.masterfaktur.riwayat.batch')->middleware('role:Admin|Farmasi');
+    Route::post('masterfaktur-riwayat/batch/{id}/batalkan', [App\Http\Controllers\ERM\MasterFakturUpdateController::class, 'batalkan'])->name('erm.masterfaktur.riwayat.batalkan')->middleware('role:Admin|Farmasi');
 
     // AJAX form for create/edit modal
     Route::get('masterfaktur/form/{id?}', [App\Http\Controllers\ERM\MasterFakturController::class, 'form'])->name('erm.masterfaktur.form')->middleware('role:Admin|Farmasi');

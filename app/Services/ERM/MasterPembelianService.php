@@ -4,8 +4,10 @@ namespace App\Services\ERM;
 
 use App\Models\ERM\FakturBeli;
 use App\Models\ERM\MasterFaktur;
+use App\Models\ERM\MasterFakturBatch;
 use App\Models\ERM\Obat;
 use App\Models\ERM\PermintaanItem;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -78,6 +80,23 @@ class MasterPembelianService
         }
 
         $faktur->loadMissing('items');
+        $tanggal = $faktur->received_date ? Carbon::parse($faktur->received_date) : now();
+
+        // Recorded in the riwayat harga as one batch, dated by the faktur's received date
+        MasterFakturBatch::jalankan([
+            'pemasok_id' => $faktur->pemasok_id,
+            'sumber' => 'faktur',
+            'tanggal_berlaku' => ($tanggal->isFuture() ? now() : $tanggal)->toDateString(),
+            'keterangan' => 'Faktur ' . $faktur->no_faktur,
+        ], function () use ($faktur, &$counts) {
+            $this->syncItems($faktur, $counts);
+        });
+
+        return $counts;
+    }
+
+    private function syncItems(FakturBeli $faktur, array &$counts): void
+    {
         foreach ($faktur->items as $item) {
             if ((float) $item->qty <= 0 || (float) $item->harga <= 0 || !$item->obat_id) {
                 continue;
@@ -96,8 +115,6 @@ class MasterPembelianService
             $counts[$master->exists ? 'updated' : 'created']++;
             $master->save();
         }
-
-        return $counts;
     }
 
     /** Isi per box from the permintaan (qty_total / jumlah_box); 1 when unknown. */
