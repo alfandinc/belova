@@ -1072,17 +1072,62 @@
                 cancelButtonText: 'Batal'
             }).then(function(result) {
                 if (result.value) {
-                    $.post("{{ url('/finance/billing/visitation/') }}/" + id + "/trash", {_token: '{{ csrf_token() }}'})
-                    .done(function(res) {
-                        Swal.fire('Sukses', res.message, 'success');
-                        reloadBillingTables(true);
-                        fetchTabCounts();
-                    }).fail(function() {
-                        Swal.fire('Gagal', 'Terjadi kesalahan', 'error');
-                    });
+                    trashVisitation(id, {});
                 }
             });
         });
+
+        function trashVisitation(id, extra) {
+            $.post("{{ url('/finance/billing/visitation/') }}/" + id + "/trash", $.extend({_token: '{{ csrf_token() }}'}, extra))
+            .done(function(res) {
+                Swal.fire('Sukses', res.message, 'success');
+                reloadBillingTables(true);
+                fetchTabCounts();
+            }).fail(function(xhr) {
+                var res = xhr && xhr.responseJSON;
+                if (xhr.status === 409 && res && res.needs_confirm) {
+                    confirmTrashPaid(id, res);
+                    return;
+                }
+                var msg = (res && res.errors && res.errors.reason && res.errors.reason[0]) || (res && res.message) || 'Terjadi kesalahan';
+                Swal.fire('Gagal', msg, 'error');
+            });
+        }
+
+        // Paid invoice: Admin sees what will be undone and must give a reason
+        function confirmTrashPaid(id, info) {
+            var rp = function (v) { return 'Rp ' + Number(v || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 }); };
+            var esc = function (v) { return $('<div>').text(v == null ? '' : String(v)).html(); };
+            var obat = (info.obat || []).map(function (o) { return '<li>' + esc(o.nama) + ' &times; ' + esc(o.qty) + '</li>'; }).join('');
+            var html = '<div style="text-align:left;font-size:.9rem">'
+                + '<p>Invoice <b>' + esc(info.invoice_number) + '</b> sudah diproses pembayaran '
+                + '(total ' + rp(info.total) + ', dibayar ' + rp(info.amount_paid) + ').</p>'
+                + '<p class="mb-1">Jika dihapus, sistem akan:</p><ul style="padding-left:1.2rem">'
+                + '<li>Menghapus <b>' + info.kas_count + '</b> catatan kas (net ' + rp(info.kas_net) + ')</li>'
+                + (info.omset ? '<li>Mengeluarkan invoice dari <b>omset</b></li>' : '')
+                + (info.piutang_count > 0 ? '<li>Menghapus <b>' + info.piutang_count + '</b> data piutang</li>' : '')
+                + (obat ? '<li>Mengembalikan stok:<ul>' + obat + '</ul></li>' : '')
+                + '<li>Status invoice kembali <b>Belum Dibayar</b>, billing pindah ke trash</li>'
+                + '</ul><p class="text-danger mb-1"><b>Uang yang sudah diterima tidak otomatis dikembalikan ke pasien.</b></p></div>';
+            Swal.fire({
+                title: 'Hapus invoice yang sudah lunas?',
+                html: html,
+                icon: 'warning',
+                input: 'textarea',
+                inputPlaceholder: 'Alasan penghapusan (wajib)',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, hapus',
+                confirmButtonColor: '#d33',
+                cancelButtonText: 'Batal',
+                inputValidator: function (value) {
+                    if (!value || value.trim().length < 5) return 'Alasan minimal 5 karakter';
+                }
+            }).then(function (result) {
+                if (result.value) {
+                    trashVisitation(id, { confirm_paid: 1, reason: result.value.trim() });
+                }
+            });
+        }
 
         // Lazy-load billing index modals and their handlers
         $(document).on('click', '#btn-old-notifs-finance', function (e) {
@@ -1190,8 +1235,8 @@
                         Swal.fire('Sukses', res.message, 'success');
                         reloadBillingTables(true);
                         fetchTabCounts();
-                    }).fail(function() {
-                        Swal.fire('Gagal', 'Terjadi kesalahan', 'error');
+                    }).fail(function(xhr) {
+                        Swal.fire('Gagal', (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Terjadi kesalahan', 'error');
                     });
                 }
             });
@@ -1215,8 +1260,8 @@
                         Swal.fire('Dihapus', res.message, 'success');
                         reloadBillingTables(true);
                         fetchTabCounts();
-                    }).fail(function() {
-                        Swal.fire('Gagal', 'Terjadi kesalahan', 'error');
+                    }).fail(function(xhr) {
+                        Swal.fire('Gagal', (xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Terjadi kesalahan', 'error');
                     });
                 }
             });
@@ -1259,7 +1304,7 @@
                         } else {
                             Swal.fire('Gagal', 'Tidak dapat mengirim notifikasi.', 'error');
                         }
-                    }).fail(function() {
+                    }).fail(function(xhr) {
                         Swal.fire('Gagal', 'Terjadi kesalahan saat mengirim notifikasi.', 'error');
                     });
                 }

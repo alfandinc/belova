@@ -105,7 +105,22 @@ class Invoice extends Model
 
         return !empty($invoice->payment_method)
             || (float) $invoice->amount_paid > 0
-            || \App\Models\ERM\KartuStok::where('ref_type', 'invoice_penjualan')->where('ref_id', $invoice->id)->exists();
+            || self::hasNetStockCut($invoice->id);
+    }
+
+    /**
+     * Stock still cut for this invoice: kartu stok "invoice_penjualan" out minus "invoice_return" in.
+     * Zero after an Admin voided a paid invoice (everything went back), so the visit can be billed again.
+     */
+    public static function hasNetStockCut($invoiceId): bool
+    {
+        $net = \App\Models\ERM\KartuStok::where('ref_id', $invoiceId)
+            ->where(fn ($q) => $q->where(fn ($k) => $k->where('ref_type', 'invoice_penjualan')->where('tipe', 'keluar'))
+                ->orWhere(fn ($m) => $m->where('ref_type', 'invoice_return')->where('tipe', 'masuk')))
+            ->selectRaw("COALESCE(SUM(CASE WHEN ref_type = 'invoice_penjualan' THEN qty ELSE -qty END), 0) as net")
+            ->value('net');
+
+        return (float) $net > 0.0001;
     }
 
     /** @throws \App\Exceptions\InvoiceLockedException */

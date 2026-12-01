@@ -3344,9 +3344,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $hasPaymentProcessed = !empty($existingInvoice->payment_method) || floatval($existingInvoice->amount_paid ?? 0) > 0;
                 $hasStockLedger = false;
                 try {
-                    $hasStockLedger = (bool) KartuStok::where('ref_type', 'invoice_penjualan')
-                        ->where('ref_id', $existingInvoice->id)
-                        ->exists();
+                    // net: an invoice voided by Admin gave all its stock back and can be billed again
+                    $hasStockLedger = Invoice::hasNetStockCut($existingInvoice->id);
                 } catch (\Exception $e) {
                     $hasStockLedger = false;
                 }
@@ -5740,7 +5739,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
     /**
      * Soft-delete all billing items for a visitation (from index)
      */
-    public function trashByVisitation($visitation_id)
+    public function trashByVisitation(Request $request, $visitation_id)
     {
         $user = Auth::user();
         if (!($user && method_exists($user, 'hasRole') && $user->hasRole('Admin'))) {
@@ -5748,11 +5747,128 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         }
 
         $visitation = \App\Models\ERM\Visitation::findOrFail($visitation_id);
-        if ($locked = $this->billingRowsLockedResponse($visitation_id)) {
-            return $locked;
+
+        if (!Invoice::isLockedForVisitation($visitation_id)) {
+            $count = Billing::where('visitation_id', $visitation_id)->delete();
+            return response()->json(['message' => 'Billing untuk kunjungan dipindahkan ke trash', 'count' => $count]);
         }
-        $count = Billing::where('visitation_id', $visitation_id)->delete();
-        return response()->json(['message' => 'Billing untuk kunjungan dipindahkan ke trash', 'count' => $count]);
+
+        // Payment already processed: Admin may still delete it, after a warning and with a reason. The payment is
+        // voided first (kas, omset, piutang, stok), so nothing of this sale stays in the reports.
+        $invoice = Invoice::where('visitation_id', $visitation_id)->orderByDesc('id')->first();
+
+        $returQuery = \App\Models\Finance\ReturPembelian::where('invoice_id', $invoice->id);
+        if (\Illuminate\Support\Facades\Schema::hasColumn('finance_retur_pembelian', 'status')) {
+            $returQuery->whereIn('status', [\App\Models\Finance\ReturPembelian::STATUS_PENDING, \App\Models\Finance\ReturPembelian::STATUS_APPROVED]);
+        }
+        if ($returQuery->exists()) {
+            return response()->json([
+                'message' => 'Invoice ini punya retur (pending / approved), jadi tidak bisa dihapus. Selesaikan lewat retur.',
+            ], 423);
+        }
+
+        if (!$request->boolean('confirm_paid')) {
+            return response()->json(['needs_confirm' => true] + $this->voidSummary($invoice), 409);
+        }
+
+        $data = $request->validate(['reason' => 'required|string|min:5|max:1000'], [
+            'reason.required' => 'Alasan wajib diisi.',
+            'reason.min' => 'Alasan minimal 5 karakter.',
+        ]);
+
+        try {
+            DB::transaction(function () use ($invoice, $visitation_id, $data) {
+                $this->voidInvoicePayment($invoice, $data['reason']);
+                Billing::where('visitation_id', $visitation_id)->delete();
+            });
+        } catch (\Throwable $e) {
+            Log::error('Hapus invoice lunas gagal', ['invoice_id' => $invoice->id, 'error' => $e->getMessage()]);
+            return response()->json(['message' => 'Gagal menghapus: ' . $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => "Pembayaran invoice {$invoice->invoice_number} dibatalkan (kas, omset, piutang dihapus, stok dikembalikan) dan billing dipindahkan ke trash.",
+        ]);
+    }
+
+    /** What deleting a paid invoice will undo, for the warning dialog. */
+    private function voidSummary(Invoice $invoice): array
+    {
+        $kas = \App\Models\Finance\FinanceTransaction::where('invoice_id', $invoice->id)
+            ->selectRaw("COUNT(*) as n, COALESCE(SUM(CASE WHEN LOWER(COALESCE(jenis_transaksi, 'in')) = 'out' THEN -jumlah ELSE jumlah END), 0) as net")
+            ->first();
+
+        $obat = $this->netStockCutPerObat($invoice->id);
+        $obatNames = \App\Models\ERM\Obat::withInactive()->whereIn('id', array_keys($obat))->pluck('nama', 'id');
+
+        return [
+            'invoice_number' => $invoice->invoice_number,
+            'total' => (float) $invoice->total_amount,
+            'amount_paid' => (float) $invoice->amount_paid,
+            'kas_count' => (int) ($kas->n ?? 0),
+            'kas_net' => (float) ($kas->net ?? 0),
+            'piutang_count' => \App\Models\Finance\Piutang::where('invoice_id', $invoice->id)->count(),
+            'omset' => (bool) ($invoice->transaction_date ?? null),
+            'obat' => collect($obat)->map(fn ($qty, $id) => ['nama' => $obatNames[$id] ?? "Obat #{$id}", 'qty' => round($qty, 2)])->values(),
+        ];
+    }
+
+    /** obat_id => qty still cut for this invoice (kartu stok out minus what already went back). */
+    private function netStockCutPerObat($invoiceId): array
+    {
+        return KartuStok::where('ref_id', $invoiceId)
+            ->where(fn ($q) => $q->where(fn ($k) => $k->where('ref_type', 'invoice_penjualan')->where('tipe', 'keluar'))
+                ->orWhere(fn ($m) => $m->where('ref_type', 'invoice_return')->where('tipe', 'masuk')))
+            ->get(['obat_id', 'ref_type', 'qty'])
+            ->groupBy('obat_id')
+            ->map(fn ($rows) => $rows->sum(fn ($r) => $r->ref_type === 'invoice_penjualan' ? (float) $r->qty : -(float) $r->qty))
+            ->filter(fn ($qty) => $qty > 0.00001)
+            ->all();
+    }
+
+    /**
+     * Undo a processed payment (Admin delete of a paid invoice): stock back to its batches, kas rows and piutang
+     * removed, invoice back to unpaid without a transaction date (so it leaves omset). Logged in the invoice edit log.
+     * Runs inside the caller's transaction.
+     */
+    private function voidInvoicePayment(Invoice $invoice, string $reason): void
+    {
+        $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->first();
+        $summary = $this->voidSummary($invoice);
+
+        foreach ($this->netStockCutPerObat($invoice->id) as $obatId => $qty) {
+            $gudangId = KartuStok::where('ref_type', 'invoice_penjualan')->where('ref_id', $invoice->id)
+                ->where('obat_id', $obatId)->orderByDesc('id')->value('gudang_id');
+            if (!$this->returnToGudangStock($obatId, $qty, $gudangId, $invoice->id, $invoice->invoice_number)) {
+                throw new \Exception("Stok obat ID {$obatId} (qty {$qty}) gagal dikembalikan.");
+            }
+        }
+
+        $old = $invoice->only(['status', 'payment_method', 'amount_paid', 'change_amount', 'shortage_amount', 'payment_date', 'transaction_date']);
+
+        \App\Models\Finance\FinanceTransaction::where('invoice_id', $invoice->id)->delete();
+        \App\Models\Finance\Piutang::where('invoice_id', $invoice->id)->delete();
+
+        $reset = [
+            'status' => 'issued',
+            'payment_method' => null,
+            'amount_paid' => 0,
+            'change_amount' => 0,
+            'shortage_amount' => 0,
+            'payment_date' => null,
+        ];
+        if (Invoice::hasTransactionDateColumn()) {
+            $reset['transaction_date'] = null;
+        }
+        DB::table('finance_invoices')->where('id', $invoice->id)->update($reset);
+
+        \App\Models\Finance\InvoiceEditLog::create([
+            'invoice_id' => $invoice->id,
+            'user_id' => Auth::id(),
+            'reason' => 'Hapus invoice lunas (pembayaran dibatalkan): ' . $reason,
+            'old_values' => $old + ['kas_dihapus' => $summary['kas_count'], 'kas_net' => $summary['kas_net'], 'piutang_dihapus' => $summary['piutang_count'], 'stok_dikembalikan' => $summary['obat']],
+            'new_values' => $reset,
+        ]);
     }
 
     /**

@@ -159,7 +159,7 @@ class InvoiceController extends Controller
             // This only changes the label, so it can't undo a payment: stock and money have to go back through retur
             $processed = !empty($invoice->payment_method)
                 || floatval($invoice->amount_paid ?? 0) > 0
-                || \App\Models\ERM\KartuStok::where('ref_type', 'invoice_penjualan')->where('ref_id', $invoice->id)->exists();
+                || Invoice::hasNetStockCut($invoice->id);
             if ($processed) {
                 return redirect()->back()->with('error', 'Invoice yang sudah diproses pembayaran tidak dapat dibatalkan dari sini. Gunakan retur untuk mengembalikan item.');
             }
