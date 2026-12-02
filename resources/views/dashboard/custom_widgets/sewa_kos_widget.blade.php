@@ -3,7 +3,8 @@
     $waNumber = fn ($phone) => preg_replace('/^0/', '62', preg_replace('/\D/', '', (string) $phone));
 @endphp
 
-<x-dash.card :widget="$widget" :subtitle="'Okupansi ' . $data['occupancy'] . '% · Piutang Rp ' . number_format($data['receivable'], 0, ',', '.') . ' (' . $data['unpaidCount'] . ' transaksi)'">
+<x-dash.card :widget="$widget" :subtitle="'Sewa yang habis ' . $data['daysAhead'] . ' hari ke depan'"
+    :href="route('bcl.rooms')" href-label="Buka Daftar Kamar">
     @if (!empty($data['overdue']))
         <ul class="dw-list mb-2">
             @foreach ($data['overdue'] as $item)
@@ -49,6 +50,5 @@
                 </li>
             @endforeach
         </ul>
-        <div class="text-right mt-2"><a href="{{ route('bcl.rooms') }}" class="small">Buka Daftar Kamar &rarr;</a></div>
     @endif
 </x-dash.card>

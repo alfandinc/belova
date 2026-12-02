@@ -4,6 +4,7 @@ namespace App\Support\Dashboard;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The clinics as the dashboard shows them: short name, logo and a fixed color per clinic (the same hues as
@@ -25,15 +26,22 @@ class Clinics
     /** id => (object) [id, nama, short, color, logo (url|null)], ordered Premiere, Skin, Dental, then others. */
     public static function all(): Collection
     {
-        return self::$all ??= DB::table('erm_klinik')->orderBy('id')->get(['id', 'nama', 'logo'])
+        // Color set on Admin Panel > Klinik Setting wins; guarded because production's schema can lag behind
+        $hasColor = Schema::hasColumn('erm_klinik', 'color');
+
+        return self::$all ??= DB::table('erm_klinik')->orderBy('id')->get(array_merge(['id', 'nama', 'logo'], $hasColor ? ['color'] : []))
             ->map(function ($klinik) {
                 $keyword = self::keyword($klinik->nama);
+                // Only a plain hex code goes into the inline style
+                $setting = preg_match('/^#[0-9a-f]{6}$/i', trim((string) ($klinik->color ?? ''))) ? trim($klinik->color) : null;
 
                 return (object) [
                     'id' => (int) $klinik->id,
                     'nama' => $klinik->nama,
                     'short' => $keyword ? self::KNOWN[$keyword]['short'] : $klinik->nama,
-                    'color' => $keyword ? self::KNOWN[$keyword]['color'] : Fmt::OTHER,
+                    'color' => $setting ?? ($keyword ? self::KNOWN[$keyword]['color'] : Fmt::OTHER),
+                    // Text on a solid header in that color: white or dark, whichever contrasts more
+                    'ink' => $setting ? self::inkOn($setting) : '#ffffff',
                     'logo' => $klinik->logo ? asset('storage/' . $klinik->logo) : null,
                     'rank' => $keyword ? array_search($keyword, array_keys(self::KNOWN)) : 99,
                 ];
@@ -45,7 +53,25 @@ class Clinics
     /** Pseudo clinic for rows without a clinic (e.g. direct sales), shown after the real clinics. */
     public static function none(): object
     {
-        return (object) ['id' => null, 'nama' => 'Tanpa klinik', 'short' => 'Tanpa klinik', 'color' => Fmt::OTHER, 'logo' => null];
+        return (object) ['id' => null, 'nama' => 'Tanpa klinik', 'short' => 'Tanpa klinik', 'color' => Fmt::OTHER, 'ink' => '#1e293b', 'logo' => null];
+    }
+
+    /** '#ffffff' or a dark ink for text on $hex, by WCAG contrast. */
+    private static function inkOn(string $hex): string
+    {
+        $dark = '#1e293b';
+        $channel = function (string $h): float {
+            $c = hexdec($h) / 255;
+
+            return $c <= 0.03928 ? $c / 12.92 : (($c + 0.055) / 1.055) ** 2.4;
+        };
+        $lum = fn (string $hex) => 0.2126 * $channel(substr($hex, 1, 2)) + 0.7152 * $channel(substr($hex, 3, 2)) + 0.0722 * $channel(substr($hex, 5, 2));
+        $bg = $lum($hex);
+
+        $onWhite = 1.05 / ($bg + 0.05);
+        $onDark = ($bg + 0.05) / ($lum($dark) + 0.05);
+
+        return $onWhite >= $onDark ? '#ffffff' : $dark;
     }
 
     /** The clinic of an id ('' / null / unknown => none()). */

@@ -39,9 +39,9 @@
             :meta="$t->ytdPct !== null ? 'Target ' . Fmt::pct($t->ytdPct) . ' tercapai' : null" />
     </div>
     @if ($t->monthGap || $t->ytdGap)
-        <div class="dw-stats">
-            <div><x-dash.target-gap :gap="$t->monthGap" /></div>
-            <div><x-dash.target-gap :gap="$t->ytdGap" /></div>
+        <div class="row">
+            <div class="col-md-6"><x-dash.target-gap :gap="$t->monthGap" /></div>
+            <div class="col-md-6"><x-dash.target-gap :gap="$t->ytdGap" /></div>
         </div>
     @endif
     <p class="dw-note">MTD dibanding tanggal yang sama bulan lalu; YTD dibanding tanggal yang sama tahun lalu. Omset = invoice lunas/sebagian berdasarkan tanggal bayar.</p>

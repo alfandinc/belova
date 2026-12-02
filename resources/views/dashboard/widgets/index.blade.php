@@ -235,13 +235,14 @@
         </div>
 
         @forelse ($widgets as $widget)
-            <div class="wa-card wa-widget" data-search="{{ strtolower($widget->widget_name . ' ' . $widget->description) }}">
+            <div class="wa-card wa-widget" data-search="{{ strtolower($widget->widget_name . ' ' . $widget->description . ' ' . (\App\Support\Dashboard\DashboardWidgets::GROUPS[$widget->group]['label'] ?? '')) }}">
                 <div class="wa-widget-info">
                     <h2 class="wa-widget-name">{{ $widget->widget_name }}</h2>
                     <p class="wa-widget-desc">{{ $widget->description ?: '—' }}</p>
                     <div class="wa-meta">
+                        <span class="wa-tag">Grup {{ \App\Support\Dashboard\DashboardWidgets::GROUPS[$widget->group]['label'] ?? '-' }}</span>
                         <span class="wa-tag">Lebar {{ $widget->column_span }}/12</span>
-                        <span class="wa-tag">Urutan {{ $widget->order }}</span>
+                        <span class="wa-tag">Urutan dalam grup {{ $widget->order }}</span>
                         @unless ($widget->view_exists)
                             <span class="wa-tag is-warning">View tidak ditemukan</span>
                         @endunless

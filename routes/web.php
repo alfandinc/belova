@@ -212,6 +212,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/widget/{key}', [\App\Http\Controllers\Dashboard\DashboardController::class, 'widget'])->name('dashboard.widget');
     // Sumber Omset > "Lihat semua": every sold item of one category with its clinic split (AJAX)
     Route::get('/dashboard/omset-items', [\App\Http\Controllers\Dashboard\DashboardController::class, 'omsetItems'])->name('dashboard.omset-items');
+    // Tindakan / Obat & Produk / Lab Terlaris > click an item: sales per month and buyers per wilayah (AJAX)
+    Route::get('/dashboard/item-detail', [\App\Http\Controllers\Dashboard\DashboardController::class, 'itemDetail'])->name('dashboard.item-detail');
+    // Kinerja Dokter > click a doctor: services, items, trend and patients of that doctor (AJAX)
+    Route::get('/dashboard/dokter-detail', [\App\Http\Controllers\Dashboard\DashboardController::class, 'dokterDetail'])->name('dashboard.dokter-detail');
 
     // Dashboard widgets/settings admin area
     Route::prefix('dashboard')->middleware('role:Admin|Ceo|Head Manager')->group(function () {

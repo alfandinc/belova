@@ -372,6 +372,159 @@
             color: var(--dsh-muted);
         }
 
+        /* Widget groups (partials/widgets_grid, DashboardWidgets::GROUPS): jump links + collapsible sections */
+        .dsh-group-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 0 0 18px;
+        }
+
+        .dsh-group-nav button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 10px;
+            border: 1px solid var(--dsh-line);
+            border-radius: 6px;
+            background: var(--dsh-surface);
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--dsh-ink-2);
+            cursor: pointer;
+        }
+
+        .dsh-group-nav button:hover,
+        .dsh-group-nav button:focus-visible {
+            color: var(--dsh-accent);
+            border-color: var(--dsh-accent);
+            outline: none;
+        }
+
+        /* The active filter: filled with the accent */
+        .dsh-group-nav button.is-active {
+            background: var(--dsh-accent);
+            border-color: var(--dsh-accent);
+            color: #fff;
+        }
+
+        .dsh-group-nav button.is-active span {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .dsh-group-nav button.is-search-hidden {
+            display: none;
+        }
+
+        .dsh-group.is-filter-hidden {
+            display: none;
+        }
+
+        .dsh-group-nav .feather {
+            width: 14px;
+            height: 14px;
+        }
+
+        .dsh-group-nav span {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--dsh-muted);
+        }
+
+        .dsh-group {
+            margin-bottom: 8px;
+        }
+
+        .dsh-group.is-search-hidden {
+            display: none;
+        }
+
+        .dsh-group-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            margin: 0 0 14px;
+            padding: 10px 0;
+            border: 0;
+            border-bottom: 2px solid var(--dsh-line);
+            background: none;
+            text-align: left;
+            color: var(--dsh-ink);
+            cursor: pointer;
+        }
+
+        .dsh-group-head:focus-visible {
+            outline: 2px solid var(--dsh-accent);
+            outline-offset: 2px;
+        }
+
+        .dsh-group-icon {
+            display: inline-flex;
+            color: var(--dsh-muted);
+        }
+
+        .dsh-group-icon .feather {
+            width: 18px;
+            height: 18px;
+        }
+
+        .dsh-group-text {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 4px 10px;
+            min-width: 0;
+        }
+
+        .dsh-group-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+        }
+
+        .dsh-group-sub {
+            font-size: 0.8rem;
+            color: var(--dsh-muted);
+        }
+
+        .dsh-group-count {
+            margin-left: auto;
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--dsh-muted);
+            white-space: nowrap;
+        }
+
+        .dsh-group-chevron {
+            width: 18px;
+            height: 18px;
+            color: var(--dsh-muted);
+            transition: transform 0.15s ease;
+        }
+
+        .dsh-group.is-collapsed .dsh-group-chevron {
+            transform: rotate(-90deg);
+        }
+
+        .dsh-group.is-collapsed .dsh-group-body {
+            display: none;
+        }
+
+        /* Search shows matches in collapsed groups too */
+        .is-searching .dsh-group.is-collapsed .dsh-group-body {
+            display: flex;
+        }
+
+        .dsh-group.is-collapsed .dsh-group-head {
+            margin-bottom: 8px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .dsh-group-chevron {
+                transition: none;
+            }
+        }
+
         .dsh-filter {
             display: flex;
             align-items: center;
@@ -582,7 +735,7 @@
         </div>
     </div>
 
-    {{-- Sumber Omset > "Lihat semua": all sold items per category, loaded from dashboard.omset-items --}}
+    {{-- "Lihat semua" / "Semua item": sold items of Tindakan / Obat & Produk / Lab per jenis, from dashboard.omset-items --}}
     <div class="modal fade" id="dashboard-items-modal" tabindex="-1" role="dialog" aria-labelledby="dashboard-items-title" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
             <div class="modal-content dsh dw-modal">
@@ -592,8 +745,8 @@
                 </div>
                 <div class="modal-body">
                     <nav class="dw-tabs" role="tablist">
-                        @foreach (\App\Support\Dashboard\Revenue::CATEGORIES as $categoryKey => $categoryLabel)
-                            <a href="#" data-items-tab="{{ $categoryKey }}" role="tab">{{ $categoryLabel }}</a>
+                        @foreach (\App\Support\Dashboard\Revenue::ITEM_CATEGORIES as $categoryKey)
+                            <a href="#" data-items-tab="{{ $categoryKey }}" role="tab">{{ \App\Support\Dashboard\Revenue::CATEGORIES[$categoryKey] }}</a>
                         @endforeach
                     </nav>
                     <div class="dw-search">
@@ -602,6 +755,23 @@
                     </div>
                     <div class="js-items-body"></div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Best-seller tables > click an item: totals, sales per month, buyers per wilayah (dashboard.item-detail) --}}
+    <div class="modal fade" id="dashboard-item-detail-modal" tabindex="-1" role="dialog" aria-labelledby="dashboard-item-detail-title" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+            <div class="modal-content dsh dw-modal">
+                <div class="modal-header">
+                    <div class="d-flex align-items-center" style="gap: 12px; min-width: 0;">
+                        {{-- Shown when the detail was opened from the "Lihat semua" list --}}
+                        <button type="button" class="dw-more-btn js-item-detail-back" hidden><i data-feather="arrow-left"></i> Kembali ke daftar</button>
+                        <h5 class="modal-title dw-title" id="dashboard-item-detail-title">Detail penjualan</h5>
+                    </div>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body js-item-detail-body"></div>
             </div>
         </div>
     </div>
@@ -658,6 +828,30 @@
                     var type = cfg.type || 'area';
                     var series = cfg.series || [{ name: cfg.name, values: cfg.values }];
                     var number = function (v) { return Math.round(v || 0).toLocaleString('id-ID'); };
+
+                    // Pie: { type: 'pie', labels, values, colors: ['--token', ...] }; the legend is HTML next to it
+                    if (type === 'pie') {
+                        var pie = new ApexCharts(this, {
+                            chart: { type: 'pie', height: cfg.height || 200, fontFamily: 'inherit', animations: { enabled: false }, background: 'transparent' },
+                            series: cfg.values,
+                            labels: cfg.labels,
+                            colors: (cfg.colors || []).map(function (c, i) { return token(c, '#2a78d6'); }),
+                            stroke: { width: 2, colors: [token('--dsh-surface', '#ffffff')] },
+                            legend: { show: false },
+                            dataLabels: {
+                                enabled: true,
+                                formatter: function (pct) { return pct >= 8 ? Math.round(pct) + '%' : ''; },
+                                style: { fontSize: '11px', fontWeight: 600 },
+                                dropShadow: { enabled: false }
+                            },
+                            tooltip: { theme: document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light', y: { formatter: money ? rupiah : number } },
+                            states: { hover: { filter: { type: 'none' } } }
+                        });
+                        pie.render();
+                        charts.push({ el: this, chart: pie });
+                        return;
+                    }
+
                     var chart = new ApexCharts(this, {
                         chart: { type: type, height: cfg.height || 210, fontFamily: 'inherit', toolbar: { show: false }, zoom: { enabled: false }, animations: { enabled: false }, background: 'transparent' },
                         series: series.map(function (s) { return { name: s.name, data: s.values }; }),
@@ -803,13 +997,14 @@
             var MAX_PARALLEL = 4;
             var queue = [];
             var running = 0;
+            var queuing = false;
 
             function loadWidget(slot) {
                 var range = activeRange();
                 var ticket = (slot.data('ticket') || 0) + 1;
-                slot.data('ticket', ticket).addClass('is-loading').attr('aria-busy', 'true');
+                slot.data('ticket', ticket).data('stale', false).addClass('is-loading').attr('aria-busy', 'true');
 
-                return $.ajax({
+                var xhr = $.ajax({
                     url: slot.data('widget-url'),
                     type: 'GET',
                     data: $.extend(collectWidgetFilters(slot), {
@@ -842,9 +1037,29 @@
                         slot.removeClass('is-loading').removeAttr('aria-busy');
                     }
                 });
+
+                slot.data('xhr', xhr);
+                return xhr;
+            }
+
+            /*
+             * A widget in a group that the group filter hides or that is collapsed is not fetched yet: it is
+             * marked stale and loads when its group is shown (or when a search needs its content), so the
+             * widgets on screen are not queued behind ones nobody is looking at.
+             */
+            function isSlotShown(slot) {
+                var group = slot.closest('[data-widget-group]');
+                return !group.length || container.hasClass('is-searching') || !group.is('.is-filter-hidden, .is-collapsed');
+            }
+
+            function loadStaleWidgets(scope) {
+                queueWidgets(scope.find('[data-widget-slot]').filter(function () { return $(this).data('stale') === true; }));
             }
 
             function pump() {
+                if (queuing) {
+                    return;
+                }
                 while (running < MAX_PARALLEL && queue.length) {
                     running++;
                     loadWidget(queue.shift()).always(function () {
@@ -855,14 +1070,29 @@
             }
 
             function queueWidgets(slots) {
+                // An abort below frees a place right away: hold the queue until every slot is re-queued, so it
+                // does not start (and then abort) the old requests one by one
+                queuing = true;
                 slots.each(function () {
                     var slot = $(this);
                     if (!slot.data('widget-url')) {
                         return;
                     }
                     queue = queue.filter(function (queued) { return queued[0] !== slot[0]; });
+                    // A request still running for this slot is superseded: drop it now, so it frees its place in
+                    // the queue instead of finishing for a result nobody uses (e.g. the previous date range)
+                    var inFlight = slot.data('xhr');
+                    if (inFlight && inFlight.readyState !== 4) {
+                        inFlight.abort();
+                    }
+                    if (!isSlotShown(slot)) {
+                        // Hidden group: load later, when the group is shown
+                        slot.data('stale', true);
+                        return;
+                    }
                     queue.push(slot);
                 });
+                queuing = false;
                 pump();
             }
 
@@ -934,6 +1164,50 @@
             var itemsUrl = null;
             var itemsRequest = null;
             var itemsKlinik = null; // set when opened from a clinic's section: the list is that clinic's only
+            var itemsView = 'list'; // Daftar / Per bulan / Per wilayah / Per usia, kept when switching tabs
+            var itemsJenis = 'all'; // jenis filter (tindakan medis / vaksin / … ); falls back to "all" on a tab without it
+
+            // Jenis filter: the analysis panes have one block per jenis; in Daftar the other jenis groups hide
+            function showItemsJenis(key) {
+                if (!itemsModal.find('[data-items-jenis="' + key + '"]').length) {
+                    key = 'all';
+                }
+                itemsJenis = key;
+                itemsModal.find('[data-items-jenis]').each(function () {
+                    var active = $(this).data('items-jenis') === key;
+                    $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                });
+                itemsModal.find('[data-items-jenis-pane]').each(function () {
+                    $(this).prop('hidden', String($(this).data('items-jenis-pane')) !== key);
+                });
+                // "Belum ada vaksin terjual …" lines of jenis without sales
+                itemsModal.find('[data-jenis-only]').each(function () {
+                    $(this).prop('hidden', String($(this).data('jenis-only')) !== key);
+                });
+                itemsModal.find('[data-items-group], [data-items-group-table]').each(function () {
+                    var jenis = String($(this).data('jenis') || '');
+                    $(this).toggleClass('is-jenis-hidden', key !== 'all' && jenis !== '' && jenis !== key);
+                });
+                // Charts / widths of panes that were hidden
+                window.dispatchEvent(new Event('resize'));
+            }
+
+            // Show one view of the list; the item search box serves Daftar and Per bulan (Per wilayah has its own)
+            function showItemsView(view) {
+                var panes = itemsModal.find('[data-items-view-pane]');
+                if (!panes.filter('[data-items-view-pane="' + view + '"]').length) {
+                    view = 'list';
+                }
+                itemsView = view;
+                panes.each(function () {
+                    $(this).prop('hidden', $(this).data('items-view-pane') !== view);
+                });
+                itemsModal.find('[data-items-view]').each(function () {
+                    var active = $(this).data('items-view') === view;
+                    $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                });
+                itemsModal.find('.js-items-search').closest('.dw-search').toggle(view === 'list' || view === 'month');
+            }
 
             function loadItems(category) {
                 itemsModal.find('[data-items-tab]').removeClass('active').filter('[data-items-tab="' + category + '"]').addClass('active');
@@ -943,9 +1217,13 @@
                 }
                 itemsRequest = $.get(itemsUrl, { category: category, klinik_id: itemsKlinik || '' }).done(function (response) {
                     body.html(response.html || '');
-                    body.find('[data-dash-items-table] thead th').each(function (i) {
-                        $(this).attr('data-sort-col', i);
+                    body.find('[data-dash-items-table]').each(function () {
+                        $(this).find('thead th').each(function (i) {
+                            $(this).attr('data-sort-col', i);
+                        });
                     });
+                    showItemsView(itemsView);
+                    showItemsJenis(itemsJenis);
                     filterItems();
                     if (window.feather) {
                         window.feather.replace();
@@ -962,11 +1240,260 @@
                 itemsModal.find('[data-dash-items-table] tbody tr').each(function () {
                     $(this).toggle($(this).children().eq(1).text().toLowerCase().indexOf(term) !== -1);
                 });
+                // A jenis group (heading + table) without a match disappears while searching
+                itemsModal.find('[data-items-group-table]').each(function () {
+                    var any = $(this).find('tbody tr').filter(function () { return this.style.display !== 'none'; }).length > 0;
+                    $(this).toggle(any).prev('[data-items-group]').toggle(any);
+                });
             }
+
+            /*
+             * Item Terlaris tables (partials/item_bars): a click on "Jumlah" or "Omset" sorts every table of that
+             * widget by it (highest first), shows the first data-rank-limit rows and renumbers them. Rows hold
+             * the top items by both measures, so either order shows the real top N.
+             */
+            $(document).on('click', '#dashboard-widgets-container [data-rank-sort]', function () {
+                var key = $(this).data('rank-sort');
+                $(this).closest('[data-widget-slot]').find('table.dw-rank').each(function () {
+                    var table = $(this);
+                    var limit = parseInt(table.data('rank-limit'), 10) || 5;
+                    var body = table.children('tbody');
+                    var rows = body.children('tr').get().sort(function (a, b) {
+                        return (parseFloat($(b).data(key)) || 0) - (parseFloat($(a).data(key)) || 0)
+                            || (parseFloat($(b).data('total')) || 0) - (parseFloat($(a).data('total')) || 0);
+                    });
+                    $.each(rows, function (i, row) {
+                        $(row).prop('hidden', i >= limit).children('.dw-rank-no').text(i + 1);
+                        body.append(row);
+                    });
+                    table.find('[data-rank-sort]').each(function () {
+                        var active = $(this).data('rank-sort') === key;
+                        $(this).toggleClass('is-sorted', active).attr('aria-pressed', active ? 'true' : 'false')
+                            .find('.dw-rank-arrow').text(active ? '↓' : '');
+                    });
+                });
+            });
+
+            /*
+             * Statistik Pasien › Sebaran wilayah: the level buttons and the search box work in the browser only,
+             * so the patient stats above are never reloaded. Without a search each table shows its top rows
+             * (data-wilayah-top); with one it shows every row whose area or parent areas contain the text.
+             */
+            function applyWilayah(box) {
+                var top = parseInt(box.data('wilayah-top'), 10) || 10;
+                var term = $.trim(box.find('[data-wilayah-search]').val() || '').toLowerCase();
+                var level = box.find('[data-wilayah-level].is-active').data('wilayah-level');
+                var sort = box.data('wilayah-sort-by') || 'count';
+                box.find('[data-wilayah-pane]').each(function () {
+                    var pane = $(this);
+                    var active = pane.data('wilayah-pane') === level;
+                    pane.prop('hidden', !active);
+                    if (!active) {
+                        return;
+                    }
+                    // Order by the chosen column (Pasien / Omset), highest first; ties by the other one
+                    var body = pane.find('tbody');
+                    var other = sort === 'count' ? 'revenue' : 'count';
+                    $.each(body.children('tr[data-wilayah-row]').get().sort(function (a, b) {
+                        return (parseFloat($(b).data(sort)) || 0) - (parseFloat($(a).data(sort)) || 0)
+                            || (parseFloat($(b).data(other)) || 0) - (parseFloat($(a).data(other)) || 0);
+                    }), function (i, row) { body.append(row); });
+
+                    var shown = 0;
+                    pane.find('tr[data-wilayah-row]').each(function () {
+                        var row = $(this);
+                        var show = term ? String(row.data('wilayah-row')).indexOf(term) !== -1 : shown < top;
+                        row.prop('hidden', !show);
+                        if (show) {
+                            shown++;
+                            row.children('.dw-rank-no').text(shown);
+                        }
+                    });
+                    var info = pane.find('[data-wilayah-info]');
+                    var total = parseInt(info.data('total'), 10) || 0;
+                    var label = box.find('[data-wilayah-level].is-active').text().toLowerCase();
+                    info.text(term
+                        ? (shown ? shown + ' ' + label + ' cocok dengan "' + term + '"' : 'Tidak ada ' + label + ' yang cocok dengan "' + term + '"')
+                        : (total > top ? '+' + (total - top) + ' ' + label + ' lain · ketik di kotak cari untuk melihatnya' : ''));
+                });
+            }
+
+            $(document).on('click', '[data-wilayah] [data-wilayah-level]', function () {
+                var box = $(this).closest('[data-wilayah]');
+                box.find('[data-wilayah-level]').removeClass('is-active').attr('aria-pressed', 'false');
+                $(this).addClass('is-active').attr('aria-pressed', 'true');
+                applyWilayah(box);
+            });
+
+            // Pasien / Omset headers: one order for every clinic's table and every level
+            $(document).on('click', '[data-wilayah] [data-wilayah-sort]', function () {
+                var box = $(this).closest('[data-wilayah]');
+                var key = $(this).data('wilayah-sort');
+                box.data('wilayah-sort-by', key);
+                box.find('[data-wilayah-sort]').each(function () {
+                    var active = $(this).data('wilayah-sort') === key;
+                    $(this).toggleClass('is-sorted', active).attr('aria-pressed', active ? 'true' : 'false')
+                        .find('.dw-rank-arrow').text(active ? '↓' : '');
+                });
+                applyWilayah(box);
+            });
+
+            var wilayahTimer = null;
+            $(document).on('input search', '[data-wilayah] [data-wilayah-search]', function () {
+                var box = $(this).closest('[data-wilayah]');
+                clearTimeout(wilayahTimer);
+                wilayahTimer = setTimeout(function () { applyWilayah(box); }, 150);
+            });
+
+            /*
+             * Best-seller tables and the "Lihat semua" list: a click (or Enter) on an item row opens the detail
+             * modal for that item in that clinic and period (table data-item-detail = URL with the period).
+             * From the list, the list modal closes first (Bootstrap does not stack modals) and "Kembali ke
+             * daftar" brings it back as it was (tab, search, sort).
+             */
+            var detailModal = $('#dashboard-item-detail-modal');
+            var detailRequest = null;
+            var detailFromList = false;
+
+            function openItemDetail(row, fromList) {
+                var table = row.closest('table[data-item-detail]');
+                var name = row.data('item-name');
+                if (!table.length || !name) {
+                    return;
+                }
+                detailFromList = !!fromList;
+                detailModal.find('.js-item-detail-back').prop('hidden', !detailFromList);
+                var body = detailModal.find('.js-item-detail-body').html('<div class="dw-note mt-0">Memuat…</div>');
+                detailModal.find('.modal-title').text(String(name));
+                if (detailFromList && itemsModal.hasClass('show')) {
+                    itemsModal.one('hidden.bs.modal', function () { detailModal.modal('show'); }).modal('hide');
+                } else {
+                    detailModal.modal('show');
+                }
+                if (detailRequest) {
+                    detailRequest.abort();
+                }
+                detailRequest = $.get(table.data('item-detail'), {
+                    category: table.data('category'),
+                    klinik_id: table.data('klinik') || '',
+                    name: name
+                }).done(function (response) {
+                    body.html(response.html || '');
+                    if (window.feather) {
+                        window.feather.replace();
+                    }
+                    // Draw the chart once the modal is visible, so it gets its real width
+                    if (detailModal.hasClass('show')) {
+                        initCharts(body);
+                    } else {
+                        detailModal.one('shown.bs.modal', function () { initCharts(body); });
+                    }
+                }).fail(function (xhr) {
+                    if (xhr.statusText !== 'abort') {
+                        body.html('<div class="dw-note mt-0">Data gagal dimuat.</div>');
+                    }
+                });
+            }
+
+            $(document).on('click', '#dashboard-widgets-container table[data-item-detail] tbody tr', function () {
+                openItemDetail($(this));
+            });
+
+            $(document).on('keydown', '#dashboard-widgets-container table[data-item-detail] tbody tr', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openItemDetail($(this));
+                }
+            });
+
+            /*
+             * Sortable tables in the detail modals (table[data-sort-table]): a header button [data-sort-key] sorts
+             * that table by the rows' data-<key>, largest first; key "order" (Bulan / Usia) puts the original order
+             * back. The # column (.dw-rank-no) is renumbered.
+             */
+            $(document).on('click', 'table[data-sort-table] thead [data-sort-key]', function () {
+                var table = $(this).closest('table');
+                var key = String($(this).data('sort-key'));
+                var body = table.children('tbody');
+                var value = function (row) { return parseFloat($(row).data(key)) || 0; };
+                var rows = body.children('tr').get().sort(function (a, b) {
+                    return key === 'order' ? value(a) - value(b) : value(b) - value(a) || $(a).data('order') - $(b).data('order');
+                });
+                $.each(rows, function (i, row) {
+                    $(row).children('.dw-rank-no').text(i + 1);
+                    body.append(row);
+                });
+                table.find('thead [data-sort-key]').each(function () {
+                    var active = String($(this).data('sort-key')) === key;
+                    $(this).toggleClass('is-sorted', active).attr('aria-pressed', active ? 'true' : 'false')
+                        .find('.dw-rank-arrow').text(active && key !== 'order' ? '↓' : '');
+                });
+            });
+
+            // Kinerja Dokter: a click (or Enter) on a doctor opens the doctor detail in the same modal
+            function openDokterDetail(row) {
+                var table = row.closest('table[data-dokter-detail]');
+                var id = row.data('dokter-id');
+                if (!table.length || !id) {
+                    return;
+                }
+                detailFromList = false;
+                detailModal.find('.js-item-detail-back').prop('hidden', true);
+                var body = detailModal.find('.js-item-detail-body').html('<div class="dw-note mt-0">Memuat…</div>');
+                detailModal.find('.modal-title').text(row.find('.dw-dokter-name').text() || 'Dokter');
+                detailModal.modal('show');
+                if (detailRequest) {
+                    detailRequest.abort();
+                }
+                detailRequest = $.get(table.data('dokter-detail'), { dokter_id: id }).done(function (response) {
+                    body.html(response.html || '');
+                    if (window.feather) {
+                        window.feather.replace();
+                    }
+                    if (detailModal.hasClass('show')) {
+                        initCharts(body);
+                    } else {
+                        detailModal.one('shown.bs.modal', function () { initCharts(body); });
+                    }
+                }).fail(function (xhr) {
+                    if (xhr.statusText !== 'abort') {
+                        body.html('<div class="dw-note mt-0">Data gagal dimuat.</div>');
+                    }
+                });
+            }
+
+            $(document).on('click', '#dashboard-widgets-container table[data-dokter-detail] tbody tr', function () {
+                openDokterDetail($(this));
+            });
+
+            $(document).on('keydown', '#dashboard-widgets-container table[data-dokter-detail] tbody tr', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openDokterDetail($(this));
+                }
+            });
+
+            // Rows of the "Lihat semua" list
+            itemsModal.on('click', 'table[data-item-detail] tbody tr', function () {
+                openItemDetail($(this), true);
+            });
+
+            itemsModal.on('keydown', 'table[data-item-detail] tbody tr', function (e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openItemDetail($(this), true);
+                }
+            });
+
+            detailModal.on('click', '.js-item-detail-back', function () {
+                detailModal.one('hidden.bs.modal', function () { itemsModal.modal('show'); }).modal('hide');
+            });
 
             $(document).on('click', '#dashboard-widgets-container [data-dash-items]', function () {
                 itemsUrl = $(this).data('dash-items');
                 itemsKlinik = $(this).data('klinik') || null;
+                itemsView = 'list';
+                itemsJenis = 'all';
                 itemsModal.find('.js-items-search').val('');
                 loadItems($(this).data('category'));
                 itemsModal.modal('show');
@@ -978,6 +1505,14 @@
             });
 
             itemsModal.on('input', '.js-items-search', filterItems);
+
+            itemsModal.on('click', '[data-items-view]', function () {
+                showItemsView($(this).data('items-view'));
+            });
+
+            itemsModal.on('click', '[data-items-jenis]', function () {
+                showItemsJenis(String($(this).data('items-jenis')));
+            });
 
             // Text columns sort A–Z, number columns (data-order) largest first; clicking again reverses
             itemsModal.on('click', '[data-sort-col]', function () {
@@ -1087,7 +1622,23 @@
                         highlight(slot[0], source);
                     }
                 });
+                updateGroupsForSearch(terms);
                 updateSearchStatus(terms);
+            }
+
+            // While searching: groups without a matching widget hide, collapsed groups open to show their matches
+            function updateGroupsForSearch(terms) {
+                container.toggleClass('is-searching', terms.length > 0);
+                if (terms.length) {
+                    // A search looks inside every group: fetch the widgets of hidden groups too
+                    loadStaleWidgets(container);
+                }
+                container.find('[data-widget-group]').each(function () {
+                    var group = $(this);
+                    var empty = terms.length > 0 && !group.find('[data-widget-slot]').not('.is-search-hidden').length;
+                    group.toggleClass('is-search-hidden', empty);
+                    container.find('[data-group-filter="' + group.data('widget-group') + '"]').toggleClass('is-search-hidden', empty);
+                });
             }
 
             function updateSearchStatus(terms) {
@@ -1095,7 +1646,8 @@
                     searchStatus.attr('hidden', true).empty();
                     return;
                 }
-                var slots = container.find('[data-widget-slot]');
+                // Only the groups the group filter shows count
+                var slots = container.find('[data-widget-group]').not('.is-filter-hidden').find('[data-widget-slot]');
                 var loading = slots.filter(function () { return isLoadingSlot($(this)); }).length;
                 var shown = slots.not('.is-search-hidden').length - loading;
                 var keyword = '"' + $('<span>').text(searchInput.val().trim()).html() + '"';
@@ -1135,6 +1687,80 @@
                     searchInput.focus();
                 }
             });
+
+            /*
+             * Widget groups: a click on the group heading collapses / opens it; the collapsed groups are
+             * remembered in this browser. A jump link opens its group before scrolling to it.
+             */
+            var GROUPS_KEY = 'dashboard.collapsedGroups';
+            var collapsedGroups = [];
+            try { collapsedGroups = JSON.parse(localStorage.getItem(GROUPS_KEY) || '[]') || []; } catch (e) {}
+
+            function setGroupCollapsed(group, collapsed) {
+                var key = group.data('widget-group');
+                group.toggleClass('is-collapsed', collapsed)
+                    .children('[data-group-toggle]').attr('aria-expanded', collapsed ? 'false' : 'true');
+                collapsedGroups = collapsedGroups.filter(function (k) { return k !== key; });
+                if (collapsed) {
+                    collapsedGroups.push(key);
+                }
+                try { localStorage.setItem(GROUPS_KEY, JSON.stringify(collapsedGroups)); } catch (e) {}
+                if (!collapsed) {
+                    loadStaleWidgets(group);
+                    // Charts drawn while the group was hidden need their size recomputed
+                    window.dispatchEvent(new Event('resize'));
+                }
+            }
+
+            container.find('[data-widget-group]').each(function () {
+                if (collapsedGroups.indexOf($(this).data('widget-group')) !== -1) {
+                    $(this).addClass('is-collapsed').children('[data-group-toggle]').attr('aria-expanded', 'false');
+                }
+            });
+
+            container.on('click', '[data-group-toggle]', function () {
+                var group = $(this).closest('[data-widget-group]');
+                setGroupCollapsed(group, !group.hasClass('is-collapsed'));
+            });
+
+            /*
+             * Group filter: "all" shows every group, a group key shows only that group (opened if it was
+             * collapsed). Remembered in this browser; a saved group the user no longer has falls back to "all".
+             */
+            var FILTER_KEY = 'dashboard.groupFilter';
+
+            function setGroupFilter(key, remember) {
+                if (key !== 'all' && !container.find('[data-widget-group="' + key + '"]').length) {
+                    key = 'all';
+                }
+                container.find('[data-group-filter]').each(function () {
+                    var active = $(this).data('group-filter') === key;
+                    $(this).toggleClass('is-active', active).attr('aria-pressed', active ? 'true' : 'false');
+                });
+                container.find('[data-widget-group]').each(function () {
+                    var group = $(this);
+                    var shown = key === 'all' || group.data('widget-group') === key;
+                    group.toggleClass('is-filter-hidden', !shown);
+                    if (shown && key !== 'all' && group.hasClass('is-collapsed')) {
+                        setGroupCollapsed(group, false);
+                    }
+                });
+                if (remember) {
+                    try { localStorage.setItem(FILTER_KEY, key); } catch (e) {}
+                }
+                loadStaleWidgets(container);
+                updateSearchStatus(searchTerms());
+                // Charts that were hidden need their size recomputed
+                window.dispatchEvent(new Event('resize'));
+            }
+
+            container.on('click', '[data-group-filter]', function () {
+                setGroupFilter($(this).data('group-filter'), true);
+            });
+
+            var savedFilter = 'all';
+            try { savedFilter = localStorage.getItem(FILTER_KEY) || 'all'; } catch (e) {}
+            setGroupFilter(savedFilter, false);
 
             showRange(initialStart, initialEnd);
             initWidgets(container);

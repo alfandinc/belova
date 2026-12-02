@@ -15,6 +15,31 @@ class DashboardWidgets
 {
     public const PERMISSION_PREFIX = 'dashboard.widget.';
 
+    /**
+     * Groups the dashboard shows the widgets in, in display order (config "group"). A widget without a known
+     * group goes to "lainnya". Each group is a collapsible section on the dashboard.
+     */
+    public const GROUPS = [
+        'operasional' => ['label' => 'Operasional Hari Ini', 'icon' => 'activity', 'sub' => 'Antrian, dokter praktik, resep, lab, dan stok'],
+        'keuangan' => ['label' => 'Keuangan', 'icon' => 'dollar-sign', 'sub' => 'Kasir, omset, target, dan sumber omset'],
+        'penjualan' => ['label' => 'Penjualan', 'icon' => 'shopping-bag', 'sub' => 'Tindakan, obat & produk, dan lab terlaris'],
+        'pasien' => ['label' => 'Pasien', 'icon' => 'users', 'sub' => 'Statistik, retensi, dan kepuasan pasien'],
+        'marketing' => ['label' => 'Marketing', 'icon' => 'share-2', 'sub' => 'Pasien baru, referral, dan omset marketing'],
+        'sdm' => ['label' => 'SDM & Tim', 'icon' => 'briefcase', 'sub' => 'Karyawan, dokter, daily journal, dan ulang tahun'],
+        'kos' => ['label' => 'Kos BCL', 'icon' => 'home', 'sub' => 'Kamar, sewa, dan kas kos'],
+        'lainnya' => ['label' => 'Alat Bantu', 'icon' => 'tool', 'sub' => 'Pencarian harga dan lainnya'],
+    ];
+
+    /** The widgets in their groups: [['key', 'label', 'icon', 'sub', 'widgets' => Collection], ...], empty groups left out. */
+    public static function grouped(Collection $widgets): array
+    {
+        return collect(self::GROUPS)
+            ->map(fn ($group, $key) => ['key' => $key] + $group + ['widgets' => $widgets->where('group', $key)->values()])
+            ->filter(fn ($group) => $group['widgets']->isNotEmpty())
+            ->values()
+            ->all();
+    }
+
     /** @return Collection<string, object> keyed by widget key, ordered for display */
     public static function all(): Collection
     {
@@ -34,13 +59,16 @@ class DashboardWidgets
                     'view_exists' => $view ? View::exists($view) : false,
                     'column_span' => max(1, min(12, (int) ($config['span'] ?? 6))),
                     'order' => (int) ($config['order'] ?? 0),
+                    'group' => array_key_exists($config['group'] ?? '', self::GROUPS) ? $config['group'] : 'lainnya',
                     'uses_period' => (bool) ($config['uses_period'] ?? false),
                     'permission' => self::permissionName($key),
                     'data' => [],
+                    'summary' => [],
                     'error' => null,
                 ];
             })
-            ->sortBy('order');
+            // Group order first (GROUPS), then "order" inside the group
+            ->sortBy(fn ($w) => [array_search($w->group, array_keys(self::GROUPS)), $w->order]);
     }
 
     public static function permissionName(string $key): string
@@ -74,6 +102,15 @@ class DashboardWidgets
             } catch (\Throwable $e) {
                 report($e);
                 $widget->error = 'Data widget gagal dimuat.';
+
+                return;
+            }
+
+            // The conclusion is extra: if a rule trips over unexpected data, the widget still shows
+            try {
+                $widget->summary = Summary::for($widget->key, $widget->data);
+            } catch (\Throwable $e) {
+                report($e);
             }
         });
     }

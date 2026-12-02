@@ -35,14 +35,14 @@
             <x-dash.clinic :klinik="$c['klinik']">
                 <x-slot:aside><x-dash.delta :trend="$c['trend']" label="vs kemarin" class="mt-0" /></x-slot:aside>
                 <div class="dw-stats">
-                    <x-dash.stat label="Uang masuk hari ini":value="Fmt::rp($c['total'])" :meta="Fmt::num($c['invoices']) . ' invoice'" />
+                    <x-dash.stat label="Uang masuk hari ini" :value="Fmt::rp($c['total'])" :meta="Fmt::num($c['invoices']) . ' invoice'" />
                     <x-dash.stat label="Belum dibayar" :value="Fmt::num($c['unpaidCount'])" :tone="$c['unpaidCount'] > 0 ? 'warning' : null"
                         :meta="Fmt::rpShort($c['unpaidAmount'])" />
                 </div>
 
                 @if ($c['metodeBayar'])
                     <div class="dw-section-label">Metode bayar · Umum / Asuransi</div>
-                    <x-dash.metode-bayar :split="$c['metodeBayar']" :color="$c['klinik']->color" />
+                    <x-dash.metode-bayar :split="$c['metodeBayar']" />
                 @endif
 
                 @if (!empty($c['unpaid']))

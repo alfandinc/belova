@@ -3,14 +3,19 @@
 namespace App\Support\Dashboard\Widgets;
 
 use App\Models\User;
+use App\Support\Dashboard\Clinics;
 use App\Support\Dashboard\Fmt;
+use App\Support\Dashboard\Wilayah;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Examined patients (status_kunjungan 2) in the period: who they are (age / gender / status) and how
- * much they spend (paid invoices of those visits) per patient, per visit and per age group.
- * New vs returning lives in the Pasien Baru and Retensi widgets. Optional clinic filter.
+ * Examined patients (status_kunjungan 2) in the period, all clinics on top (a patient counted once) and then
+ * one section per clinic: who they are (age / gender / status), how much they spend (paid invoices of those
+ * visits) and where they live (erm_pasiens.village_id → area_* tables) at every level (provinsi / kab-kota /
+ * kecamatan / kelurahan-desa); the Sebaran wilayah section switches level and searches in the browser, so the
+ * stats are never reloaded for it. New vs returning lives in the Pasien Baru and Retensi widgets.
  */
 class PasienWidget implements Widget
 {
@@ -23,13 +28,14 @@ class PasienWidget implements Widget
         ['55+', 55, null],
     ];
 
+
     public function data(User $user, array $filter): array
     {
         $start = $filter['period_start']->copy()->startOfDay();
         $end = $filter['period_end']->copy()->endOfDay();
-        $klinikId = (int) request()->input('pasien_klinik_id', 0);
 
-        $summary = DB::table('erm_visitations as v')
+        // One row per clinic × patient: visits and paid omset of those visits
+        $rows = DB::table('erm_visitations as v')
             ->join('erm_pasiens as p', 'p.id', '=', 'v.pasien_id')
             ->leftJoin('finance_invoices as inv', function ($join) {
                 $join->on('inv.visitation_id', '=', 'v.id')
@@ -37,15 +43,38 @@ class PasienWidget implements Widget
                     ->whereIn('inv.status', ['paid', 'partial']);
             })
             ->where('v.status_kunjungan', 2)
-            ->when($klinikId, fn ($q) => $q->where('v.klinik_id', $klinikId))
             ->whereBetween('v.tanggal_visitation', [$start->toDateString(), $end->toDateString()])
-            ->groupBy('v.pasien_id', 'p.tanggal_lahir', 'p.gender', 'p.status_pasien')
-            ->selectRaw('v.pasien_id, p.tanggal_lahir, p.gender, p.status_pasien,
+            ->groupBy('v.klinik_id', 'v.pasien_id', 'p.tanggal_lahir', 'p.gender', 'p.status_pasien', 'p.village_id')
+            ->selectRaw('v.klinik_id, v.pasien_id, p.tanggal_lahir, p.gender, p.status_pasien, p.village_id,
                 COUNT(DISTINCT v.id) as visits, COALESCE(SUM(inv.total_amount), 0) as revenue')
             ->get();
 
+        $wilayah = Wilayah::lookup($rows->pluck('village_id'));
+
+        // All clinics: a patient seen at two clinics is one patient (visits and omset added up)
+        $all = $rows->groupBy('pasien_id')->map(function ($r) {
+            $first = $r->first();
+
+            return (object) [
+                'pasien_id' => $first->pasien_id, 'tanggal_lahir' => $first->tanggal_lahir, 'gender' => $first->gender,
+                'status_pasien' => $first->status_pasien, 'village_id' => $first->village_id,
+                'visits' => (int) $r->sum('visits'), 'revenue' => (float) $r->sum('revenue'),
+            ];
+        })->values();
+
+        return [
+            'periodLabel' => $start->translatedFormat('d M Y') . ' – ' . $end->translatedFormat('d M Y'),
+            'all' => $this->stats($all, $end, $wilayah),
+            'clinics' => Clinics::sections($rows, fn ($klinikRows) => $this->stats($klinikRows->values(), $end, $wilayah), true),
+        ];
+    }
+
+    /** Statistics of a set of patient rows (pasien_id, tanggal_lahir, gender, status_pasien, village_id, visits, revenue). */
+    private function stats(Collection $summary, Carbon $end, Collection $wilayah): array
+    {
         $patients = $summary->count();
         $revenue = (float) $summary->sum('revenue');
+        $visits = (int) $summary->sum('visits');
 
         $ages = $summary->map(function ($row) use ($end) {
             try {
@@ -56,7 +85,7 @@ class PasienWidget implements Widget
             }
         });
 
-        $ageBars = collect(self::AGE_BUCKETS)->map(function ($bucket) use ($ages, $patients, $summary) {
+        $ageRows = collect(self::AGE_BUCKETS)->map(function ($bucket) use ($ages, $patients, $summary) {
             [$label, $min, $max] = $bucket;
             $keys = $ages->filter(fn ($age) => $age !== null && $age >= $min && ($max === null || $age <= $max))->keys();
             $count = $keys->count();
@@ -68,7 +97,6 @@ class PasienWidget implements Widget
                 'spend' => $count > 0 ? $summary->only($keys->all())->sum('revenue') / $count : 0,
             ];
         });
-        $unknownAge = $ages->filter(fn ($age) => $age === null)->count();
 
         $gender = $summary->countBy(fn ($row) => match (strtolower(trim((string) $row->gender))) {
             'l', 'male', 'laki-laki', 'lakilaki' => 'Laki-laki',
@@ -79,28 +107,31 @@ class PasienWidget implements Widget
         $statuses = $summary
             ->countBy(fn ($row) => trim((string) $row->status_pasien) ?: 'Regular')
             ->sortDesc()
-            ->take(5)
+            ->take(4)
             ->map(fn ($count, $label) => ['label' => $label, 'count' => $count, 'pct' => Fmt::share($count, $patients)])
             ->values();
 
+        // Patients per area at every level (Statistik Pasien switches level and searches in the browser);
+        // patients without village_id (old patients with a text address only) are counted apart
+        $wilayahStats = Wilayah::breakdown($summary, $wilayah);
+
         return [
-            'periodLabel' => $start->translatedFormat('d M Y') . ' – ' . $end->translatedFormat('d M Y'),
-            'klinikId' => $klinikId,
-            'kliniks' => DB::table('erm_klinik')->orderBy('nama')->get(['id', 'nama']),
             'patients' => $patients,
-            'visits' => (int) $summary->sum('visits'),
+            'visits' => $visits,
             'revenue' => $revenue,
             'revenuePerPatient' => $patients > 0 ? $revenue / $patients : 0,
-            'revenuePerVisit' => $summary->sum('visits') > 0 ? $revenue / $summary->sum('visits') : 0,
+            'revenuePerVisit' => $visits > 0 ? $revenue / $visits : 0,
             'averageAge' => $ages->filter(fn ($a) => $a !== null)->avg(),
-            'ageBars' => $ageBars->all(),
-            'unknownAge' => $unknownAge,
+            'ages' => $ageRows->all(),
+            'unknownAge' => $ages->filter(fn ($age) => $age === null)->count(),
             'gender' => [
-                ['label' => 'Perempuan', 'count' => (int) ($gender['Perempuan'] ?? 0), 'color' => Fmt::SERIES[0]],
-                ['label' => 'Laki-laki', 'count' => (int) ($gender['Laki-laki'] ?? 0), 'color' => Fmt::SERIES[1]],
-                ['label' => 'Tidak diketahui', 'count' => (int) ($gender['Tidak diketahui'] ?? 0), 'color' => Fmt::OTHER],
+                ['label' => 'Perempuan', 'value' => Fmt::num($gender['Perempuan'] ?? 0), 'count' => (int) ($gender['Perempuan'] ?? 0), 'pct' => Fmt::share($gender['Perempuan'] ?? 0, $patients), 'color' => Fmt::SERIES[0]],
+                ['label' => 'Laki-laki', 'value' => Fmt::num($gender['Laki-laki'] ?? 0), 'count' => (int) ($gender['Laki-laki'] ?? 0), 'pct' => Fmt::share($gender['Laki-laki'] ?? 0, $patients), 'color' => Fmt::SERIES[1]],
+                ['label' => 'Tidak diketahui', 'value' => Fmt::num($gender['Tidak diketahui'] ?? 0), 'count' => (int) ($gender['Tidak diketahui'] ?? 0), 'pct' => Fmt::share($gender['Tidak diketahui'] ?? 0, $patients), 'color' => Fmt::OTHER],
             ],
             'statuses' => $statuses->all(),
+            'areas' => $wilayahStats['areas'],
+            'noWilayah' => $wilayahStats['noWilayah'],
         ];
     }
 }

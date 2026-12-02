@@ -29,6 +29,18 @@ class Revenue
         'lain' => 'Lain-lain',
     ];
 
+    /**
+     * Groups inside a category, as items() returns them in "jenis" (Paket flags for tindakan, erm_obat.kategori
+     * for obat), in display order. Categories not listed have no groups.
+     */
+    public const JENIS = [
+        'tindakan' => ['medis' => 'Tindakan medis', 'vaksin' => 'Vaksin', 'slimming' => 'Slimming'],
+        'obat' => ['obat' => 'Obat', 'produk' => 'Produk', 'lainnya' => 'Lainnya'],
+    ];
+
+    /** Categories of the best-seller widgets and their "Lihat semua" list */
+    public const ITEM_CATEGORIES = ['tindakan', 'obat', 'lab'];
+
     /** Categorical slots for the categories (fixed, validated as adjacent pairs); "lain" is the neutral gray. */
     public const CATEGORY_COLORS = [
         'tindakan' => 'var(--dw-series-1)',
@@ -297,35 +309,130 @@ class Revenue
         return $sold->map(fn ($value, $key) => $value - $returned[$key]);
     }
 
+    /** Paket flags that split the "tindakan" category, in priority order (only those whose column exists). */
+    private static ?array $jenisFlags = null;
+
+    private static function jenisFlags(): array
+    {
+        return self::$jenisFlags ??= array_values(array_filter(['vaksin', 'slimming'], fn ($f) => Schema::hasColumn('erm_tindakan', 'is_' . $f)));
+    }
+
+    /** SQL for an item's tindakan jenis (medis / vaksin / slimming); needs joinPaket(). 'medis' without flags. */
+    private static function jenisSql(): string
+    {
+        $flags = self::jenisFlags();
+
+        return $flags ? 'CASE ' . implode(' ', array_map(fn ($f) => "WHEN tkj.is_{$f} = 1 THEN '{$f}'", $flags)) . " ELSE 'medis' END" : "'medis'";
+    }
+
+    /** Joins the invoice item (fii) to its Paket as tkj: billable Tindakan directly, or RiwayatTindakan.tindakan_id. */
+    private static function joinPaket(Builder $query): Builder
+    {
+        return $query
+            ->leftJoin('erm_riwayat_tindakan as rtj', function ($join) {
+                $join->on('rtj.id', '=', 'fii.billable_id')->where('fii.billable_type', 'like', '%RiwayatTindakan');
+            })
+            ->leftJoin('erm_tindakan as tkj', DB::raw('tkj.id'), '=',
+                DB::raw("CASE WHEN fii.billable_type LIKE '%RiwayatTindakan' THEN rtj.tindakan_id ELSE fii.billable_id END"));
+    }
+
+    /** Joins an "obat" invoice item (fii) to its obat as obj: via ResepFarmasi.obat_id (rfj), or billable Obat directly. */
+    private static function joinObat(Builder $query): Builder
+    {
+        return $query
+            ->leftJoin('erm_resepfarmasi as rfj', function ($join) {
+                $join->on('rfj.id', '=', 'fii.billable_id')->where('fii.billable_type', 'like', '%ResepFarmasi');
+            })
+            ->leftJoin('erm_obat as obj', DB::raw('obj.id'), '=',
+                DB::raw("CASE WHEN fii.billable_type LIKE '%ResepFarmasi' THEN rfj.obat_id ELSE fii.billable_id END"));
+    }
+
     /**
-     * Items of one category by allocated omset, best first: (object) [name, total, qty, byKlinik
-     * (klinik_id => omset), qtyByKlinik]. $limit null = all items.
+     * SQL for an "obat" item's group by erm_obat.kategori (needs joinObat): 'obat' (Obat, and racikan: the
+     * Racikan kategori, a racikan prescription line, or the racikan group line Billing creates without
+     * billable_id, e.g. "Paket Baru" / "Obat Racikan"), 'produk' (Produk), else
+     * 'lainnya' (Bhp, Lainnya, empty, or a line whose obat can no longer be found).
+     */
+    private static function obatJenisSql(): string
+    {
+        $racikan = Schema::hasColumn('erm_resepfarmasi', 'racikan_ke') ? 'rfj.racikan_ke IS NOT NULL OR ' : '';
+        $kategori = Schema::hasColumn('erm_obat', 'kategori');
+
+        return 'CASE'
+            . ($kategori ? " WHEN obj.kategori IN ('Obat', 'Racikan') THEN 'obat'" : '')
+            // A racikan is billed as one group line: ResepFarmasi without billable_id (named after its paket)
+            . " WHEN {$racikan}(fii.billable_type LIKE '%ResepFarmasi' AND fii.billable_id IS NULL) OR fii.name LIKE 'Obat Racikan%' THEN 'obat'"
+            . ($kategori ? " WHEN obj.kategori = 'Produk' THEN 'produk'" : '')
+            . " ELSE 'lainnya' END";
+    }
+
+    /**
+     * The "tindakan" category split by the Paket's flags (erm_tindakan.is_vaksin / is_slimming): net omset
+     * ['medis' => ..., 'vaksin' => ..., 'slimming' => ...]. Medis = tindakan − vaksin − slimming, so the three
+     * always add up to byCategory()['tindakan']. The categories themselves stay the same, since Finance Omset
+     * and the HRD omset sources store their keys.
+     */
+    public static function tindakanJenis(Carbon $from, Carbon $to, ?int $klinikId = null, ?float $tindakanTotal = null): array
+    {
+        $tindakanTotal ??= (float) self::byCategory($from, $to, $klinikId)['tindakan'];
+
+        if (!self::jenisFlags()) {
+            return ['medis' => $tindakanTotal, 'vaksin' => 0.0, 'slimming' => 0.0];
+        }
+
+        $jenis = self::jenisSql();
+        $tindakan = fn (Builder $q) => self::joinPaket($q)->whereRaw(self::categorySql() . " = 'tindakan'")->groupBy('jenis');
+
+        $sold = $tindakan(self::itemShares($from, $to, $klinikId))
+            ->selectRaw("{$jenis} as jenis, SUM(fi.total_amount * fii.final_amount / it.items_total) as total")
+            ->pluck('total', 'jenis');
+        $returned = $tindakan(self::returItems($from, $to, $klinikId))
+            ->selectRaw("{$jenis} as jenis, SUM(ri.total_amount) as total")
+            ->pluck('total', 'jenis');
+
+        $net = fn (string $key) => (float) ($sold[$key] ?? 0) - (float) ($returned[$key] ?? 0);
+        $vaksin = $net('vaksin');
+        $slimming = $net('slimming');
+
+        return ['medis' => $tindakanTotal - $vaksin - $slimming, 'vaksin' => $vaksin, 'slimming' => $slimming];
+    }
+
+    /**
+     * Items of one category by allocated omset, best first: (object) [name, jenis, total, qty, byKlinik
+     * (klinik_id => omset), qtyByKlinik]. jenis is medis / vaksin / slimming for tindakan (Paket flags),
+     * null for other categories. $limit null = all items.
      */
     public static function items(Carbon $from, Carbon $to, string $categoryKey, ?int $limit = 5): Collection
     {
         $category = self::categorySql();
+        [$jenis, $withJenis] = match ($categoryKey) {
+            'tindakan' => [self::jenisSql(), fn (Builder $q) => self::joinPaket($q)],
+            'obat' => [self::obatJenisSql(), fn (Builder $q) => self::joinObat($q)],
+            default => ['NULL', fn (Builder $q) => $q],
+        };
 
-        $sold = self::itemShares($from, $to)
+        $sold = $withJenis(self::itemShares($from, $to))
             ->leftJoin('erm_visitations as vk', 'vk.id', '=', 'fi.visitation_id')
             ->whereRaw("{$category} = ?", [$categoryKey])
-            ->groupBy('fii.name', 'vk.klinik_id')
-            ->selectRaw('fii.name, vk.klinik_id, SUM(fi.total_amount * fii.final_amount / it.items_total) as total, SUM(fii.quantity) as qty')
+            ->groupBy('fii.name', 'vk.klinik_id', 'jenis')
+            ->selectRaw("fii.name, vk.klinik_id, {$jenis} as jenis, SUM(fi.total_amount * fii.final_amount / it.items_total) as total, SUM(fii.quantity) as qty")
             ->get();
 
         // returned in the period: refund and quantity come off the item
-        $returned = self::returItems($from, $to)
+        $returned = $withJenis(self::returItems($from, $to))
             ->leftJoin('erm_visitations as vk', 'vk.id', '=', 'fi.visitation_id')
             ->whereRaw("{$category} = ?", [$categoryKey])
-            ->groupBy('fii.name', 'vk.klinik_id')
-            ->selectRaw('fii.name, vk.klinik_id, -SUM(ri.total_amount) as total, -SUM(ri.quantity_returned) as qty')
+            ->groupBy('fii.name', 'vk.klinik_id', 'jenis')
+            ->selectRaw("fii.name, vk.klinik_id, {$jenis} as jenis, -SUM(ri.total_amount) as total, -SUM(ri.quantity_returned) as qty")
             ->get();
 
-        return $sold->concat($returned)->groupBy('name')
-            ->map(function ($rows, $name) {
+        return $sold->concat($returned)->groupBy(fn ($r) => $r->name . '|' . $r->jenis)
+            ->map(function ($rows) {
                 $perKlinik = $rows->groupBy(fn ($r) => (string) $r->klinik_id);
 
                 return (object) [
-                    'name' => $name,
+                    'name' => $rows->first()->name,
+                    'jenis' => $rows->first()->jenis,
                     'total' => (float) $rows->sum('total'),
                     'qty' => (float) $rows->sum('qty'),
                     'byKlinik' => $perKlinik->map(fn ($r) => (float) $r->sum('total')),
@@ -335,6 +442,133 @@ class Revenue
             ->sortByDesc('total')
             ->when($limit, fn ($c) => $c->take($limit))
             ->values();
+    }
+
+    /**
+     * A category's sales grouped by $group (alias => SQL; the closure gets true for the retur query, whose day
+     * is the retur date), with the item's jenis and its patient (vs = visit, ps = patient) joined, returs
+     * subtracted: rows of the group columns + total + qty. Same allocation and omset date as items().
+     */
+    private static function categoryRows(Carbon $from, Carbon $to, string $categoryKey, ?int $klinikId, \Closure $group, ?int $dokterId = null): Collection
+    {
+        $category = self::categorySql();
+        [$jenis, $withJenis] = match ($categoryKey) {
+            'tindakan' => [self::jenisSql(), fn (Builder $q) => self::joinPaket($q)],
+            'obat' => [self::obatJenisSql(), fn (Builder $q) => self::joinObat($q)],
+            default => ["'-'", fn (Builder $q) => $q],
+        };
+
+        $run = function (Builder $query, bool $retur, string $sums) use ($withJenis, $category, $categoryKey, $jenis, $group, $dokterId) {
+            $columns = ['jenis' => $jenis] + $group($retur);
+            $query = $withJenis($query)
+                ->leftJoin('erm_visitations as vs', 'vs.id', '=', 'fi.visitation_id')
+                ->leftJoin('erm_pasiens as ps', 'ps.id', '=', 'vs.pasien_id')
+                ->whereRaw("{$category} = ?", [$categoryKey])
+                // One doctor's sales (the visit's doctor), for the Kinerja Dokter detail
+                ->when($dokterId, fn ($q) => $q->where('vs.dokter_id', $dokterId));
+            foreach (array_keys($columns) as $alias) {
+                $query->groupBy($alias);
+            }
+
+            return $query->selectRaw(collect($columns)->map(fn ($sql, $alias) => "{$sql} as {$alias}")->implode(', ') . ', ' . $sums)->get();
+        };
+
+        $sold = $run(self::itemShares($from, $to, $klinikId), false,
+            'SUM(fi.total_amount * fii.final_amount / it.items_total) as total, SUM(fii.quantity) as qty');
+        $returned = $run(self::returItems($from, $to, $klinikId), true,
+            '-SUM(ri.total_amount) as total, -SUM(ri.quantity_returned) as qty');
+
+        return $sold->concat($returned)->each(function ($r) {
+            $r->total = (float) $r->total;
+            $r->qty = (float) $r->qty;
+        });
+    }
+
+    /** A category's sales per month and item: (object) [ym 'Y-m', name, jenis, total, qty] (rows may repeat a key: retur rows). */
+    public static function categoryMonths(Carbon $from, Carbon $to, string $categoryKey, ?int $klinikId = null): Collection
+    {
+        return self::categoryRows($from, $to, $categoryKey, $klinikId, fn (bool $retur) => [
+            'ym' => "DATE_FORMAT(" . ($retur ? self::returDateSql() : self::reportDateSql()) . ", '%Y-%m')",
+            'name' => 'fii.name',
+        ]);
+    }
+
+    /**
+     * A category's sales per item and buyer: (object) [name, jenis, pasien_id, village_id, tanggal_lahir, gender,
+     * total, qty] (rows may repeat a key: retur rows).
+     */
+    public static function categoryBuyers(Carbon $from, Carbon $to, string $categoryKey, ?int $klinikId = null, ?int $dokterId = null): Collection
+    {
+        return self::categoryRows($from, $to, $categoryKey, $klinikId, fn () => [
+            'name' => 'fii.name',
+            'pasien_id' => 'vs.pasien_id',
+            'village_id' => 'ps.village_id',
+            'tanggal_lahir' => 'ps.tanggal_lahir',
+            'gender' => 'ps.gender',
+        ], $dokterId);
+    }
+
+    /**
+     * One doctor's net omset per category (the visit's doctor), allocated like byCategory: category => amount.
+     * Whatever cannot be allocated (invoice without items) goes to "lain", so the categories add up to the
+     * doctor's omset.
+     */
+    public static function dokterCategories(Carbon $from, Carbon $to, int $dokterId): Collection
+    {
+        $category = self::categorySql();
+        $ofDokter = fn (Builder $q) => $q->join('erm_visitations as vd', 'vd.id', '=', 'fi.visitation_id')->where('vd.dokter_id', $dokterId);
+        $split = function (Collection $rows, float $total) {
+            $result = collect(self::CATEGORIES)->map(fn ($label, $key) => (float) ($rows[$key] ?? 0));
+            $result['lain'] += max(0, $total - $result->sum());
+
+            return $result;
+        };
+
+        $sold = $split(
+            $ofDokter(self::itemShares($from, $to))
+                ->selectRaw("{$category} as category, SUM(fi.total_amount * fii.final_amount / it.items_total) as total")
+                ->groupBy('category')->pluck('total', 'category'),
+            (float) $ofDokter(self::between($from, $to))->sum('fi.total_amount')
+        );
+        $returned = $split(
+            $ofDokter(self::returItems($from, $to))
+                ->selectRaw("{$category} as category, SUM(ri.total_amount) as total")
+                ->groupBy('category')->pluck('total', 'category'),
+            (float) $ofDokter(self::returBetween($from, $to))->sum('r.total_amount')
+        );
+
+        return $sold->map(fn ($value, $key) => $value - $returned[$key]);
+    }
+
+    /**
+     * One item's sales (invoice items named $name in $categoryKey) by month and patient, returs subtracted:
+     * (object) [ym 'Y-m', pasien_id, village_id, total, qty]. Same allocation and omset date as items(), so
+     * the months add up to what the best-seller tables show. Optional klinik filter (the visit's clinic).
+     */
+    public static function itemSales(Carbon $from, Carbon $to, string $categoryKey, string $name, ?int $klinikId = null): Collection
+    {
+        $category = self::categorySql();
+        $patient = fn (Builder $q) => $q
+            ->leftJoin('erm_visitations as vs', 'vs.id', '=', 'fi.visitation_id')
+            ->leftJoin('erm_pasiens as ps', 'ps.id', '=', 'vs.pasien_id')
+            ->whereRaw("{$category} = ?", [$categoryKey])
+            ->where('fii.name', $name)
+            ->groupBy('ym', 'vs.pasien_id', 'ps.village_id', 'ps.tanggal_lahir', 'ps.gender');
+
+        $sold = $patient(self::itemShares($from, $to, $klinikId))
+            ->selectRaw("DATE_FORMAT(" . self::reportDateSql() . ", '%Y-%m') as ym, vs.pasien_id, ps.village_id, ps.tanggal_lahir, ps.gender,
+                SUM(fi.total_amount * fii.final_amount / it.items_total) as total, SUM(fii.quantity) as qty")
+            ->get();
+
+        $returned = $patient(self::returItems($from, $to, $klinikId))
+            ->selectRaw("DATE_FORMAT(" . self::returDateSql() . ", '%Y-%m') as ym, vs.pasien_id, ps.village_id, ps.tanggal_lahir, ps.gender,
+                -SUM(ri.total_amount) as total, -SUM(ri.quantity_returned) as qty")
+            ->get();
+
+        return $sold->concat($returned)->map(fn ($r) => (object) [
+            'ym' => $r->ym, 'pasien_id' => $r->pasien_id, 'village_id' => $r->village_id, 'tanggal_lahir' => $r->tanggal_lahir, 'gender' => $r->gender,
+            'total' => (float) $r->total, 'qty' => (float) $r->qty,
+        ]);
     }
 
     /** Invoice items joined to their paid invoice and the invoice's item total (allocation base). */

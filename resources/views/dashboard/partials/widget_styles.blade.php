@@ -5,6 +5,8 @@
         --dw-series-2: #eb6834;
         --dw-series-3: #1baf7a;
         --dw-series-4: #eda100;
+        --dw-series-5: #7c5cd6; /* Sumber Omset: Vaksin */
+        --dw-series-6: #d1497f; /* Sumber Omset: Slimming */
         --dw-heat-rgb: 42, 120, 214;
         --dw-other: #b8b6ae;
         --dw-bar: #5b6b82; /* single-measure bars: neutral, so categorical hues keep one meaning */
@@ -48,6 +50,8 @@
         --dw-series-2: #d95926;
         --dw-series-3: #199e70;
         --dw-series-4: #c98500;
+        --dw-series-5: #9a7fe8;
+        --dw-series-6: #e0628f;
         --dw-heat-rgb: 57, 135, 229;
         --dw-other: #6b7286;
         --dw-bar: #8d98b0;
@@ -75,48 +79,45 @@
         color: var(--dsh-ink);
     }
 
-    /* Card */
+    /*
+     * Card: a flat report panel. One border, no nested boxes: sections inside are separated by hairlines
+     * and whitespace, numbers carry the weight (tabular figures), color is kept for status and clinics.
+     */
     .dw {
         display: flex;
         flex-direction: column;
         height: 100%;
         background: var(--dsh-surface);
         border: 1px solid var(--dsh-line);
-        border-radius: var(--dsh-radius);
-        box-shadow: var(--dsh-shadow);
+        border-radius: 10px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
         min-width: 0;
+        font-variant-numeric: tabular-nums;
     }
 
     .dw-head {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 16px 20px 12px;
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--dsh-line-soft);
     }
 
     .dw-head-main {
         display: flex;
-        align-items: center;
-        gap: 12px;
+        align-items: flex-start;
+        gap: 10px;
         min-width: 0;
     }
 
+    /* Small line icon beside the title, same color as the text around it: a label, not decoration */
     .dw-icon {
-        flex: 0 0 36px;
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
-        background: var(--dsh-accent-soft);
-        color: var(--dsh-accent);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-    }
-
-    .dw-icon .feather {
-        width: 18px;
-        height: 18px;
+        flex: 0 0 auto;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+        color: var(--dsh-muted);
     }
 
     .dw-head-text {
@@ -125,10 +126,10 @@
 
     .dw-title {
         margin: 0;
-        font-size: 0.98rem;
-        font-weight: 700;
+        font-size: 0.95rem;
+        font-weight: 600;
         color: var(--dsh-ink);
-        line-height: 1.3;
+        line-height: 1.35;
     }
 
     .dw-sub {
@@ -145,17 +146,68 @@
     }
 
     .dw-body {
-        padding: 4px 20px 16px;
+        padding: 16px 20px 18px;
         flex: 1 1 auto;
         min-width: 0;
     }
+
+    /* "Kesimpulan" (App\Support\Dashboard\Summary): after the body, so it lines up at the bottom of the row */
+    .dw-summary {
+        margin: 0 20px 16px;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: var(--dsh-surface-2);
+        border: 1px solid var(--dsh-line-soft);
+    }
+
+    .dw-summary-title {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--dsh-ink);
+        margin-bottom: 6px;
+    }
+
+    .dw-summary-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+    .dw-summary-list li {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        font-size: 0.82rem;
+        line-height: 1.5;
+        color: var(--dsh-ink-2);
+    }
+
+    .dw-summary-list strong {
+        font-weight: 600;
+        color: var(--dsh-ink);
+    }
+
+    .dw-summary-list .feather {
+        flex: 0 0 14px;
+        width: 14px;
+        height: 14px;
+        margin-top: 3px;
+        color: var(--dsh-muted);
+    }
+
+    .dw-summary-list li.is-good .feather { color: var(--dw-good-ink); }
+    .dw-summary-list li.is-warning .feather { color: var(--dw-warning-ink); }
+    .dw-summary-list li.is-critical .feather { color: var(--dw-critical-ink); }
 
     .dw-foot {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 11px 20px;
+        padding: 10px 20px;
         border-top: 1px solid var(--dsh-line-soft);
     }
 
@@ -184,50 +236,57 @@
         height: 14px;
     }
 
+    /* Section heading: sentence case, readable, with a hairline that separates it from what came before */
     .dw-section-label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--dsh-faint);
-        margin: 16px 0 8px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--dsh-ink);
+        margin: 22px 0 10px;
     }
 
-    .dw-body > .dw-section-label:first-child {
-        margin-top: 4px;
+    .dw-body > .dw-section-label:first-child,
+    .dw-body > .dw-section-row:first-child {
+        margin-top: 0;
     }
 
-    /* Headline numbers */
+    /*
+     * Headline numbers: an open row of figures divided by thin rules (no tiles). The negative margin +
+     * overflow hide the rule in front of the first figure of every wrapped line.
+     */
     .dw-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-        gap: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        row-gap: 14px;
+        margin-left: -16px;
+        overflow: hidden;
+    }
+
+    .dw-stats + .dw-stats {
+        margin-top: 16px !important;
+        padding-top: 14px;
+        border-top: 1px solid var(--dsh-line-soft);
     }
 
     .dw-stat {
-        padding: 12px 14px;
-        border-radius: 12px;
-        background: var(--dsh-surface-2);
-        border: 1px solid var(--dsh-line-soft);
+        flex: 1 1 130px;
+        margin-left: -1px;
+        padding: 0 16px;
+        border-left: 1px solid var(--dsh-line);
         min-width: 0;
     }
 
-    .dw-stat.is-hero {
-        background: var(--dsh-surface);
-        border-color: var(--dsh-line);
-    }
-
     .dw-stat-label {
-        font-size: 0.74rem;
-        font-weight: 600;
+        font-size: 0.76rem;
+        font-weight: 500;
         color: var(--dsh-muted);
     }
 
     .dw-stat-value {
-        margin-top: 2px;
-        font-size: 1.3rem;
-        font-weight: 700;
-        line-height: 1.25;
+        margin-top: 3px;
+        font-size: 1.35rem;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
         color: var(--dsh-ink);
         white-space: nowrap;
         overflow: hidden;
@@ -235,7 +294,7 @@
     }
 
     .dw-stat.is-hero .dw-stat-value {
-        font-size: 1.75rem;
+        font-size: 1.7rem;
     }
 
     .dw-stat.is-critical .dw-stat-value { color: var(--dw-critical-ink); }
@@ -282,7 +341,7 @@
         gap: 3px;
         margin-top: 4px;
         font-size: 0.76rem;
-        font-weight: 700;
+        font-weight: 600;
     }
 
     .dw-trend .feather {
@@ -335,7 +394,7 @@
         align-items: center;
         gap: 7px;
         color: var(--dsh-ink-2);
-        font-weight: 600;
+        font-weight: 500;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -343,15 +402,15 @@
     }
 
     .dw-bar-value {
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
     }
 
     .dw-bar-track {
-        height: 8px;
-        border-radius: 4px;
+        height: 6px;
+        border-radius: 3px;
         background: var(--dw-grid);
         overflow: hidden;
     }
@@ -363,7 +422,7 @@
 
     .dw-bar-fill {
         height: 100%;
-        border-radius: 4px;
+        border-radius: 3px;
         background: var(--dw-bar);
         min-width: 2px;
     }
@@ -371,23 +430,23 @@
     .dw-bar-sub {
         font-size: 0.74rem;
         color: var(--dsh-muted);
-        margin-top: 4px;
+        margin-top: 3px;
     }
 
     .dw-dot {
         display: inline-block;
-        width: 9px;
-        height: 9px;
-        border-radius: 3px;
-        flex: 0 0 9px;
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        flex: 0 0 8px;
     }
 
     /* Stacked composition bar: 2px surface gap between segments */
     .dw-stack {
         display: flex;
         gap: 2px;
-        height: 12px;
-        border-radius: 4px;
+        height: 10px;
+        border-radius: 3px;
         overflow: hidden;
         background: var(--dsh-surface);
     }
@@ -397,9 +456,9 @@
         min-width: 3px;
     }
 
-    .dw-stack-seg:first-child { border-radius: 4px 0 0 4px; }
-    .dw-stack-seg:last-child { border-radius: 0 4px 4px 0; }
-    .dw-stack-seg:only-child { border-radius: 4px; }
+    .dw-stack-seg:first-child { border-radius: 3px 0 0 3px; }
+    .dw-stack-seg:last-child { border-radius: 0 3px 3px 0; }
+    .dw-stack-seg:only-child { border-radius: 3px; }
 
     .dw-stack-seg.is-empty {
         width: 100%;
@@ -429,7 +488,7 @@
     }
 
     .dw-legend-value {
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
@@ -487,7 +546,7 @@
         min-width: 44px;
         text-align: center;
         font-size: 0.78rem;
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink-2);
         font-variant-numeric: tabular-nums;
     }
@@ -501,14 +560,15 @@
     }
 
     .dw-avatar {
-        flex: 0 0 34px;
-        width: 34px;
-        height: 34px;
+        flex: 0 0 32px;
+        width: 32px;
+        height: 32px;
         border-radius: 50%;
-        background: var(--dsh-accent-soft);
-        color: var(--dsh-accent);
-        font-size: 0.75rem;
-        font-weight: 700;
+        background: var(--dsh-surface-2);
+        border: 1px solid var(--dsh-line);
+        color: var(--dsh-ink-2);
+        font-size: 0.72rem;
+        font-weight: 600;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -538,8 +598,8 @@
     }
 
     .dw-item-title {
-        font-size: 0.86rem;
-        font-weight: 600;
+        font-size: 0.85rem;
+        font-weight: 500;
         color: var(--dsh-ink);
         white-space: nowrap;
         overflow: hidden;
@@ -557,8 +617,8 @@
     .dw-item-aside {
         flex: 0 0 auto;
         text-align: right;
-        font-size: 0.8rem;
-        font-weight: 700;
+        font-size: 0.82rem;
+        font-weight: 600;
         color: var(--dsh-ink);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
@@ -566,11 +626,11 @@
 
     .dw-count {
         min-width: 26px;
-        height: 24px;
-        padding: 0 8px;
-        border-radius: 999px;
-        font-size: 0.78rem;
-        font-weight: 700;
+        height: 22px;
+        padding: 0 7px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        font-weight: 600;
         display: inline-flex;
         align-items: center;
         justify-content: center;
@@ -588,10 +648,11 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 9px;
-        border-radius: 999px;
+        padding: 2px 7px;
+        border-radius: 4px;
         font-size: 0.72rem;
-        font-weight: 700;
+        font-weight: 600;
+        line-height: 1.5;
         white-space: nowrap;
         border: 1px solid var(--dsh-line);
         background: var(--dsh-surface-2);
@@ -728,11 +789,9 @@
     }
 
     .dw table.dw-table thead th {
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--dsh-faint);
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--dsh-muted);
         border: 0 !important;
         border-bottom: 1px solid var(--dsh-line) !important;
         padding: 6px 8px !important;
@@ -766,6 +825,431 @@
         font-size: 0.76rem;
     }
 
+    /* Group inside a section, e.g. Tindakan medis / Vaksin / Slimming under "Tindakan terlaris" */
+    .dw-sublabel {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--dsh-muted);
+        margin: 12px 0 6px;
+    }
+
+    .dw-section-row + .dw-sublabel {
+        margin-top: 0;
+    }
+
+    /*
+     * Best sellers table (Tindakan / Obat & Produk Terlaris): a bordered table on the plain surface, so it
+     * stands out on the tinted clinic card; shaded header row, a line under every row.
+     * Columns # · Nama · Jumlah · Omset; Jumlah / Omset headers sort.
+     */
+    .dw-rank {
+        width: 100%;
+        table-layout: fixed;
+        border-collapse: separate;
+        border-spacing: 0;
+        border: 1px solid var(--dsh-line);
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--dsh-surface);
+        font-size: 0.82rem;
+        line-height: 1.35;
+    }
+
+    .dw-rank th {
+        padding: 6px 8px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--dsh-ink-2);
+        text-align: left;
+        background: var(--dsh-surface-2);
+        border-bottom: 1px solid var(--dsh-line);
+        white-space: nowrap;
+    }
+
+    .dw-rank td {
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--dsh-line-soft);
+        color: var(--dsh-ink-2);
+        vertical-align: baseline;
+    }
+
+    .dw-rank th + th,
+    .dw-rank td + td {
+        border-left: 1px solid var(--dsh-line-soft);
+    }
+
+    .dw-rank tbody tr:last-of-type td,
+    .dw-rank tbody tr:has(+ tr[hidden]) td {
+        border-bottom: 0;
+    }
+
+    .dw-rank tbody tr:hover td {
+        background: var(--dsh-surface-2);
+    }
+
+    .dw-rank .dw-rank-no {
+        width: 30px;
+        text-align: center;
+        color: var(--dsh-faint);
+        font-size: 0.74rem;
+    }
+
+    .dw-rank .dw-rank-name {
+        color: var(--dsh-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dw-rank .dw-rank-qty {
+        width: 72px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    .dw-rank .dw-rank-val {
+        width: 88px;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    /* Statistik Pasien › Sebaran wilayah: level buttons + search, applied in the browser (dashboard/index) */
+    .dw-wilayah-tools {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 14px;
+        margin-bottom: 14px;
+    }
+
+    .dw-wilayah-search {
+        flex: 1 1 260px;
+        max-width: 420px;
+        margin-bottom: 0;
+    }
+
+    .dw-seg button {
+        display: block;
+        padding: 4px 11px;
+        border: 0;
+        border-radius: 7px;
+        background: none;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--dsh-muted);
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .dw-seg button.is-active {
+        background: var(--dsh-surface);
+        color: var(--dsh-ink);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+
+    .dw-seg button:focus-visible {
+        outline: 2px solid var(--dsh-accent);
+    }
+
+    /* Names may wrap (Statistik Pasien wilayah: long kab/kota / kecamatan names in narrow clinic cards) */
+    .dw-rank.is-wrap .dw-rank-name,
+    .dw-rank.is-wrap .dw-rank-parent {
+        white-space: normal;
+        overflow: visible;
+        overflow-wrap: anywhere;
+    }
+
+    /* "Lihat semua" rows open the item detail too */
+    .dw-grid-table.is-clickable tbody tr {
+        cursor: pointer;
+    }
+
+    .dw-grid-table.is-clickable tbody tr:hover td,
+    .dw-grid-table.is-clickable tbody tr:focus td {
+        background: var(--dsh-accent-soft);
+    }
+
+    .dw-grid-table.is-clickable tbody tr:focus {
+        outline: none;
+    }
+
+    .dw-items-group {
+        margin-top: 18px;
+    }
+
+    /* View switch and jenis filter side by side */
+    .dw-items-views,
+    .dw-items-jenis {
+        margin-right: 10px;
+        vertical-align: top;
+    }
+
+    /* Daftar: groups of another jenis than the filter */
+    .is-jenis-hidden {
+        display: none !important;
+    }
+
+    /* "Lihat semua" › Per bulan: item × month heat table (number always printed) */
+    .dw-month-table td.dw-heat {
+        min-width: 46px;
+        padding: 8px 4px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        border-left: 2px solid var(--dsh-surface);
+    }
+
+    .dw-month-table th.text-center {
+        min-width: 46px;
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+
+    /* Per wilayah / Per usia: the items bought most, wrapping */
+    .dw-area-items .dw-area-top,
+    .dw-age-items .dw-area-top {
+        font-size: 0.78rem;
+        line-height: 1.45;
+        color: var(--dsh-ink-2);
+        white-space: normal;
+    }
+
+    .dw-age-items .dw-rank-name {
+        width: 120px;
+    }
+
+    /* Kinerja Dokter: photo (or initials) + name + specialty */
+    .dw-dokter {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .dw-dokter-photo {
+        flex: 0 0 34px;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: var(--dsh-surface-2);
+        border: 1px solid var(--dsh-line);
+    }
+
+    .dw-dokter-photo.is-initial {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: var(--dsh-ink-2);
+    }
+
+    .dw-dokter-photo.is-large {
+        flex-basis: 56px;
+        width: 56px;
+        height: 56px;
+        font-size: 1rem;
+    }
+
+    .dw-dokter-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .dw-dokter-name {
+        font-weight: 600;
+        color: var(--dsh-ink);
+        white-space: normal;
+    }
+
+    .dw-dokter-head .dw-dokter-name {
+        font-size: 1.05rem;
+    }
+
+    .dw-dokter-table td.dw-rank-name {
+        white-space: normal;
+        padding-left: 10px;
+    }
+
+    .dw-dokter-table .dw-rank-qty {
+        width: 72px;
+    }
+
+    .dw-dokter-table .dw-rank-val {
+        width: 86px;
+    }
+
+    /* Specialty · omset per visit: one line, cut with … (full text in the row title) */
+    .dw-dokter-table .dw-dokter-text .dw-rank-parent {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dw-dokter-table .dw-dokter-name {
+        line-height: 1.3;
+    }
+
+    .dw-dokter-table.is-clickable tbody tr {
+        cursor: pointer;
+    }
+
+    .dw-dokter-table.is-clickable tbody tr:hover td,
+    .dw-dokter-table.is-clickable tbody tr:focus td {
+        background: var(--dsh-accent-soft);
+    }
+
+    .dw-dokter-table.is-clickable tbody tr:focus {
+        outline: none;
+    }
+
+    /* Best-seller rows open the item detail modal */
+    .dw-rank.is-clickable tbody tr {
+        cursor: pointer;
+    }
+
+    .dw-rank.is-clickable tbody tr:hover td,
+    .dw-rank.is-clickable tbody tr:focus td {
+        background: var(--dsh-accent-soft);
+    }
+
+    .dw-rank.is-clickable tbody tr:focus {
+        outline: none;
+    }
+
+    .dw-rank.is-clickable tbody tr:hover .dw-rank-name,
+    .dw-rank.is-clickable tbody tr:focus .dw-rank-name {
+        color: var(--dsh-accent);
+    }
+
+    /* Sebaran wilayah: # · wilayah · pasien (+%) · omset */
+    .dw-wilayah-table .dw-rank-no {
+        width: 26px;
+    }
+
+    .dw-wilayah-table .dw-rank-qty {
+        width: 74px;
+    }
+
+    .dw-wilayah-table .dw-rank-val {
+        width: 80px;
+    }
+
+    /* Narrow number columns, so the name column gets the room */
+    .dw-rank.is-compact-nums .dw-rank-qty {
+        width: 58px;
+    }
+
+    .dw-rank.is-compact-nums .dw-rank-val {
+        width: 54px;
+    }
+
+    .dw-rank.is-compact-nums .dw-rank-no {
+        width: 26px;
+    }
+
+    /* Second line under a name, e.g. the kab/kota under a kecamatan */
+    .dw-rank-parent {
+        display: block;
+        font-size: 0.72rem;
+        color: var(--dsh-muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .dw-rank td.dw-rank-val {
+        font-weight: 600;
+        color: var(--dsh-ink);
+    }
+
+    /* Sortable header: a plain text button; the active column is darker and shows an arrow */
+    .dw-rank th button {
+        border: 0;
+        background: none;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    .dw-rank th button:hover,
+    .dw-rank th button:focus-visible {
+        color: var(--dsh-accent);
+        outline: none;
+    }
+
+    .dw-rank th button.is-sorted {
+        color: var(--dsh-ink);
+    }
+
+    .dw-rank-arrow {
+        display: inline-block;
+        width: 0.7em;
+    }
+
+    .dw-rank-empty {
+        margin: 0;
+        padding: 4px 0;
+        font-size: 0.78rem;
+        color: var(--dsh-faint);
+    }
+
+    /* Pie (x-dash.pie): chart beside its legend; .is-stacked (narrow clinic cards) puts the legend below */
+    .dw-pie {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 20px;
+    }
+
+    .dw-pie-chart {
+        flex: 0 0 200px;
+        min-height: 200px;
+    }
+
+    .dw-pie-legend {
+        flex: 1 1 240px;
+        margin: 0;
+        gap: 9px;
+    }
+
+    .dw-pie-legend li.is-zero {
+        opacity: 0.55;
+    }
+
+    .dw-pie-legend .dw-legend-pct {
+        width: 40px;
+    }
+
+    .dw-pie-trend {
+        width: 72px;
+        text-align: right;
+    }
+
+    .dw-pie.is-stacked {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dw-pie.is-stacked .dw-pie-legend {
+        flex: 0 0 auto;
+    }
+
+    .dw-pie.is-stacked .dw-pie-chart {
+        flex-basis: auto;
+        align-self: center;
+        width: 200px;
+    }
+
+    /* Lines the metode-bayar heading up with the category heading that has a button */
+    .dw-pie-gap {
+        margin-top: 0;
+        min-height: 25px;
+        display: flex;
+        align-items: center;
+    }
+
     /* Chart */
     .dw-chart {
         min-height: 180px;
@@ -780,26 +1264,18 @@
     }
 
     .dw-empty-icon {
-        width: 40px;
-        height: 40px;
-        margin: 0 auto 8px;
-        border-radius: 12px;
-        background: var(--dsh-surface-2);
-        border: 1px solid var(--dsh-line);
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        margin: 0 auto 6px;
         color: var(--dsh-faint);
     }
 
     .dw-empty-icon .feather {
-        width: 18px;
-        height: 18px;
+        width: 20px;
+        height: 20px;
     }
 
     .dw-empty-title {
-        font-weight: 600;
-        font-size: 0.88rem;
+        font-weight: 500;
+        font-size: 0.86rem;
         color: var(--dsh-ink-2);
     }
 
@@ -828,11 +1304,9 @@
     }
 
     .dw-grid-table th {
-        font-size: 0.7rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--dsh-faint);
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--dsh-muted);
         padding: 6px 8px;
         border-bottom: 1px solid var(--dsh-line);
         white-space: nowrap;
@@ -852,12 +1326,12 @@
     }
 
     .dw-cell-title {
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink);
     }
 
     .dw-cell-num {
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink);
         white-space: nowrap;
         font-variant-numeric: tabular-nums;
@@ -880,7 +1354,7 @@
 
     .dw-meter-value {
         display: block;
-        font-weight: 700;
+        font-weight: 600;
         color: var(--dsh-ink);
         font-variant-numeric: tabular-nums;
         margin-bottom: 4px;
@@ -920,7 +1394,7 @@
     /* Cohort heatmap: one hue, value always printed */
     .dw-cohort td.dw-heat {
         text-align: center;
-        font-weight: 700;
+        font-weight: 600;
         font-variant-numeric: tabular-nums;
         border-left: 2px solid var(--dsh-surface);
     }
@@ -963,38 +1437,55 @@
         to { background-position: -100% 0; }
     }
 
-    /* One clinic's section (x-dash.clinic): logo + name, the clinic color as a left stripe and a faint tint */
+    /*
+     * One clinic's section (x-dash.clinic): no box. A 2px rule in the clinic color on top, then logo + name,
+     * so each clinic's numbers stay together and the clinics are told apart without tinted panels.
+     */
     .dw-clinics {
         display: grid;
-        gap: 10px;
+        gap: 22px;
     }
 
     .dw-clinics.is-columns {
         grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 14px;
+        gap: 22px 28px;
     }
 
+    /*
+     * Clinic card (x-dash.clinic): solid header bar in the clinic's color from Klinik Setting with the full
+     * clinic name (text color --dw-clinic-ink = white or dark, picked by contrast in Clinics::inkOn), then
+     * the numbers on a light tint of the same color.
+     */
     .dw-clinic {
-        border: 1px solid var(--dsh-line-soft);
-        border-left: 4px solid var(--dw-clinic);
-        border-radius: 12px;
-        background: linear-gradient(90deg, color-mix(in srgb, var(--dw-clinic) 7%, transparent), transparent 60%), var(--dsh-surface-2);
-        padding: 10px 14px 12px;
+        background: color-mix(in srgb, var(--dw-clinic) 5%, var(--dsh-surface));
+        border: 1px solid color-mix(in srgb, var(--dw-clinic) 28%, var(--dsh-line));
+        border-radius: 8px;
+        overflow: hidden;
         min-width: 0;
+    }
+
+    html.theme-dark .dsh .dw-clinic {
+        background: color-mix(in srgb, var(--dw-clinic) 10%, var(--dsh-surface));
     }
 
     .dw-clinic-head {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin-bottom: 8px;
+        gap: 10px;
+        padding: 9px 14px;
+        background: var(--dw-clinic);
+        color: var(--dw-clinic-ink, #fff);
+    }
+
+    .dw-clinic-body {
+        padding: 12px 14px 14px;
     }
 
     .dw-clinic-logo {
         width: 24px;
         height: 24px;
         flex: 0 0 24px;
-        border-radius: 7px;
+        border-radius: 5px;
         object-fit: contain;
         background: #fff;
         padding: 2px;
@@ -1005,26 +1496,28 @@
         align-items: center;
         justify-content: center;
         padding: 0;
-        background: var(--dw-clinic);
-        color: #fff;
-        font-size: 0.75rem;
+        color: #1e293b;
+        font-size: 0.72rem;
         font-weight: 700;
+    }
+
+    .dw-clinic-title {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        line-height: 1.3;
     }
 
     .dw-clinic-name {
-        font-size: 0.86rem;
+        font-size: 0.88rem;
         font-weight: 700;
-        color: var(--dw-clinic);
-        white-space: nowrap;
-    }
-
-    html.theme-dark .dsh .dw-clinic-name {
-        filter: brightness(1.15);
+        color: inherit;
     }
 
     .dw-clinic-meta {
-        font-size: 0.75rem;
-        color: var(--dsh-muted);
+        font-size: 0.74rem;
+        color: inherit;
+        opacity: 0.85;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -1039,21 +1532,24 @@
         flex: 0 0 auto;
     }
 
-    .dw-clinic .dw-stat {
-        background: var(--dsh-surface);
-        padding: 8px 12px;
+    /* Green/red would not read on the colored bar: the arrow still shows the direction */
+    .dw-clinic-head .dw-trend,
+    .dw-clinic-head .dw-trend span {
+        color: inherit !important;
     }
 
     .dw-clinic .dw-stat-value {
-        font-size: 1.1rem;
+        font-size: 1.15rem;
     }
 
     .dw-clinic .dw-section-label {
-        margin: 12px 0 6px;
+        margin: 16px 0 8px;
+        font-size: 0.76rem;
+        color: var(--dsh-ink-2);
     }
 
     .dw-clinic .dw-section-row {
-        margin: 12px 0 6px;
+        margin: 16px 0 8px;
     }
 
     /* Insurers under "Asuransi" (x-dash.metode-bayar) */
@@ -1063,19 +1559,14 @@
     }
 
     .dw-clinics.is-compact {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 16px 20px;
     }
 
-    .dw-clinics.is-compact .dw-clinic-head {
-        margin-bottom: 4px;
-    }
 
-    .dw-clinic-banner {
-        padding-bottom: 10px;
-    }
-
-    .dw-clinic-banner .dw-clinic-head {
-        margin-bottom: 0;
+    /* Header only (the "Lihat semua" modal): no empty body under the bar */
+    .dw-clinic-banner .dw-clinic-body {
+        display: none;
     }
 
     .dw-clinic-empty {
@@ -1126,12 +1617,12 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 3px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--dsh-line);
-        background: var(--dsh-surface);
+        padding: 2px 4px;
+        border-radius: 4px;
+        border: 0;
+        background: none;
         color: var(--dsh-accent);
-        font-size: 0.74rem;
+        font-size: 0.76rem;
         font-weight: 600;
         line-height: 1.4;
         cursor: pointer;
@@ -1140,8 +1631,8 @@
 
     .dw-more-btn:hover,
     .dw-more-btn:focus-visible {
-        background: var(--dsh-accent-soft);
-        border-color: var(--dsh-accent);
+        text-decoration: underline;
+        outline: none;
     }
 
     .dw-more-btn .feather {

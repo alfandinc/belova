@@ -15,7 +15,9 @@
 | class        => App\Support\Dashboard\Widgets\Widget that returns the data ($widget->data in the view)
 | view         => Blade view, built from the x-dash.* components so every widget looks the same
 | span         => Bootstrap columns on large screens (1-12); widgets flow left to right and wrap
-| order        => position on the dashboard, lowest first
+| group        => dashboard section (App\Support\Dashboard\DashboardWidgets::GROUPS: operasional, keuangan,
+|                 penjualan, pasien, marketing, sdm, kos, lainnya); sections follow GROUPS order
+| order        => position inside its group, lowest first
 | uses_period  => true when the widget follows the dashboard date range (the filter shows only then)
 |
 | Suggested roles are a starting point for the admin page, nothing more.
@@ -29,6 +31,7 @@ return [
 
     // Pelayanan klinik
     'kunjungan_hari_ini' => [
+        'group' => 'operasional',
         'name' => 'Kunjungan Hari Ini',
         'description' => 'Antrian, pasien selesai, dan per klinik hari ini. Dokter hanya melihat pasiennya sendiri. Saran: Pendaftaran, Perawat, Dokter, Beautician.',
         'icon' => 'activity',
@@ -38,6 +41,7 @@ return [
         'order' => 20,
     ],
     'jadwal_dokter' => [
+        'group' => 'operasional',
         'name' => 'Dokter Praktik Hari Ini',
         'description' => 'Jadwal praktik dokter hari ini, siapa yang sedang praktik, dan jumlah pasiennya. Saran: Pendaftaran, Perawat, Kasir.',
         'icon' => 'user-check',
@@ -47,6 +51,7 @@ return [
         'order' => 30,
     ],
     'resep_farmasi' => [
+        'group' => 'operasional',
         'name' => 'E-Resep Hari Ini',
         'description' => 'Resep hari ini yang belum dan sudah diproses farmasi. Saran: Farmasi.',
         'icon' => 'file-text',
@@ -56,6 +61,7 @@ return [
         'order' => 40,
     ],
     'stok_obat' => [
+        'group' => 'operasional',
         'name' => 'Stok Obat',
         'description' => 'Obat kritis / perlu dipesan dan batch yang segera kedaluwarsa. Saran: Farmasi.',
         'icon' => 'package',
@@ -65,6 +71,7 @@ return [
         'order' => 50,
     ],
     'lab' => [
+        'group' => 'operasional',
         'name' => 'Permintaan Lab',
         'description' => 'Permintaan pemeriksaan lab yang menunggu atau sedang diproses. Saran: Lab.',
         'icon' => 'thermometer',
@@ -76,6 +83,7 @@ return [
 
     // Kasir
     'kasir' => [
+        'group' => 'keuangan',
         'name' => 'Kasir Hari Ini',
         'description' => 'Uang masuk hari ini (kas: termasuk DP & bayar piutang, dikurangi kembalian & refund) per cara bayar, invoice belum dibayar, dan piutang. Saran: Kasir, Finance.',
         'icon' => 'credit-card',
@@ -86,6 +94,7 @@ return [
     ],
     // Eksekutif (CEO / Head Manager / Finance). Omset = invoice lunas / sebagian, menurut tanggal bayar.
     'total_revenue' => [
+        'group' => 'keuangan',
         'name' => 'Omset & Target',
         'description' => 'Omset MTD & YTD, growth vs bulan lalu dan tahun lalu, pencapaian target, proyeksi akhir bulan. Saran: Ceo, Head Manager, Finance.',
         'icon' => 'trending-up',
@@ -96,6 +105,7 @@ return [
         'uses_period' => true,
     ],
     'retensi_pasien' => [
+        'group' => 'pasien',
         'name' => 'Retensi Pasien',
         'description' => 'Pasien kembali, retensi 30/60/90 hari per kohort, frekuensi kunjungan, pasien berisiko hilang. Saran: Ceo, Head Manager, Marketing.',
         'icon' => 'repeat',
@@ -106,6 +116,7 @@ return [
         'uses_period' => true,
     ],
     'revenue_klinik' => [
+        'group' => 'keuangan',
         'name' => 'Omset per Klinik',
         'description' => 'Per klinik: MTD dan YTD, growth, pencapaian target bulan dan tahun. Saran: Ceo, Head Manager, Finance.',
         'icon' => 'bar-chart-2',
@@ -116,8 +127,9 @@ return [
         'uses_period' => true,
     ],
     'sumber_omset' => [
+        'group' => 'keuangan',
         'name' => 'Sumber Omset',
-        'description' => 'Omset per kategori (tindakan, obat & produk, konsultasi, lab), per klinik, item terlaris, metode bayar. Saran: Ceo, Head Manager, Finance.',
+        'description' => 'Pie chart omset per kategori (tindakan, obat & produk, konsultasi, lab) dan per metode bayar, lalu per klinik. Saran: Ceo, Head Manager, Finance.',
         'icon' => 'pie-chart',
         'class' => Widgets\SumberOmsetWidget::class,
         'view' => 'dashboard.custom_widgets.sumber_omset_widget',
@@ -125,7 +137,41 @@ return [
         'order' => 90,
         'uses_period' => true,
     ],
+    'tindakan_terlaris' => [
+        'group' => 'penjualan',
+        'name' => 'Tindakan Terlaris',
+        'description' => 'Tabel tindakan terlaris per klinik (tindakan medis / vaksin / slimming), bisa diurutkan menurut jumlah atau omset. Saran: Ceo, Head Manager, Finance, Marketing.',
+        'icon' => 'activity',
+        'class' => Widgets\TindakanTerlarisWidget::class,
+        'view' => 'dashboard.custom_widgets.best_seller_widget',
+        'span' => 12,
+        'order' => 91,
+        'uses_period' => true,
+    ],
+    'obat_terlaris' => [
+        'group' => 'penjualan',
+        'name' => 'Obat & Produk Terlaris',
+        'description' => 'Tabel 10 obat & produk terlaris per klinik, bisa diurutkan menurut jumlah atau omset. Saran: Ceo, Head Manager, Finance, Farmasi, Marketing.',
+        'icon' => 'shopping-bag',
+        'class' => Widgets\ObatTerlarisWidget::class,
+        'view' => 'dashboard.custom_widgets.best_seller_widget',
+        'span' => 12,
+        'order' => 92,
+        'uses_period' => true,
+    ],
+    'lab_terlaris' => [
+        'group' => 'penjualan',
+        'name' => 'Lab Terlaris',
+        'description' => 'Tabel 10 pemeriksaan lab terlaris per klinik (termasuk MCU), bisa diurutkan menurut jumlah atau omset. Saran: Ceo, Head Manager, Finance, Lab.',
+        'icon' => 'thermometer',
+        'class' => Widgets\LabTerlarisWidget::class,
+        'view' => 'dashboard.custom_widgets.best_seller_widget',
+        'span' => 12,
+        'order' => 93,
+        'uses_period' => true,
+    ],
     'akuisisi_pasien' => [
+        'group' => 'marketing',
         'name' => 'Pasien Baru & Referral',
         'description' => 'Pasien baru dan growth-nya, sumber referral beserta omsetnya, belanja pasien baru vs lama, tren 12 bulan. Saran: Ceo, Head Manager, Marketing.',
         'icon' => 'user-plus',
@@ -136,6 +182,7 @@ return [
         'uses_period' => true,
     ],
     'omset_marketing' => [
+        'group' => 'marketing',
         'name' => 'Omset Marketing & Sales',
         'description' => 'Omset dan jumlah invoice dari referral yang dipetakan sebagai Marketing & Sales (Admin Panel > Referral Marketing), porsi dari omset, per klinik, per sumber. Saran: Ceo, Head Manager, Marketing.',
         'icon' => 'share-2',
@@ -146,6 +193,7 @@ return [
         'uses_period' => true,
     ],
     'kepuasan_pasien' => [
+        'group' => 'pasien',
         'name' => 'Kepuasan Pasien',
         'description' => 'Hasil survei layar pasien di kasir: rata-rata rating, persentase pasien puas, sebaran rating, per klinik, serta keluhan & rating rendah terbaru. Saran: Ceo, Head Manager, Manager, Marketing.',
         'icon' => 'smile',
@@ -156,18 +204,20 @@ return [
         'uses_period' => true,
     ],
     'kinerja_dokter' => [
+        'group' => 'sdm',
         'name' => 'Kinerja Dokter',
-        'description' => 'Omset, pasien, dan rata-rata per kunjungan setiap dokter, dengan growth. Saran: Ceo, Head Manager.',
+        'description' => 'Per klinik: foto, kunjungan, pasien, omset (dengan growth) dan omset per kunjungan setiap dokter, bisa diurutkan; klik dokter untuk detail layanan, item, tren, dan profil pasiennya. Saran: Ceo, Head Manager.',
         'icon' => 'award',
         'class' => Widgets\KinerjaDokterWidget::class,
         'view' => 'dashboard.custom_widgets.kinerja_dokter_widget',
-        'span' => 6,
+        'span' => 12,
         'order' => 96,
         'uses_period' => true,
     ],
     'pasien' => [
+        'group' => 'pasien',
         'name' => 'Statistik Pasien',
-        'description' => 'Demografi pasien (usia, jenis kelamin, status) dan belanja rata-rata per pasien, per kunjungan, per usia. Saran: Ceo, Head Manager, Marketing.',
+        'description' => 'Per klinik: demografi pasien (usia, jenis kelamin, status), belanja rata-rata, dan sebaran wilayah per provinsi / kab-kota / kecamatan / kelurahan-desa. Saran: Ceo, Head Manager, Marketing.',
         'icon' => 'users',
         'class' => Widgets\PasienWidget::class,
         'view' => 'dashboard.custom_widgets.pasien_widget',
@@ -178,6 +228,7 @@ return [
 
     // Organisasi
     'employee' => [
+        'group' => 'sdm',
         'name' => 'Karyawan',
         'description' => 'Karyawan aktif, status kepegawaian, karyawan baru, dan kontrak yang segera berakhir. Saran: Hrd, Ceo, Head Manager.',
         'icon' => 'briefcase',
@@ -188,6 +239,7 @@ return [
         'uses_period' => true,
     ],
     'daily_journal' => [
+        'group' => 'sdm',
         'name' => 'Daily Journal',
         'description' => 'Progres task periode terpilih; manajer bisa melihat task timnya. Saran: semua role.',
         'icon' => 'book-open',
@@ -198,6 +250,7 @@ return [
         'uses_period' => true,
     ],
     'ulang_tahun' => [
+        'group' => 'sdm',
         'name' => 'Ulang Tahun',
         'description' => 'Rekan kerja yang berulang tahun hari ini dan 7 hari ke depan. Saran: semua role.',
         'icon' => 'gift',
@@ -207,6 +260,7 @@ return [
         'order' => 130,
     ],
     'sewa_kos' => [
+        'group' => 'kos',
         'name' => 'Sewa Kos BCL',
         'description' => 'Sewa kamar yang habis 7 hari ke depan (dengan link WhatsApp penyewa), okupansi, dan piutang sewa. Saran: Kos.',
         'icon' => 'key',
@@ -216,6 +270,7 @@ return [
         'order' => 135,
     ],
     'ringkasan_kos' => [
+        'group' => 'kos',
         'name' => 'Ringkasan Kos BCL',
         'description' => 'Okupansi dan status kamar hari ini, kas masuk/keluar sesuai periode (dibanding periode lalu), piutang sewa, dan daftar yang perlu ditindak (lewat masa sewa, habis ≤ 7 hari, belum lunas, inventaris telat dirawat). Saran: Kos, Admin.',
         'icon' => 'home',
@@ -226,6 +281,7 @@ return [
         'uses_period' => true,
     ],
     'buku_menu' => [
+        'group' => 'lainnya',
         'name' => 'Buku Menu',
         'description' => 'Cari harga obat, tindakan, dan pemeriksaan lab. Saran: Pendaftaran, Kasir, Marketing, Beautician.',
         'icon' => 'book',

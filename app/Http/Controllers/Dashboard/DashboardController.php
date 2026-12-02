@@ -49,16 +49,20 @@ class DashboardController extends Controller
         ]);
     }
 
+    /** Widgets that may open the "Lihat semua" list and the item detail */
+    private const ITEM_WIDGETS = ['sumber_omset', 'tindakan_terlaris', 'obat_terlaris', 'lab_terlaris'];
+
     /**
-     * Every sold item of one revenue category in the period (Sumber Omset's "Lihat semua"): of one clinic
-     * when klinik_id is given, otherwise all clinics with a column per clinic. Only for users who can see
-     * the Sumber Omset widget.
+     * Every sold item of one category (tindakan / obat / lab) in the period ("Lihat semua" of the best-seller
+     * widgets and Sumber Omset), grouped by jenis (Revenue::JENIS: tindakan medis / vaksin / slimming,
+     * obat / produk / lainnya): of one clinic when klinik_id is given, otherwise all clinics with a column
+     * per clinic. A row opens the item detail (itemDetail).
      */
     public function omsetItems(Request $request)
     {
-        abort_unless(DashboardWidgets::forUser(Auth::user())->firstWhere('key', 'sumber_omset'), 403);
+        abort_unless(DashboardWidgets::forUser(Auth::user())->whereIn('key', self::ITEM_WIDGETS)->isNotEmpty(), 403);
 
-        $category = array_key_exists($request->input('category'), Revenue::CATEGORIES) ? $request->input('category') : 'tindakan';
+        $category = in_array($request->input('category'), Revenue::ITEM_CATEGORIES, true) ? $request->input('category') : 'tindakan';
         $klinik = Clinics::all()->get((int) $request->input('klinik_id'));
         $filter = $this->filter($request);
         $items = Revenue::items($filter['period_start']->copy()->startOfDay(), $filter['period_end']->copy()->endOfDay(), $category, null);
@@ -68,6 +72,7 @@ class DashboardController extends Controller
             $items = $items->filter(fn ($item) => ($item->byKlinik[$key] ?? 0) > 0)
                 ->map(fn ($item) => (object) [
                     'name' => $item->name,
+                    'jenis' => $item->jenis,
                     'total' => (float) $item->byKlinik[$key],
                     'qty' => (float) ($item->qtyByKlinik[$key] ?? 0),
                 ])
@@ -75,15 +80,68 @@ class DashboardController extends Controller
                 ->values();
         }
 
+        // One table per jenis (only those with sales); a category without jenis is one table
+        $jenis = Revenue::JENIS[$category] ?? null;
+        $groups = $jenis
+            ? collect($jenis)->map(fn ($label, $key) => ['key' => $key, 'label' => $label, 'items' => $items->where('jenis', $key)->values()])
+                ->filter(fn ($g) => $g['items']->isNotEmpty())->values()
+            : collect([['key' => null, 'label' => null, 'items' => $items]]);
+
         return response()->json([
             'html' => view('dashboard.partials.omset_items', [
+                'groups' => $groups,
                 'items' => $items,
                 'category' => $category,
                 'klinik' => $klinik,
                 'clinics' => $klinik ? collect() : Clinics::all(),
                 'total' => (float) $items->sum('total'),
                 'periodLabel' => $filter['period_start']->translatedFormat('d M Y') . ' – ' . $filter['period_end']->translatedFormat('d M Y'),
+                'detailUrl' => route('dashboard.item-detail', ['start_date' => $filter['start_date'], 'end_date' => $filter['end_date']]),
+                // "Per bulan" / "Per wilayah" / "Per usia" views of the same list
+                'analysis' => \App\Support\Dashboard\ItemAnalysis::build($category, $klinik, $filter['period_start'], $filter['period_end']),
             ])->render(),
+        ]);
+    }
+
+    /**
+     * One item of a best-seller table (Tindakan / Obat & Produk / Lab Terlaris): totals, sales per month and
+     * buyers per wilayah, for the modal. Only for users who see one of those widgets.
+     */
+    public function itemDetail(Request $request)
+    {
+        abort_unless(DashboardWidgets::forUser(Auth::user())->whereIn('key', self::ITEM_WIDGETS)->isNotEmpty(), 403);
+
+        $category = array_key_exists($request->input('category'), Revenue::CATEGORIES) ? $request->input('category') : abort(404);
+        $name = trim((string) $request->input('name'));
+        abort_if($name === '', 404);
+        $klinik = Clinics::all()->get((int) $request->input('klinik_id'));
+        $filter = $this->filter($request);
+
+        $detail = \App\Support\Dashboard\ItemDetail::build($category, $name, $klinik, $filter['period_start'], $filter['period_end']);
+
+        return response()->json([
+            'title' => $name,
+            'html' => view('dashboard.partials.item_detail', compact('detail'))->render(),
+        ]);
+    }
+
+    /**
+     * One doctor of Kinerja Dokter: totals, kunjungan and omset per month, omset per layanan, items given most,
+     * and the patients' age / gender / wilayah, for the modal. Only for users who see the widget.
+     */
+    public function dokterDetail(Request $request)
+    {
+        abort_unless(DashboardWidgets::forUser(Auth::user())->firstWhere('key', 'kinerja_dokter'), 403);
+
+        $dokterId = (int) $request->input('dokter_id');
+        abort_unless($dokterId > 0 && \Illuminate\Support\Facades\DB::table('erm_dokters')->where('id', $dokterId)->exists(), 404);
+        $filter = $this->filter($request);
+
+        $detail = \App\Support\Dashboard\DokterDetail::build($dokterId, $filter['period_start'], $filter['period_end']);
+
+        return response()->json([
+            'title' => $detail['dokter']->nama ?? 'Dokter',
+            'html' => view('dashboard.partials.dokter_detail', compact('detail'))->render(),
         ]);
     }
 

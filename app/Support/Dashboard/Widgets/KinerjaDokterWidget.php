@@ -4,18 +4,21 @@ namespace App\Support\Dashboard\Widgets;
 
 use App\Models\User;
 use App\Support\Dashboard\Clinics;
+use App\Support\Dashboard\Dokters;
 use App\Support\Dashboard\Fmt;
 use App\Support\Dashboard\Revenue;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 /**
- * Omset per doctor in the period (by the visit's doctor): patients, visits, average per visit, growth,
- * in one section per clinic (the doctor's clinic). Sales without a doctor go to "Tanpa klinik".
+ * Per doctor in the period, one table per clinic (the doctor's clinic): photo, kunjungan and pasien (examined
+ * visits, status_kunjungan 2, by visit date), omset (paid invoices of the doctor's visits by payment date, minus
+ * approved returs) with
+ * growth vs the previous period of the same length, and omset per kunjungan. The table sorts by kunjungan or
+ * omset in the browser; a click opens the doctor's detail (dashboard.dokter-detail).
  */
 class KinerjaDokterWidget implements Widget
 {
-    /** Doctors listed per clinic */
-    private const LIMIT = 5;
-
     public function data(User $user, array $filter): array
     {
         $start = $filter['period_start']->copy()->startOfDay();
@@ -24,31 +27,57 @@ class KinerjaDokterWidget implements Widget
         $prevEnd = $start->copy()->subDay();
         $prevStart = $prevEnd->copy()->subDays($days - 1);
 
-        $byDokter = fn ($from, $to) => Revenue::between($from, $to)
-            ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
-            ->leftJoin('erm_dokters as d', 'd.id', '=', 'v.dokter_id')
-            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
-            ->groupBy('v.dokter_id', 'u.name', 'd.klinik_id')
-            ->selectRaw('v.dokter_id, u.name as nama, d.klinik_id, SUM(fi.total_amount) as total,
-                COUNT(DISTINCT v.id) as visits, COUNT(DISTINCT v.pasien_id) as patients')
+        // Net omset per doctor: paid invoices minus approved returs (same basis as Sumber Omset / Omset per Klinik)
+        $omset = function ($from, $to) {
+            $byDokter = fn ($query, string $sum) => $query
+                ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
+                ->whereNotNull('v.dokter_id')
+                ->groupBy('v.dokter_id')
+                ->selectRaw("v.dokter_id, SUM({$sum}) as total")
+                ->pluck('total', 'dokter_id');
+            $sold = $byDokter(Revenue::between($from, $to), 'fi.total_amount');
+            $retur = $byDokter(Revenue::returBetween($from, $to), 'r.total_amount');
+
+            return $sold->keys()->merge($retur->keys())->unique()
+                ->mapWithKeys(fn ($id) => [$id => (float) ($sold[$id] ?? 0) - (float) ($retur[$id] ?? 0)]);
+        };
+        $current = $omset($start, $end);
+        $previous = $omset($prevStart, $prevEnd);
+
+        $visits = DB::table('erm_visitations')
+            ->where('status_kunjungan', 2)
+            ->whereNotNull('dokter_id')
+            ->whereBetween('tanggal_visitation', [$start->toDateString(), $end->toDateString()])
+            ->groupBy('dokter_id')
+            ->selectRaw('dokter_id, COUNT(*) as visits, COUNT(DISTINCT pasien_id) as patients')
             ->get()
-            ->keyBy(fn ($r) => (string) ($r->dokter_id ?? 'none'));
+            ->keyBy('dokter_id');
 
-        $current = $byDokter($start, $end);
-        $previous = $byDokter($prevStart, $prevEnd);
-        $total = (float) $current->sum('total');
+        $ids = $current->keys()->merge($visits->keys())->unique();
+        $info = Dokters::info($ids);
+        $total = (float) $current->sum();
 
-        $rows = $current
-            ->map(fn ($r, $key) => (object) [
-                'klinik_id' => $r->klinik_id,
-                'nama' => $r->dokter_id ? ($r->nama ?? 'Dokter #' . $r->dokter_id) : 'Tanpa dokter (penjualan langsung)',
-                'total' => (float) $r->total,
-                'share' => Fmt::share($r->total, $total),
-                'visits' => (int) $r->visits,
-                'patients' => (int) $r->patients,
-                'average' => $r->visits > 0 ? $r->total / $r->visits : 0,
-                'trend' => Fmt::trend((float) $r->total, (float) ($previous[$key]->total ?? 0)),
-            ])
+        $rows = $ids->map(function ($id) use ($info, $current, $previous, $visits, $total) {
+            $d = $info->get($id);
+            $omset = (float) ($current[$id] ?? 0);
+            $v = (int) ($visits[$id]->visits ?? 0);
+
+            return (object) [
+                'id' => (int) $id,
+                'klinik_id' => $d->klinik_id ?? null,
+                'nama' => $d->nama ?? 'Dokter #' . $id,
+                'spesialis' => $d->spesialis ?? null,
+                'photo' => $d->photo ?? null,
+                'initials' => $d->initials ?? '?',
+                'total' => $omset,
+                'share' => Fmt::share($omset, $total),
+                'visits' => $v,
+                'patients' => (int) ($visits[$id]->patients ?? 0),
+                'average' => $v > 0 ? $omset / $v : 0,
+                'trend' => Fmt::trend($omset, (float) ($previous[$id] ?? 0)),
+            ];
+        })
+            ->filter(fn ($r) => $r->total != 0 || $r->visits > 0)
             ->sortByDesc('total')
             ->values();
 
@@ -56,11 +85,16 @@ class KinerjaDokterWidget implements Widget
             'periodLabel' => $start->translatedFormat('d M Y') . ' – ' . $end->translatedFormat('d M Y'),
             'previousLabel' => $prevStart->translatedFormat('d M') . ' – ' . $prevEnd->translatedFormat('d M Y'),
             'total' => $total,
+            'visits' => (int) $rows->sum('visits'),
             'clinics' => Clinics::sections($rows, fn ($doctors) => [
                 'total' => (float) $doctors->sum('total'),
-                'rows' => $doctors->take(self::LIMIT)->all(),
-                'more' => max(0, $doctors->count() - self::LIMIT),
-            ]),
+                'visits' => (int) $doctors->sum('visits'),
+                'rows' => $doctors->values()->all(),
+            ], true),
+            // Click on a doctor: detail modal (null while a stale route cache lacks the route)
+            'detailUrl' => Route::has('dashboard.dokter-detail')
+                ? route('dashboard.dokter-detail', ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()])
+                : null,
         ];
     }
 }
