@@ -4,6 +4,14 @@
 @endphp
 
 <x-dash.card :widget="$widget" :subtitle="$data['periodLabel'] . ' · growth omset vs ' . $data['previousLabel'] . ' · klik dokter untuk detail'">
+    <x-slot:actions>
+        @if ($data['compareUrl'])
+            <button type="button" class="dw-more-btn" data-dokter-compare="{{ $data['compareUrl'] }}" data-ids="{{ $data['compareIds'] }}">
+                <i data-feather="users"></i> Head to head
+            </button>
+        @endif
+    </x-slot:actions>
+
     @if ($data['total'] <= 0 && $data['visits'] === 0)
         <x-dash.empty icon="user-check" title="Belum ada kunjungan atau omset dokter pada periode ini" />
     @else

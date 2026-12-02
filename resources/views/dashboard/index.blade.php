@@ -1473,6 +1473,73 @@
                 }
             });
 
+            /*
+             * Kinerja Dokter > "Head to head": 2–3 doctors side by side in the same modal. Changing a doctor,
+             * adding a third or going back to two reloads the comparison with the doctors in column order.
+             */
+            var compareUrl = null;
+
+            function loadDokterCompare(ids) {
+                detailFromList = false;
+                detailModal.find('.js-item-detail-back').prop('hidden', true);
+                detailModal.find('.modal-title').text('Head to head dokter');
+                var body = detailModal.find('.js-item-detail-body');
+                body.find('.dw-compare').css('opacity', 0.5);
+                if (!body.find('.dw-compare').length) {
+                    body.html('<div class="dw-note mt-0">Memuat…</div>');
+                }
+                if (!detailModal.hasClass('show')) {
+                    detailModal.modal('show');
+                }
+                if (detailRequest) {
+                    detailRequest.abort();
+                }
+                detailRequest = $.get(compareUrl, { ids: ids }).done(function (response) {
+                    body.html(response.html || '');
+                    if (window.feather) {
+                        window.feather.replace();
+                    }
+                    if (detailModal.hasClass('show')) {
+                        initCharts(body);
+                    } else {
+                        detailModal.one('shown.bs.modal', function () { initCharts(body); });
+                    }
+                }).fail(function (xhr) {
+                    if (xhr.statusText !== 'abort') {
+                        body.html('<div class="dw-note mt-0">' + (xhr.status === 422 ? 'Pilih minimal 2 dokter yang berbeda.' : 'Data gagal dimuat.') + '</div>');
+                    }
+                });
+            }
+
+            function compareIds() {
+                return detailModal.find('[data-dokter-compare-select]').map(function () { return $(this).val(); }).get();
+            }
+
+            $(document).on('click', '#dashboard-widgets-container [data-dokter-compare]', function () {
+                compareUrl = $(this).data('dokter-compare');
+                detailModal.find('.js-item-detail-body').empty();
+                loadDokterCompare(String($(this).data('ids')).split(','));
+            });
+
+            detailModal.on('change', '[data-dokter-compare-select]', function () {
+                loadDokterCompare(compareIds());
+            });
+
+            // Third column: the first doctor in the list that is not compared yet
+            detailModal.on('click', '[data-dokter-compare-add]', function () {
+                var ids = compareIds();
+                var next = detailModal.find('[data-dokter-compare-select]').first().find('option').filter(function () {
+                    return ids.indexOf($(this).val()) === -1;
+                }).first().val();
+                if (next) {
+                    loadDokterCompare(ids.concat([next]));
+                }
+            });
+
+            detailModal.on('click', '[data-dokter-compare-remove]', function () {
+                loadDokterCompare(compareIds().slice(0, 2));
+            });
+
             // Rows of the "Lihat semua" list
             itemsModal.on('click', 'table[data-item-detail] tbody tr', function () {
                 openItemDetail($(this), true);

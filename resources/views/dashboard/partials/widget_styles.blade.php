@@ -1104,6 +1104,70 @@
         outline: none;
     }
 
+    /*
+     * Head to head (partials/dokter_compare): a label column + one column per doctor, the same widths in the
+     * picker row, the comparison tables and the item tables. Each doctor keeps its chart color on top.
+     */
+    .dw-compare-grid {
+        display: grid;
+        grid-template-columns: 190px repeat(var(--dw-compare-cols, 2), minmax(0, 1fr));
+        gap: 14px;
+        align-items: start;
+    }
+
+    .dw-compare-head {
+        padding-top: 10px;
+        border-top: 3px solid var(--dw-compare-color);
+        min-width: 0;
+    }
+
+    .dw-compare-head .dw-select {
+        max-width: none;
+    }
+
+    .dw-compare-table {
+        table-layout: fixed;
+    }
+
+    .dw-compare-table td.dw-rank-name {
+        width: 190px;
+        white-space: normal;
+    }
+
+    .dw-compare-table td.dw-compare-cell {
+        text-align: right;
+        font-weight: 600;
+        color: var(--dsh-ink);
+        white-space: nowrap;
+    }
+
+    .dw-compare-table td.dw-compare-cell .dw-rank-parent {
+        font-weight: 400;
+    }
+
+    .dw-compare-table td.is-best {
+        color: var(--dw-good-ink);
+        background: var(--dw-good-soft);
+    }
+
+    .dw-compare-star {
+        font-size: 0.8em;
+    }
+
+    @media (max-width: 767.98px) {
+        .dw-compare-grid {
+            grid-template-columns: repeat(var(--dw-compare-cols, 2), minmax(0, 1fr));
+        }
+
+        .dw-compare-grid > div:first-child {
+            display: none;
+        }
+
+        .dw-compare-table td.dw-rank-name {
+            width: 110px;
+        }
+    }
+
     /* Best-seller rows open the item detail modal */
     .dw-rank.is-clickable tbody tr {
         cursor: pointer;

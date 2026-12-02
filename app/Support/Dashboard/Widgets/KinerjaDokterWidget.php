@@ -95,6 +95,11 @@ class KinerjaDokterWidget implements Widget
             'detailUrl' => Route::has('dashboard.dokter-detail')
                 ? route('dashboard.dokter-detail', ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()])
                 : null,
+            // "Head to head": starts with the two doctors with the highest omset
+            'compareUrl' => Route::has('dashboard.dokter-compare') && $rows->count() >= 2
+                ? route('dashboard.dokter-compare', ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString()])
+                : null,
+            'compareIds' => $rows->take(2)->pluck('id')->implode(','),
         ];
     }
 }

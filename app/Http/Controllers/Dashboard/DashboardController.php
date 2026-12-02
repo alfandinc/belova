@@ -145,6 +145,40 @@ class DashboardController extends Controller
         ]);
     }
 
+    /**
+     * Head to head of 2–3 doctors (Kinerja Dokter): the same numbers as dokterDetail, side by side, with a
+     * doctor picker per column. ids[] = doctor ids in column order.
+     */
+    public function dokterCompare(Request $request)
+    {
+        abort_unless(DashboardWidgets::forUser(Auth::user())->firstWhere('key', 'kinerja_dokter'), 403);
+
+        $ids = collect((array) $request->input('ids', []))->map(fn ($id) => (int) $id)->filter()->unique()->take(3)->values();
+        $known = \Illuminate\Support\Facades\DB::table('erm_dokters')->whereIn('id', $ids->all())->pluck('id')->map(fn ($id) => (int) $id);
+        $ids = $ids->filter(fn ($id) => $known->contains($id))->values();
+        abort_if($ids->count() < 2, 422, 'Pilih minimal 2 dokter.');
+        $filter = $this->filter($request);
+
+        $details = $ids->map(fn ($id) => \App\Support\Dashboard\DokterDetail::build($id, $filter['period_start'], $filter['period_end']))->all();
+
+        // Picker: every active doctor (plus the chosen ones), grouped by clinic
+        $options = \App\Support\Dashboard\Dokters::info(
+            \Illuminate\Support\Facades\DB::table('erm_dokters')
+                ->when(\Illuminate\Support\Facades\Schema::hasColumn('erm_dokters', 'is_active'), fn ($q) => $q->where('is_active', 1))
+                ->pluck('id')->merge($ids)
+        )->sortBy('nama')->groupBy(fn ($d) => Clinics::find($d->klinik_id)->nama);
+
+        return response()->json([
+            'title' => 'Head to head dokter',
+            'html' => view('dashboard.partials.dokter_compare', [
+                'details' => $details,
+                'ids' => $ids->all(),
+                'options' => $options,
+                'periodLabel' => $filter['period_start']->translatedFormat('d M Y') . ' – ' . $filter['period_end']->translatedFormat('d M Y'),
+            ])->render(),
+        ]);
+    }
+
     private function filter(Request $request): array
     {
         $now = Carbon::now();

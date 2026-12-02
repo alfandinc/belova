@@ -216,6 +216,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/item-detail', [\App\Http\Controllers\Dashboard\DashboardController::class, 'itemDetail'])->name('dashboard.item-detail');
     // Kinerja Dokter > click a doctor: services, items, trend and patients of that doctor (AJAX)
     Route::get('/dashboard/dokter-detail', [\App\Http\Controllers\Dashboard\DashboardController::class, 'dokterDetail'])->name('dashboard.dokter-detail');
+    // Kinerja Dokter > "Head to head": 2–3 doctors side by side (AJAX)
+    Route::get('/dashboard/dokter-compare', [\App\Http\Controllers\Dashboard\DashboardController::class, 'dokterCompare'])->name('dashboard.dokter-compare');
 
     // Dashboard widgets/settings admin area
     Route::prefix('dashboard')->middleware('role:Admin|Ceo|Head Manager')->group(function () {
