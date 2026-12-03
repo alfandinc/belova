@@ -59,9 +59,10 @@ class HariPenting extends Model
         return $this->belongsTo(\App\Models\User::class, 'updated_by');
     }
 
+    /** Colour of the kategori; the stored colour only counts for old rows without a kategori. */
     public function getWarnaAttribute(): string
     {
-        return $this->color ?: (self::KATEGORI[$this->kategori] ?? '#4e73df');
+        return self::KATEGORI[$this->kategori] ?? ($this->color ?: self::KATEGORI['Lainnya']);
     }
 
     /** Same day & month in another year (29 Feb → 28 Feb outside leap years). */

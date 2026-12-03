@@ -28,6 +28,17 @@
 .hp-when.today { background: var(--st-red-bg); color: var(--st-red-fg); }
 .hp-when.soon { background: var(--st-amber-bg); color: var(--st-amber-fg); }
 .hp-desc { white-space: pre-wrap; word-break: break-word; }
+/* kategori picker: coloured chips, the colour of the event follows the kategori */
+.hp-kat-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-kat { margin: 0; cursor: pointer; }
+.hp-kat input { position: absolute; opacity: 0; pointer-events: none; }
+.hp-kat span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--wf-border);
+    background: var(--wf-surface); color: var(--wf-text); font-weight: 600; font-size: .85rem; transition: background .15s, border-color .15s, color .15s; }
+.hp-kat .hp-dot { background: var(--k); }
+.hp-kat:hover span { border-color: var(--k); }
+.hp-kat input:checked + span { background: var(--k); border-color: var(--k); color: #fff; }
+.hp-kat input:checked + span .hp-dot { background: #fff; }
+.hp-kat input:focus-visible + span { box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
 .hp-preset-list { max-height: 55vh; overflow-y: auto; }
 .hp-preset-list label { display: flex; gap: 10px; align-items: center; padding: 6px 4px; margin: 0; border-bottom: 1px solid var(--wf-border); cursor: pointer; }
 .hp-preset-list label.is-exists { opacity: .5; cursor: default; }
@@ -98,18 +109,20 @@
             <div class="modal-body">
                 <input type="hidden" name="id">
                 <div class="form-row">
-                    <div class="form-group col-md-8">
+                    <div class="form-group col-12">
                         <label>Judul <span class="text-danger">*</span></label>
                         <input type="text" name="title" class="form-control" required maxlength="255">
                     </div>
-                    <div class="form-group col-md-4">
-                        <label>Kategori</label>
-                        <select name="kategori" class="form-control">
-                            <option value="">—</option>
+                    <div class="form-group col-12">
+                        <label>Kategori <span class="text-danger">*</span> <small class="wf-muted">(warna mengikuti kategori)</small></label>
+                        <div class="hp-kat-pick">
                             @foreach($kategori as $nama => $warna)
-                                <option value="{{ $nama }}" data-color="{{ $warna }}">{{ $nama }}</option>
+                                <label class="hp-kat" style="--k:{{ $warna }}">
+                                    <input type="radio" name="kategori" value="{{ $nama }}" required>
+                                    <span><i class="hp-dot"></i>{{ $nama }}</span>
+                                </label>
                             @endforeach
-                        </select>
+                        </div>
                     </div>
                     <div class="form-group col-md-4">
                         <label>Tanggal Mulai <span class="text-danger">*</span></label>
@@ -136,11 +149,7 @@
                         </div>
                         <small class="wf-muted">Muncul di pengingat sejak H-x (0 = hanya hari-H).</small>
                     </div>
-                    <div class="form-group col-md-4">
-                        <label>Warna</label>
-                        <input type="color" name="color" class="form-control" value="#4e73df" style="height:38px">
-                    </div>
-                    <div class="form-group col-md-4 d-flex align-items-center">
+                    <div class="form-group col-md-8 d-flex align-items-center">
                         <div class="custom-control custom-switch mt-3">
                             <input type="checkbox" class="custom-control-input" name="berulang_tahunan" id="hpBerulang" value="1">
                             <label class="custom-control-label" for="hpBerulang">Berulang tiap tahun</label>
@@ -312,12 +321,11 @@ $(function () {
         $('#hpFormTitle').text(p ? 'Edit Hari Penting' : 'Tambah Hari Penting');
         if (p) {
             $form.find('[name=title]').val(p.title);
-            $form.find('[name=kategori]').val(p.kategori || '');
+            $form.find('[name=kategori]').each(function () { this.checked = this.value === p.kategori; });
             $form.find('[name=brand]').val(p.brand || '');
             $form.find('[name=start_date]').val(p.start_date);
             $form.find('[name=end_date]').val(p.end_date || '');
             $form.find('[name=ingatkan_hari]').val(p.ingatkan_hari);
-            $form.find('[name=color]').val(p.color || '#4e73df');
             $('#hpBerulang').prop('checked', !!p.berulang_tahunan);
             $form.find('[name=description]').val(p.description || '');
         } else if (date) {
@@ -326,10 +334,6 @@ $(function () {
         $('#modalHariPenting').modal('show');
     }
     $('#addEventBtn').on('click', function () { openForm(null); });
-    $form.find('[name=kategori]').on('change', function () {
-        var c = $(this).find(':selected').data('color');
-        if (c) $form.find('[name=color]').val(c);
-    });
 
     $form.on('submit', function (e) {
         e.preventDefault();

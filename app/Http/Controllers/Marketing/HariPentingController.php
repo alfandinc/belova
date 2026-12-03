@@ -157,14 +157,13 @@ class HariPentingController extends Controller
     {
         return [
             'title' => 'required|string|max:255',
-            'kategori' => ['nullable', 'string', Rule::in(array_keys(HariPenting::KATEGORI))],
+            'kategori' => ['required', 'string', Rule::in(array_keys(HariPenting::KATEGORI))],
             'brand' => ['nullable', 'string', Rule::in(self::brandValues())],
             'start_date' => 'required|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'berulang_tahunan' => 'nullable|boolean',
             'ingatkan_hari' => 'nullable|integer|min:0|max:90',
             'description' => 'nullable|string|max:5000',
-            'color' => ['nullable', 'string', 'regex:/^#[0-9a-fA-F]{6}$/'],
         ];
     }
 
@@ -172,8 +171,10 @@ class HariPentingController extends Controller
     {
         $data = $request->validate($this->rules(), [
             'end_date.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
-            'color.regex' => 'Warna tidak valid.',
+            'kategori.required' => 'Pilih kategori.',
         ]);
+        // the colour follows the kategori (no custom colours)
+        $data['color'] = null;
         $data['berulang_tahunan'] = $request->boolean('berulang_tahunan');
         $data['ingatkan_hari'] = (int) ($data['ingatkan_hari'] ?? 7);
         if (!empty($data['end_date']) && $data['end_date'] === $data['start_date']) {
