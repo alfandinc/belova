@@ -232,6 +232,15 @@
             $('#eventModal').modal('show');
         });
 
+        // ?new=1&tanggal=YYYY-MM-DD (from Rencana Tahunan): open the add form with the start date filled
+        (function () {
+            const q = new URLSearchParams(window.location.search);
+            if (q.get('new') !== '1') return;
+            $('#btn-add-event').trigger('click');
+            const tgl = q.get('tanggal') || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(tgl)) $('#tanggal_mulai').val(tgl + 'T08:00');
+        })();
+
         $(document).on('change', '.event-file-input', function () {
             const fileName = ($(this).val() || '').split('\\').pop();
             $(this).next('.custom-file-label').text(fileName || 'Pilih file');

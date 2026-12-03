@@ -345,7 +345,7 @@ $(function () {
             confirmButtonText: 'Ya, hapus',
             cancelButtonText: 'Batal'
         }).then(function (result) {
-            if (!result.isConfirmed) {
+            if (!(result.isConfirmed || result.value)) { // SweetAlert2 v9 (marketing layout) has no isConfirmed
                 return;
             }
 

@@ -1,0 +1,895 @@
+@extends('layouts.marketing.app')
+@section('title', 'Rencana Tahunan')
+@section('navbar')
+@include('layouts.marketing.navbar')
+@endsection
+
+@push('styles')
+@include('marketing.partials.workflow_styles')
+<style>
+.rt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.rt-seg { display: inline-flex; border: 1px solid var(--wf-border); border-radius: 10px; padding: 3px; background: var(--wf-surface); }
+.rt-seg button { border: 0; background: transparent; color: var(--wf-text); font-weight: 600; font-size: .85rem; padding: 5px 12px; border-radius: 7px; }
+.rt-seg button.active { background: var(--wf-accent); color: #fff; }
+.rt-nav { display: inline-flex; align-items: center; gap: 4px; }
+.rt-nav .rt-period { font-weight: 700; font-size: 1.05rem; min-width: 150px; text-align: center; }
+.rt-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rt-group-label { font-size: .8rem; font-weight: 700; color: var(--wf-muted); margin-right: 2px; }
+/* filter chips: the chip itself carries the colour (tint = shown, solid = selected klinik) */
+.rt-brands { margin-left: auto; }
+.rt-lanes { flex-basis: 100%; }
+.rt-chip { border: 1px solid transparent; border-radius: 6px; padding: 4px 10px; font-size: .82rem; font-weight: 600; color: var(--wf-text); line-height: 1.3;
+    display: inline-flex; align-items: center; gap: 6px; }
+.rt-chip i { font-size: .8rem; color: var(--c); }
+.rt-chip.active i { color: #fff; }
+.rt-logo { height: 20px; width: 20px; object-fit: contain; border-radius: 4px; background: #fff; padding: 1px; flex: 0 0 auto; }
+.rt-chip:hover { border-color: var(--c); }
+.rt-chip.active { background: var(--c) !important; color: #fff; }
+.rt-chip.is-off { background: transparent !important; border-color: var(--wf-border); color: var(--wf-muted); text-decoration: line-through; }
+
+/* perlu perhatian */
+.rt-att { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 14px; }
+.rt-att-card { border: 1px solid; border-radius: 8px; padding: 10px 12px; }
+.rt-att-title { font-size: .8rem; font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; }
+.rt-att-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; color: var(--wf-text); font-size: .88rem; }
+.rt-att-row:hover .rt-att-name { color: var(--wf-accent); text-decoration: underline; }
+.rt-att-name { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-att-when { flex: 0 0 auto; font-size: .75rem; font-weight: 700; color: var(--wf-muted); }
+.rt-att-more { font-size: .78rem; color: var(--wf-muted); }
+.rt-month-chip { border: 1px solid transparent; background: rgba(100,116,139,.16); color: var(--wf-text); border-radius: 6px; padding: 2px 10px; font-size: .8rem; font-weight: 600; margin: 0 4px 4px 0; }
+.rt-month-chip:hover { border-color: #64748b; }
+
+/* timeline */
+.rt-scroll { overflow-x: auto; border: 1px solid var(--wf-border); border-radius: 12px; background: var(--wf-surface); }
+.rt-grid { min-width: 1000px; }
+.rt-row { display: flex; border-bottom: 1px solid var(--wf-border); }
+.rt-row:last-child { border-bottom: 0; }
+.rt-label { flex: 0 0 190px; padding: 10px 14px; border-right: 1px solid var(--wf-border); position: sticky; left: 0; z-index: 4; background: var(--wf-surface-solid); }
+.rt-label-name { font-weight: 700; font-size: .9rem; }
+.rt-label-sub { font-size: .75rem; color: var(--wf-muted); }
+.rt-track { position: relative; flex: 1 1 auto; min-width: 0; }
+.rt-pick { cursor: pointer; }
+/* hovered day column (all rows) + its date in the year view */
+.rt-hover { position: absolute; top: 0; bottom: 0; min-width: 3px; background: rgba(13,110,253,.08); pointer-events: none; z-index: 1; display: none; }
+.rt-head .rt-hover { background: rgba(13,110,253,.16); }
+:root.theme-dark .rt-hover { background: rgba(110,168,254,.12); }
+.rt-hover-label { position: absolute; bottom: 3px; transform: translateX(-50%); background: var(--wf-text); color: var(--wf-surface-solid); font-size: .68rem; font-weight: 700;
+    padding: 1px 6px; border-radius: 4px; white-space: nowrap; z-index: 6; pointer-events: none; display: none; }
+.rt-tick.is-red b, .rt-tick.is-red small { color: var(--wf-danger); }
+/* day menu */
+.rt-menu { position: absolute; z-index: 1060; width: 250px; background: var(--wf-surface-solid); border: 1px solid var(--wf-border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 6px; }
+.rt-menu-head { font-weight: 700; font-size: .88rem; padding: 6px 8px; color: var(--wf-text); }
+.rt-menu-sub { font-size: .72rem; color: var(--wf-muted); padding: 4px 8px 2px; }
+.rt-menu-sep { height: 1px; background: var(--wf-border); margin: 4px 2px; }
+.rt-menu-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 6px 8px; border-radius: 6px;
+    font-size: .85rem; font-weight: 500; color: var(--wf-text); min-width: 0; }
+.rt-menu-btn:hover, .rt-menu-btn:focus { background: var(--wf-surface-2); color: var(--wf-text); text-decoration: none; outline: none; }
+.rt-menu-btn i { width: 24px; height: 24px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; border-radius: 5px; font-size: .75rem; }
+.rt-menu-sw { width: 10px; height: 18px; border-radius: 3px; flex: 0 0 auto; margin: 0 7px; }
+.rt-head .rt-label { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--wf-muted); display: flex; align-items: center; }
+.rt-head .rt-track { height: 46px; }
+.rt-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--wf-border); padding: 6px 6px; box-sizing: border-box; overflow: hidden; }
+.rt-tick.q-start { border-left-color: var(--wf-muted); }
+.rt-tick b { display: block; font-size: .85rem; }
+.rt-tick small { display: block; font-size: .7rem; color: var(--wf-muted); }
+button.rt-tick { background: transparent; border-top: 0; border-right: 0; border-bottom: 0; text-align: left; color: var(--wf-text); cursor: zoom-in; }
+button.rt-tick.is-day { cursor: pointer; text-align: center; }
+button.rt-tick.is-weekend { background: var(--wf-surface-2); }
+.rt-tick.is-day { padding: 6px 0; text-align: center; }
+.rt-tick.is-weekend, .rt-bg.is-weekend { background: var(--wf-surface-2); }
+.rt-tick.is-today b { color: var(--wf-danger); }
+.rt-bg { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--wf-border); opacity: .7; }
+.rt-bg.q-start { opacity: 1; }
+.rt-bg.q-alt { background: var(--wf-surface-2); }
+.rt-today { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--wf-danger); opacity: .6; z-index: 2; pointer-events: none; }
+.rt-season { position: absolute; top: 0; bottom: 0; z-index: 0; pointer-events: none; border-left: 1px solid; border-right: 1px solid; }
+.rt-today-badge { position: absolute; bottom: -9px; transform: translateX(-50%); background: var(--wf-danger); color: #fff; font-size: .65rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; white-space: nowrap; z-index: 5; pointer-events: none; }
+.rt-empty-lane { position: absolute; left: 10px; top: 12px; font-size: .8rem; color: var(--wf-muted); pointer-events: none; }
+
+.rt-item { position: absolute; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0; margin: 0; border: 0; background: none;
+    font-size: 12px; font-weight: 600; line-height: 1; color: var(--wf-text); white-space: nowrap; cursor: pointer; z-index: 3; box-sizing: border-box; }
+.rt-item:focus { outline: none; }
+.rt-item:focus-visible { box-shadow: 0 0 0 3px rgba(13,110,253,.35); }
+.rt-item:hover { filter: brightness(.95); }
+:root.theme-dark .rt-item:hover { filter: brightness(1.2); }
+.rt-lbl { display: inline-flex; align-items: center; gap: 5px; }
+/* every item is a coloured box: a bar for its real duration, a tag sized to its name for a single day */
+.rt-bar { border-radius: 4px; border: 1px solid; padding: 0 7px; }
+.rt-bar .rt-lbl { overflow: hidden; text-overflow: ellipsis; min-width: 0; display: block; }
+.rt-bar.rt-out, .rt-bar.rt-out-left { padding: 0; }
+.rt-bar.rt-out .rt-lbl { position: absolute; left: calc(100% + 6px); overflow: visible; display: inline-flex; }
+.rt-bar.rt-out-left .rt-lbl { position: absolute; right: calc(100% + 6px); overflow: visible; display: inline-flex; }
+.rt-bar.cut-l { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-style: dashed; }
+.rt-bar.cut-r { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-style: dashed; }
+.rt-sq { height: 16px; margin-top: 4px; border-radius: 2px; }
+.rt-code { font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: rgba(0,0,0,.08); }
+.rt-ico { font-size: 10px; width: 12px; text-align: center; opacity: .7; flex: 0 0 auto; }
+.rt-status { margin-left: 5px; background: rgba(0,0,0,.1); }
+.rt-tentative { border-style: dashed !important; opacity: .8; }
+.rt-bar:not(.rt-out):not(.rt-out-left) .rt-lbl > .rt-ico, .rt-bar:not(.rt-out):not(.rt-out-left) .rt-lbl > .rt-code { margin-right: 4px; }
+:root.theme-dark .rt-code { background: rgba(255,255,255,.14); }
+.rt-kcell { position: absolute; top: 6px; bottom: 6px; border-radius: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .72rem; color: var(--wf-text); line-height: 1.15; margin: 0 2px; }
+.rt-kcell b { font-size: .9rem; }
+.rt-hint { font-size: .8rem; color: var(--wf-muted); margin-top: 10px; }
+
+/* modal */
+.rt-kat-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-kat { margin: 0; cursor: pointer; }
+.rt-kat input { position: absolute; opacity: 0; pointer-events: none; }
+.rt-kat span { display: inline-flex; align-items: center; padding: 6px 14px; border-radius: 6px; border: 1px solid transparent;
+    background: var(--kt); color: var(--wf-text); font-weight: 600; font-size: .85rem; }
+.rt-kat:hover span { border-color: var(--k); }
+.rt-kat input:checked + span { background: var(--k); border-color: var(--k); color: #fff; }
+.rt-kat input:focus-visible + span { box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
+.rt-desc { white-space: pre-wrap; word-break: break-word; }
+</style>
+@endpush
+
+@section('content')
+<div class="container-fluid cp-page">
+    <div class="cp-top">
+        <div>
+            <h4>Rencana Tahunan</h4>
+            <p>Hari penting, promo, event dan kegiatan klinik dalam satu timeline. Klik item untuk detail.</p>
+        </div>
+        <div class="cp-top-actions flex-wrap">
+            @if($canMarketingPages)
+                <a href="{{ url('/marketing/promo') }}" class="btn btn-light cp-install"><i class="fas fa-percent mr-1"></i> Kelola Promo</a>
+            @endif
+            <a href="{{ url('/events') }}" class="btn btn-light cp-install"><i class="fas fa-flag mr-1"></i> Kelola Event</a>
+            @if($canProgramAdd)
+                <a href="{{ url('/marketing/program') }}?new=1" class="btn btn-outline-primary cp-install"><i class="fas fa-bullseye mr-1"></i> Program</a>
+            @endif
+            @if($canManage)
+                <button type="button" class="btn btn-outline-primary cp-install" id="rtAddHari"><i class="fas fa-star mr-1"></i> Hari Penting</button>
+                <button type="button" class="btn btn-primary cp-new" id="rtAddKegiatan"><i class="fas fa-plus mr-1"></i> Kegiatan Klinik</button>
+            @endif
+        </div>
+    </div>
+
+    <div class="wf-card mb-3">
+        <div class="rt-toolbar">
+            <div class="rt-seg" role="group" aria-label="Tampilan">
+                <button type="button" data-mode="year">Setahun</button>
+                <button type="button" data-mode="month">Per bulan</button>
+            </div>
+            <div class="rt-nav">
+                <button type="button" class="btn btn-light btn-sm" id="rtPrev" aria-label="Sebelumnya"><i class="fas fa-chevron-left"></i></button>
+                <span class="rt-period" id="rtPeriod"></span>
+                <button type="button" class="btn btn-light btn-sm" id="rtNext" aria-label="Berikutnya"><i class="fas fa-chevron-right"></i></button>
+                <button type="button" class="btn btn-light btn-sm ml-1" id="rtToday">Hari ini</button>
+            </div>
+            <div class="rt-group rt-brands" id="rtBrandFilter"></div>
+            <div class="rt-group rt-lanes" id="rtLaneFilter"><span class="rt-group-label">Tampilkan</span></div>
+        </div>
+    </div>
+
+    <div class="rt-scroll"><div class="rt-grid" id="rtTimeline"><div class="wf-empty">Memuat…</div></div></div>
+
+    <p class="rt-hint" id="rtHint"></p>
+
+    <div class="rt-att" id="rtAttention"></div>
+</div>
+
+{{-- Detail --}}
+<div class="modal fade wf-modal" id="rtDetail" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rtDetailTitle"></h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body" id="rtDetailBody"></div>
+            <div class="modal-footer wf-actions" id="rtDetailActions"></div>
+        </div>
+    </div>
+</div>
+
+@if($canManage)
+{{-- Tambah / Edit kegiatan klinik & hari penting (saved as Hari Penting) --}}
+<div class="modal fade wf-modal" id="rtForm" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form id="rtFormEl" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rtFormTitle">Tambah</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id">
+                <div class="form-row">
+                    <div class="form-group col-12">
+                        <label for="rtTitle">Judul <span class="text-danger">*</span></label>
+                        <input type="text" id="rtTitle" name="title" class="form-control" required maxlength="255" placeholder="mis. Tutup Lebaran, Rapat Kerja, Servis Alat Laser, Akreditasi">
+                    </div>
+                    <div class="form-group col-12">
+                        <label>Kategori <span class="text-danger">*</span></label>
+                        <div class="rt-kat-pick">
+                            @foreach($kategori as $nama => $warna)
+                                @php [$kr, $kg, $kb] = sscanf($warna, '#%02x%02x%02x'); @endphp
+                                <label class="rt-kat" style="--k:{{ $warna }};--kt:rgba({{ $kr }},{{ $kg }},{{ $kb }},.16)">
+                                    <input type="radio" name="kategori" value="{{ $nama }}" required>
+                                    <span>{{ $nama }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        <small class="wf-muted">{{ implode(' & ', $kategoriKlinik) }} tampil di baris Kegiatan Klinik; lainnya di baris Hari Penting.</small>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="rtStart">Tanggal Mulai <span class="text-danger">*</span></label>
+                        <input type="date" id="rtStart" name="start_date" class="form-control" required>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="rtEnd">Tanggal Selesai <small class="wf-muted">(opsional)</small></label>
+                        <input type="date" id="rtEnd" name="end_date" class="form-control">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="rtBrand">Klinik</label>
+                        <select id="rtBrand" name="brand" class="form-control">
+                            <option value="">Semua klinik</option>
+                            @foreach($brands as $b)
+                                <option value="{{ $b['value'] }}">{{ $b['label'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label for="rtIngat">Ingatkan</label>
+                        <div class="input-group">
+                            <div class="input-group-prepend"><span class="input-group-text">H-</span></div>
+                            <input type="number" id="rtIngat" name="ingatkan_hari" class="form-control" min="0" max="90" value="7">
+                        </div>
+                    </div>
+                    <div class="form-group col-md-8 d-flex align-items-center">
+                        <div class="custom-control custom-switch mt-3">
+                            <input type="checkbox" class="custom-control-input" name="berulang_tahunan" id="rtBerulang" value="1">
+                            <label class="custom-control-label" for="rtBerulang">Berulang tiap tahun</label>
+                        </div>
+                    </div>
+                    <div class="form-group col-12 mb-0">
+                        <label for="rtDesc">Keterangan</label>
+                        <textarea id="rtDesc" name="description" class="form-control" rows="3" maxlength="5000"></textarea>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary" id="rtSave">Simpan</button>
+            </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
+@endsection
+
+@push('scripts')
+@include('marketing.partials.workflow_scripts')
+<script>
+$(function () {
+    var W = window.MkWf, esc = W.esc;
+    var CAN_MANAGE = @json($canManage);
+    var CAN_MKT = @json($canMarketingPages);
+    var CAN_PROGRAM = @json($canProgram), CAN_PROGRAM_ADD = @json($canProgramAdd);
+    var KAT_KLINIK = @json($kategoriKlinik);
+    var KAT_UTAMA = @json($kategoriUtama);
+    var BRANDS = @json($brands);
+    var ROUTES = {
+        data: @json(route('rencana-tahunan.data')),
+        hpStore: @json(route('marketing.hari-penting.store')),
+        hpBase: @json(url('/marketing/hari-penting')),
+        contentPlan: @json(url('/marketing/content-plan')),
+        promo: @json(url('/marketing/promo')),
+        events: @json(url('/events')),
+        program: @json(url('/marketing/program'))
+    };
+    // colour only tells the business unit apart: an item of one klinik takes that klinik's colour,
+    // an item for every klinik (and every row / kind) stays neutral
+    var NEUTRAL = '#64748b';
+    // icon telling what an item is: the row's icon, hari penting per kategori
+    var KATEGORI_ICON = {
+        'Libur Nasional': 'fas fa-calendar-times', 'Hari Nasional': 'fas fa-landmark', 'Hari Kesehatan': 'fas fa-heartbeat',
+        'Momen Promo': 'fas fa-tags', 'Event Internal': 'fas fa-user-md', 'Lainnya': 'fas fa-star'
+    };
+    function iconOf(it) {
+        if (it.lane === 'hari') return KATEGORI_ICON[it.sub] || 'fas fa-star';
+        return (LANE_BY_KEY[it.lane] || {}).icon || 'fas fa-circle';
+    }
+    /** Small tag after a program's name: its status, or the achievement once it runs. */
+    function programTag(it) {
+        if (it.lane !== 'program') return '';
+        if (it.status === 'berjalan') return it.capaian !== null && it.capaian !== undefined ? it.capaian + '%' : 'Berjalan';
+        if (it.status === 'selesai') return 'Selesai' + (it.capaian !== null && it.capaian !== undefined ? ' ' + it.capaian + '%' : '');
+        return it.status_label || it.status;
+    }
+    function colorOf(it) {
+        if (it && it.lane === 'musim') return musimColor(it);
+        return (it && it.brand && BRAND_COLOR[it.brand]) || NEUTRAL;
+    }
+    // every musim has its own colour so overlapping seasons stay readable (picked by name; others from a spare set)
+    var MUSIM_COLORS = [
+        [/ramadan|puasa/, '#0d9488'], [/thr/, '#b45309'], [/lebaran|mudik|idul fitri/, '#15803d'],
+        [/nikah/, '#be185d'], [/haji|umroh/, '#6d28d9'], [/libur sekolah/, '#1d4ed8'],
+        [/ajaran/, '#0e7490'], [/belanja|harbolnas/, '#c2410c'], [/natal|nataru|tahun baru/, '#b91c1c']
+    ];
+    var MUSIM_SPARE = ['#4d7c0f', '#a21caf', '#0369a1', '#9f1239', '#854d0e'];
+    function musimColor(it) {
+        var t = String(it.title || '').toLowerCase();
+        for (var i = 0; i < MUSIM_COLORS.length; i++) if (MUSIM_COLORS[i][0].test(t)) return MUSIM_COLORS[i][1];
+        var h = 0;
+        for (var j = 0; j < t.length; j++) h = (h * 31 + t.charCodeAt(j)) >>> 0;
+        return MUSIM_SPARE[h % MUSIM_SPARE.length];
+    }
+    function seasonStyle(it, strong) {
+        var c = musimColor(it);
+        return 'background:' + hexA(c, strong ? .16 : .07) + ';border-color:' + hexA(c, strong ? .6 : .35);
+    }
+    var LANES = [
+        { key: 'musim', name: 'Musim', color: NEUTRAL, icon: 'fas fa-cloud-sun', sub: 'puasa, lebaran, libur sekolah, haji' },
+        { key: 'hari', name: 'Hari Penting', color: NEUTRAL, icon: 'fas fa-star', sub: 'libur, hari kesehatan, momen promo' },
+        { key: 'promo', name: 'Promo', color: NEUTRAL, icon: 'fas fa-percent', sub: 'dari menu Promo' },
+        { key: 'event', name: 'Event', color: NEUTRAL, icon: 'fas fa-flag', sub: 'dari menu Events' },
+        { key: 'kegiatan', name: 'Kegiatan Klinik', color: NEUTRAL, icon: 'fas fa-hospital', sub: 'operasional & internal' }
+    ];
+    if (CAN_MKT) LANES.push({ key: 'konten', name: 'Konten', color: NEUTRAL, icon: 'fas fa-image', sub: 'jumlah posting Content Plan' });
+    // Program Marketing sits right under Musim: the plan of the year, then what happens in it
+    if (CAN_PROGRAM) LANES.splice(1, 0, { key: 'program', name: 'Program', color: NEUTRAL, icon: 'fas fa-bullseye', sub: 'kampanye per unit bisnis' });
+    var LANE_BY_KEY = {};
+    LANES.forEach(function (l) { LANE_BY_KEY[l.key] = l; });
+    // short klinik code shown inside an item box: Premiere Belova → PB, Belova Dental Care → BDC, BCL → BCL
+    function brandCode(v) {
+        var w = String(v || '').trim().split(/\s+/).filter(Boolean);
+        return (w.length > 1 ? w.map(function (x) { return x[0]; }).join('') : (w[0] || '')).toUpperCase().slice(0, 3);
+    }
+    var BRAND_COLOR = {}, BRAND_CODE = {};
+    BRANDS.forEach(function (b) { BRAND_COLOR[b.value] = b.color; BRAND_CODE[b.value] = brandCode(b.value); });
+
+    var now = moment().startOf('day');
+    var state = { year: now.year(), mode: 'year', month: now.month(), brand: '', hidden: {}, hariAll: false, musimShade: false };
+    try {
+        var saved = JSON.parse(localStorage.getItem('rencanaTahunan') || '{}');
+        if (saved.mode === 'month' || saved.mode === 'year') state.mode = saved.mode;
+        state.hariAll = saved.hariAll === true;
+        state.musimShade = saved.musimShade === true;
+        if (typeof saved.brand === 'string' && (saved.brand === '' || BRAND_COLOR[saved.brand])) state.brand = saved.brand;
+        if (saved.hidden && typeof saved.hidden === 'object') state.hidden = saved.hidden;
+    } catch (e) {}
+    function saveState() {
+        try { localStorage.setItem('rencanaTahunan', JSON.stringify({ mode: state.mode, brand: state.brand, hidden: state.hidden, hariAll: state.hariAll, musimShade: state.musimShade })); } catch (e) {}
+    }
+
+    var data = null, loadedYear = null, today = now.clone(), byKey = {};
+
+    // ---------- helpers
+    function hexA(hex, a) {
+        var h = String(hex || '#6b7280').replace('#', '');
+        if (h.length === 3) h = h.replace(/(.)/g, '$1$1');
+        var n = parseInt(h, 16);
+        return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+    }
+    // measured with a hidden item box, so the font is exactly the one the timeline renders with
+    var $measure = null, widthCache = {};
+    function textWidth(t) {
+        if (widthCache[t] !== undefined) return widthCache[t];
+        if (!$measure) $measure = $('<span class="rt-item" aria-hidden="true" style="visibility:hidden;left:-9999px;top:0"></span>').appendTo('body');
+        $measure.text(t);
+        return (widthCache[t] = Math.ceil($measure[0].getBoundingClientRect().width) + 1);
+    }
+    function fmt(d) { d = moment(d); return d.date() + ' ' + W.BULAN[d.month()] + ' ' + d.year(); }
+    function fmtRange(s, e) {
+        if (s === e) return fmt(s);
+        var a = moment(s), b = moment(e);
+        if (a.year() === b.year()) return a.date() + ' ' + W.BULAN[a.month()] + ' – ' + fmt(e);
+        return fmt(s) + ' – ' + fmt(e);
+    }
+    function range() {
+        if (state.mode === 'year') return { from: moment([state.year, 0, 1]), to: moment([state.year, 11, 31]) };
+        var f = moment([state.year, state.month, 1]);
+        return { from: f, to: f.clone().endOf('month').startOf('day') };
+    }
+    function brandOk(b) { return !state.brand || !b || b === state.brand; }
+    function visibleItems() { return (data ? data.items : []).filter(function (it) { return brandOk(it.brand); }); }
+
+    // ---------- toolbar
+    /** "Premiere Belova · PB"; no code suffix when the label already starts with it ("BCL (Kos)") */
+    function brandText(b) {
+        var code = BRAND_CODE[b.value];
+        return b.label.toUpperCase().indexOf(code) === 0 ? b.label : b.label + ' · ' + code;
+    }
+    /** pre = trusted html (icon / logo) put before the text */
+    function chip(attr, val, color, text, title, pre) {
+        return '<button type="button" class="rt-chip" ' + attr + '="' + esc(val) + '" style="--c:' + esc(color) + ';background:' + hexA(color, .16) + '"'
+            + (title ? ' title="' + esc(title) + '"' : '') + '>' + (pre || '') + esc(text) + '</button>';
+    }
+    function brandLogo(b) {
+        if (!b.logo) return '';
+        return '<img class="rt-logo" src="' + esc(b.logo) + '" alt=""' + (b.logo_bg ? ' style="background:' + esc(b.logo_bg) + '"' : '') + '>';
+    }
+    $('#rtBrandFilter').append(chip('data-brand', '', '#495057', 'Semua', 'Semua klinik', '<i class="fas fa-th-large"></i>')
+        + BRANDS.map(function (b) { return chip('data-brand', b.value, b.color, b.label, b.title + ' (kode ' + BRAND_CODE[b.value] + ')', brandLogo(b)); }).join(''));
+    $('#rtLaneFilter').append(LANES.map(function (l) { return chip('data-lane', l.key, l.color, l.name, null, '<i class="' + l.icon + '"></i>'); }).join(''));
+    $('#rtHint').text('Klik nama bulan untuk melihat per hari. Warna & kode kotak = unit bisnis ('
+        + BRANDS.map(brandText).join(', ') + '); abu-abu tanpa kode = semua klinik. Baris Musim punya warna per musim; arahkan kursor ke musim untuk melihat rentangnya di semua baris. Tepi putus-putus = berlanjut ke tahun lain.'
+        + ' Klik tanggal untuk melihat isinya dan menambah hari penting, kegiatan, promo, event atau konten.');
+
+    function syncToolbar() {
+        $('.rt-seg button').each(function () { $(this).toggleClass('active', $(this).data('mode') === state.mode); });
+        $('#rtPeriod').text(state.mode === 'year' ? String(state.year) : W.BULAN_PANJANG[state.month] + ' ' + state.year);
+        $('#rtBrandFilter .rt-chip').each(function () { $(this).toggleClass('active', String($(this).data('brand') || '') === state.brand); });
+        $('#rtLaneFilter .rt-chip').each(function () {
+            var off = !!state.hidden[$(this).data('lane')];
+            $(this).toggleClass('is-off', off).attr('aria-pressed', off ? 'false' : 'true');
+        });
+    }
+
+    $('.rt-seg').on('click', 'button', function () { state.mode = $(this).data('mode'); saveState(); refresh(); });
+    $('#rtPrev, #rtNext').on('click', function () {
+        var step = this.id === 'rtPrev' ? -1 : 1;
+        if (state.mode === 'year') { state.year += step; }
+        else {
+            var m = moment([state.year, state.month, 1]).add(step, 'month');
+            state.year = m.year(); state.month = m.month();
+        }
+        refresh();
+    });
+    $('#rtToday').on('click', function () { state.year = now.year(); state.month = now.month(); refresh(); });
+    $('#rtBrandFilter').on('click', '.rt-chip', function () { state.brand = String($(this).data('brand') || ''); saveState(); refresh(); });
+    $('#rtLaneFilter').on('click', '.rt-chip', function () {
+        var k = $(this).data('lane');
+        if (state.hidden[k]) delete state.hidden[k]; else state.hidden[k] = true;
+        saveState(); refresh();
+    });
+
+    // ---------- data
+    function refresh(force) {
+        syncToolbar();
+        if (!force && data && loadedYear === state.year) { render(); return; }
+        $('#rtTimeline').html('<div class="wf-empty">Memuat…</div>');
+        $.getJSON(ROUTES.data, { year: state.year }).done(function (r) {
+            data = r; loadedYear = r.year; today = moment(r.today);
+            byKey = {};
+            r.items.forEach(function (it) { byKey[it.key] = it; });
+            if (r.year === state.year) render();
+        }).fail(function (xhr) {
+            $('#rtTimeline').html('<div class="wf-empty">' + esc(W.errorMessage(xhr, 'Gagal memuat data.')) + '</div>');
+        });
+    }
+
+    function render() { renderAttention(); renderTimeline(); }
+
+    // ---------- perlu perhatian
+    function attCard(color, title, count, rowsHtml) {
+        return '<div class="rt-att-card" style="background:' + hexA(color, .08) + ';border-color:' + hexA(color, .3) + '"><div class="rt-att-title"><span>' + esc(title) + '</span><span>' + count + '</span></div>' + rowsHtml + '</div>';
+    }
+    function attRows(list, whenFn, max) {
+        max = max || 4;
+        return list.slice(0, max).map(function (it) {
+            return '<button type="button" class="rt-att-row" data-key="' + esc(it.key) + '">'
+                + '<span class="rt-att-name">' + esc(it.title) + '</span><span class="rt-att-when">' + esc(whenFn(it)) + '</span></button>';
+        }).join('') + (list.length > max ? '<div class="rt-att-more">+' + (list.length - max) + ' lainnya</div>' : '');
+    }
+    function renderAttention() {
+        var $a = $('#rtAttention');
+        var items = visibleItems().filter(function (it) { return !state.hidden[it.lane]; });
+        var t = today, yearNow = t.year();
+        var cards = [];
+        if (state.year >= yearNow) {
+            var running = items.filter(function (it) {
+                return it.lane !== 'hari' && moment(it.start).isSameOrBefore(t) && moment(it.end).isSameOrAfter(t);
+            });
+            if (running.length) {
+                cards.push(attCard(NEUTRAL, 'Sedang berjalan', running.length, attRows(running, function (it) {
+                    return it.open_end ? 'tanpa batas' : 's.d. ' + moment(it.end).date() + ' ' + W.BULAN[moment(it.end).month()];
+                })));
+            }
+            var soon = items.filter(function (it) {
+                var s = moment(it.start), lead = it.lane === 'hari' ? (it.ingatkan_hari || 0) : 14;
+                var d = s.diff(t, 'days');
+                return d > 0 && d <= Math.max(lead, it.lane === 'hari' ? 0 : 14);
+            }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+            if (soon.length) {
+                cards.push(attCard(NEUTRAL, 'Segera dimulai', soon.length, attRows(soon, function (it) { return 'H-' + moment(it.start).diff(t, 'days'); })));
+            }
+        }
+        var noReport = items.filter(function (it) { return it.lane === 'event' && moment(it.end).isBefore(t) && !it.ada_laporan; });
+        if (noReport.length) {
+            cards.push(attCard(NEUTRAL, 'Event belum ada laporan', noReport.length, attRows(noReport, function (it) { return fmt(it.end); })));
+        }
+        if (state.year >= yearNow && !state.hidden.promo) {
+            var startM = state.year === yearNow ? t.month() : 0, empty = [];
+            for (var m = startM; m < 12; m++) {
+                var ms = moment([state.year, m, 1]), me = ms.clone().endOf('month').startOf('day');
+                var has = items.some(function (it) { return it.lane === 'promo' && moment(it.start).isSameOrBefore(me) && moment(it.end).isSameOrAfter(ms); });
+                if (!has) empty.push(m);
+            }
+            if (empty.length) {
+                cards.push(attCard(NEUTRAL, 'Bulan tanpa promo', empty.length,
+                    '<div class="mt-1">' + empty.map(function (m) { return '<button type="button" class="rt-month-chip" data-month="' + m + '">' + W.BULAN[m] + '</button>'; }).join('') + '</div>'));
+            }
+        }
+        $a.html(cards.join('')).toggle(cards.length > 0);
+    }
+    $('#rtAttention').on('click', '.rt-att-row', function () { openDetail(byKey[$(this).data('key')]); });
+    $('#rtAttention').on('click', '.rt-month-chip', function () { state.mode = 'month'; state.month = +$(this).data('month'); saveState(); refresh(); });
+
+    // ---------- timeline
+    var HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+    function renderTimeline() {
+        var R = range(), N = R.to.diff(R.from, 'days') + 1;
+        function pct(d) { return moment(d).diff(R.from, 'days') / N * 100; }
+        var ticks = [];
+        if (state.mode === 'year') {
+            for (var m = 0; m < 12; m++) {
+                var ms = moment([state.year, m, 1]);
+                ticks.push({ left: pct(ms), width: ms.daysInMonth() / N * 100, label: W.BULAN[m], sub: m % 3 === 0 ? 'Q' + (m / 3 + 1) : '',
+                    qStart: m % 3 === 0, qAlt: Math.floor(m / 3) % 2 === 1, month: m, today: false, weekend: false });
+            }
+        } else {
+            var libur = liburDates();
+            for (var d = R.from.clone(); d.isSameOrBefore(R.to); d.add(1, 'day')) {
+                var ds = d.format('YYYY-MM-DD');
+                ticks.push({ left: pct(d), width: 100 / N, label: String(d.date()), sub: HARI_SINGKAT[d.day()], qStart: d.day() === 1,
+                    weekend: d.day() === 0 || d.day() === 6, today: d.isSame(today, 'day'), date: ds,
+                    red: d.day() === 0 || !!libur[ds], liburName: libur[ds] || '' });
+            }
+        }
+        var todayIn = today.isSameOrAfter(R.from) && today.isSameOrBefore(R.to);
+        var todayLeft = todayIn ? (pct(today) + 50 / N) : null;
+
+        var head = '<div class="rt-row rt-head"><div class="rt-label">' + (state.mode === 'year' ? 'Baris' : esc(W.BULAN_PANJANG[state.month])) + '</div><div class="rt-track">'
+            + ticks.map(function (tk) {
+                var cls = 'rt-tick' + (tk.qStart ? ' q-start' : '') + (state.mode === 'month' ? ' is-day' : '') + (tk.weekend ? ' is-weekend' : '')
+                    + (tk.today ? ' is-today' : '') + (tk.red ? ' is-red' : '');
+                var style = 'left:' + tk.left + '%;width:' + tk.width + '%';
+                var inner = '<b>' + esc(tk.label) + '</b><small>' + (tk.sub ? esc(tk.sub) : '&nbsp;') + '</small>';
+                return state.mode === 'year'
+                    ? '<button type="button" class="' + cls + '" style="' + style + '" data-month="' + tk.month + '" title="Lihat ' + esc(W.BULAN_PANJANG[tk.month]) + ' per hari">' + inner + '</button>'
+                    : '<button type="button" class="' + cls + '" style="' + style + '" data-date="' + tk.date + '" title="' + esc(fmt(tk.date) + (tk.liburName ? ' · ' + tk.liburName : '')) + '">' + inner + '</button>';
+            }).join('')
+            + (todayIn ? '<span class="rt-today-badge" style="left:' + todayLeft + '%">Hari ini</span>' : '')
+            + '<div class="rt-hover"></div><span class="rt-hover-label"></span>'
+            + '</div></div>';
+
+        var bg = ticks.map(function (tk) {
+            return '<div class="rt-bg' + (tk.qStart ? ' q-start' : '') + (tk.qAlt ? ' q-alt' : '') + (tk.weekend ? ' is-weekend' : '') + '" style="left:' + tk.left + '%;width:' + tk.width + '%"></div>';
+        }).join('') + (todayIn ? '<div class="rt-today" style="left:' + todayLeft + '%"></div>' : '') + '<div class="rt-hover"></div>';
+
+        // musim hatched behind every other row, so it shows which promo / event falls in which season
+        var shade = '';
+        if (state.musimShade && !state.hidden.musim) {
+            shade = visibleItems().filter(function (it) {
+                return it.lane === 'musim' && moment(it.end).isSameOrAfter(R.from) && moment(it.start).isSameOrBefore(R.to);
+            }).map(function (it) {
+                var s = moment.max(moment(it.start), R.from), e = moment.min(moment(it.end), R.to);
+                return '<div class="rt-season" style="left:' + pct(s) + '%;width:' + ((e.diff(s, 'days') + 1) / N * 100) + '%;' + seasonStyle(it, false) + '"></div>';
+            }).join('');
+        }
+
+        var lanes = LANES.filter(function (l) { return !state.hidden[l.key]; });
+        var body = lanes.map(function (l) {
+            // tint laid over the opaque surface, because the label column is sticky
+            var tint = hexA(l.color, .14);
+            return '<div class="rt-row"><div class="rt-label" style="background-image:linear-gradient(' + tint + ',' + tint + ')"><div class="rt-label-name">' + esc(l.name) + '</div>'
+                + '<div class="rt-label-sub" data-sub="' + l.key + '">' + esc(l.sub) + '</div>'
+                + (l.key === 'hari' && state.mode === 'year'
+                    ? '<button type="button" class="btn btn-link btn-sm p-0 rt-hari-toggle" style="font-size:.75rem">' + (state.hariAll ? 'Ringkas' : 'Tampilkan semua nama') + '</button>' : '')
+                + (l.key === 'musim'
+                    ? '<button type="button" class="btn btn-link btn-sm p-0 rt-shade-toggle" style="font-size:.75rem">' + (state.musimShade ? 'Matikan arsiran' : 'Arsir semua musim') + '</button>' : '')
+                + '</div>'
+                + '<div class="rt-track rt-pick" data-lane="' + l.key + '">' + bg + (l.key === 'musim' ? '' : shade) + '</div></div>';
+        }).join('');
+        $('#rtTimeline').html(head + (body || '<div class="wf-empty">Semua baris disembunyikan.</div>'));
+
+        var TW = $('#rtTimeline .rt-track[data-lane]').first().width() || 0;
+        if (!TW) return;
+        var items = visibleItems();
+        lanes.forEach(function (l) {
+            var $track = $('#rtTimeline .rt-track[data-lane="' + l.key + '"]');
+            if (l.key === 'konten') { placeKonten($track, ticks, R, TW); return; }
+            var list = items.filter(function (it) {
+                return it.lane === l.key && moment(it.end).isSameOrAfter(R.from) && moment(it.start).isSameOrBefore(R.to);
+            });
+            $('#rtTimeline [data-sub="' + l.key + '"]').text(list.length ? list.length + ' item' : l.sub);
+            // compact year view: only libur nasional keep their name; the other hari penting are small coloured blocks
+            // (name on hover) packed in their own rows on top, so the named ones below stay readable
+            function isBare(it) { return l.key === 'hari' && state.mode === 'year' && !state.hariAll && KAT_UTAMA.indexOf(it.sub) === -1; }
+            var BARE_H = 22, ROW_H = 30;
+            var bareRows = [], rowsEnd = [], html = '';
+            list.filter(isBare).concat(list.filter(function (it) { return !isBare(it); })).forEach(function (it) {
+                var s = moment.max(moment(it.start), R.from), e = moment.min(moment(it.end), R.to);
+                var left = pct(s) / 100 * TW, right = (pct(e) + 100 / N) / 100 * TW, w = right - left;
+                var bare = isBare(it);
+                var code = it.brand ? (BRAND_CODE[it.brand] || brandCode(it.brand)) : '';
+                var tag = programTag(it);
+                var lw = bare ? 0 : textWidth(it.title) + 17 + (code ? textWidth(code) + 14 : 0) + (tag ? textWidth(tag) + 14 : 0);
+                var single = it.start === it.end;
+                var kind, boxL = left, boxW = w, occS, occE;
+                if (bare) {
+                    kind = 'sq'; boxW = Math.max(w, 6); occS = left; occE = left + boxW;
+                } else if (w >= lw + 16) {
+                    kind = 'in'; occS = left; occE = right;
+                } else if (single) {
+                    // one day: a tag sized to its name, starting on that day (ending on it near the right edge)
+                    kind = 'in'; boxW = lw + 16;
+                    if (left + boxW > TW) boxL = right - boxW;
+                    occS = boxL; occE = boxL + boxW;
+                } else {
+                    kind = 'out'; occS = left; occE = right + 6 + lw;
+                    if (occE > TW) { kind = 'out-left'; occS = left - 6 - lw; occE = right; }
+                }
+                var rowsOf = bare ? bareRows : rowsEnd, row = 0;
+                while (row < rowsOf.length && rowsOf[row] + (bare ? 1 : 6) > occS) row++;
+                // small blocks: at most 2 rows, the rest may touch (the name is in the tooltip anyway)
+                if (bare && row > 1) row = rowsOf[0] <= rowsOf[1] ? 0 : 1;
+                rowsOf[row] = occE;
+                var top = 8 + (bare ? row * BARE_H : bareRows.length * BARE_H + row * ROW_H);
+                var lbl = bare ? '' : '<span class="rt-lbl"><i class="' + iconOf(it) + ' rt-ico" aria-hidden="true"></i>' + (code ? '<span class="rt-code" style="background:' + hexA(BRAND_COLOR[it.brand] || '#6b7280', .3) + '" title="' + esc(it.brand) + '">' + esc(code) + '</span>' : '') + esc(it.title) + (tag ? '<span class="rt-code rt-status">' + esc(tag) + '</span>' : '') + '</span>';
+                var tip = it.title + ' · ' + fmtRange(it.start, it.end) + (it.brand ? ' · ' + it.brand : '');
+                var cls = 'rt-item rt-bar' + (it.lane === 'program' && ['draft', 'diajukan', 'ditolak'].indexOf(it.status) !== -1 ? ' rt-tentative' : '') + (kind === 'sq' ? ' rt-sq' : '') + (kind === 'out' ? ' rt-out' : '') + (kind === 'out-left' ? ' rt-out-left' : '')
+                    + (moment(it.start).isBefore(R.from) ? ' cut-l' : '') + (moment(it.end).isAfter(R.to) || it.open_end ? ' cut-r' : '');
+                var fill = kind === 'sq' ? 'background:' + esc(colorOf(it)) + ';border-color:' + esc(colorOf(it))
+                    : 'background:' + hexA(colorOf(it), .2) + ';border-color:' + hexA(colorOf(it), .45);
+                html += '<button type="button" class="' + cls + '" style="left:' + boxL + 'px;width:' + Math.max(boxW - 2, 4) + 'px;top:' + top + 'px;' + fill + '"'
+                    + ' data-key="' + esc(it.key) + '" title="' + esc(tip) + '"' + (bare ? ' aria-label="' + esc(tip) + '"' : '') + '>' + lbl + '</button>';
+            });
+            var h = bareRows.length * BARE_H + rowsEnd.length * ROW_H;
+            $track.css('height', (Math.max(h, ROW_H) + 12) + 'px').append(html || '<span class="rt-empty-lane">Belum ada</span>');
+        });
+    }
+
+    function placeKonten($track, ticks, R, TW) {
+        var counts = ticks.map(function () { return { n: 0, p: 0 }; });
+        var N = R.to.diff(R.from, 'days') + 1;
+        (data.konten || []).forEach(function (c) {
+            if (state.brand && c.b.length && c.b.indexOf(state.brand) === -1) return;
+            var d = moment(c.d);
+            if (d.isBefore(R.from) || d.isAfter(R.to)) return;
+            var i = state.mode === 'year' ? d.month() : d.date() - 1;
+            counts[i].n++; counts[i].p += c.p;
+        });
+        var max = Math.max.apply(null, counts.map(function (c) { return c.n; }).concat([1]));
+        var total = counts.reduce(function (s, c) { return s + c.n; }, 0);
+        $('#rtTimeline [data-sub="konten"]').text(total + ' konten' + (state.brand ? ' · ' + state.brand : ''));
+        var html = ticks.map(function (tk, i) {
+            var c = counts[i];
+            if (!c.n) return state.mode === 'year'
+                ? '<div class="rt-kcell" style="left:' + tk.left + '%;width:calc(' + tk.width + '% - 4px)"><small class="wf-muted">kosong</small></div>' : '';
+            var bgc = 'rgba(100,116,139,' + (0.1 + 0.35 * c.n / max).toFixed(2) + ')';
+            var inner = state.mode === 'year' ? '<b>' + c.n + '</b><small>' + c.p + ' terbit</small>' : '<b>' + c.n + '</b>';
+            return '<div class="rt-kcell" style="left:' + tk.left + '%;width:calc(' + tk.width + '% - 4px);background:' + bgc + '" title="' + c.n + ' konten, ' + c.p + ' sudah terbit">' + inner + '</div>';
+        }).join('');
+        $track.css('height', '52px').append(html);
+    }
+
+    $('#rtTimeline').on('click', '.rt-hari-toggle', function () { state.hariAll = !state.hariAll; saveState(); renderTimeline(); });
+    $('#rtTimeline').on('click', '.rt-shade-toggle', function () { state.musimShade = !state.musimShade; saveState(); renderTimeline(); });
+    // pointing at a musim hatches its range across every row (the seasons overlap too much to hatch them all by default)
+    $('#rtTimeline').on('mouseenter', '.rt-track[data-lane="musim"] .rt-item', function () {
+        var it = byKey[$(this).data('key')];
+        if (!it) return;
+        var R = range(), N = R.to.diff(R.from, 'days') + 1;
+        var s = moment.max(moment(it.start), R.from), e = moment.min(moment(it.end), R.to);
+        var css = 'left:' + (s.diff(R.from, 'days') / N * 100) + '%;width:' + ((e.diff(s, 'days') + 1) / N * 100) + '%';
+        $('#rtTimeline .rt-track[data-lane]:not([data-lane="musim"])').append('<div class="rt-season is-hover" style="' + css + ';' + seasonStyle(it, true) + '"></div>');
+    });
+    $('#rtTimeline').on('mouseleave', '.rt-track[data-lane="musim"] .rt-item', function () { $('#rtTimeline .rt-season.is-hover').remove(); });
+    $('#rtTimeline').on('click', 'button.rt-tick[data-month]', function () { state.mode = 'month'; state.month = +$(this).data('month'); saveState(); refresh(); });
+    $('#rtTimeline').on('click', 'button.rt-tick[data-date]', function (e) { e.stopPropagation(); openDayMenu(String($(this).data('date')), e); });
+    $('#rtTimeline').on('click', '.rt-item', function (e) { e.stopPropagation(); openDetail(byKey[$(this).data('key')]); });
+    $('#rtTimeline').on('click', '.rt-pick', function (e) {
+        if ($(e.target).closest('.rt-item, .rt-hari-toggle, .rt-shade-toggle').length) return;
+        e.stopPropagation();
+        openDayMenu(dateAt(this, e.pageX), e);
+    });
+
+    // ---------- hover: the whole day column under the cursor is highlighted (+ the date in the year view)
+    function dateAt(track, pageX) {
+        var R = range(), N = R.to.diff(R.from, 'days') + 1;
+        var idx = Math.floor((pageX - $(track).offset().left) / $(track).width() * N);
+        return R.from.clone().add(Math.min(Math.max(idx, 0), N - 1), 'days').format('YYYY-MM-DD');
+    }
+    $('#rtTimeline').on('mousemove', '.rt-track', function (e) {
+        var R = range(), N = R.to.diff(R.from, 'days') + 1, d = dateAt(this, e.pageX);
+        var left = moment(d).diff(R.from, 'days') / N * 100;
+        $('#rtTimeline .rt-hover').css({ left: left + '%', width: (100 / N) + '%' }).show();
+        if (state.mode === 'year') {
+            var m = moment(d);
+            $('#rtTimeline .rt-hover-label').text(HARI_SINGKAT[m.day()] + ', ' + m.date() + ' ' + W.BULAN[m.month()]).css('left', (left + 50 / N) + '%').show();
+        }
+    });
+    $('#rtTimeline').on('mouseleave', function () { $('#rtTimeline .rt-hover, #rtTimeline .rt-hover-label').hide(); });
+
+    // ---------- day menu: what is on that date + add buttons (each only for the roles that may do it)
+    var $menu = $('<div class="rt-menu" role="dialog" aria-label="Tanggal" style="display:none"></div>').appendTo('body');
+    function menuBtn(cls, icon, color, text, href) {
+        var inner = '<i class="' + icon + '" style="background:' + hexA(color, .16) + ';color:' + color + '"></i>' + esc(text);
+        return href ? '<a class="rt-menu-btn" href="' + esc(href) + '">' + inner + '</a>' : '<button type="button" class="rt-menu-btn ' + cls + '">' + inner + '</button>';
+    }
+    function openDayMenu(date, e) {
+        var m = moment(date), q = $.param({ new: 1, tanggal: date });
+        var all = visibleItems().filter(function (it) { return !state.hidden[it.lane] && it.start <= date && it.end >= date; });
+        var musim = all.filter(function (it) { return it.lane === 'musim'; });
+        var onDay = all.filter(function (it) { return it.lane !== 'musim'; });
+        var html = '<div class="rt-menu-head">' + esc(W.dayTitle(m)) + '</div>';
+        if (musim.length) {
+            html += '<div class="rt-menu-sub">Musim</div>' + musim.map(function (it) {
+                return '<button type="button" class="rt-menu-btn rt-menu-item" data-key="' + esc(it.key) + '"><i class="fas fa-cloud-sun" style="background:' + hexA(musimColor(it), .18) + ';color:' + musimColor(it) + '"></i>'
+                    + '<span class="text-truncate">' + esc(it.title) + '</span></button>';
+            }).join('');
+        }
+        if (onDay.length) {
+            html += '<div class="rt-menu-sub">Di tanggal ini</div>' + onDay.slice(0, 6).map(function (it) {
+                return '<button type="button" class="rt-menu-btn rt-menu-item" data-key="' + esc(it.key) + '"><i class="' + iconOf(it) + '" style="background:' + hexA(colorOf(it), .18) + ';color:' + colorOf(it) + '"></i>'
+                    + '<span class="text-truncate">' + esc(it.title) + '</span></button>';
+            }).join('') + (onDay.length > 6 ? '<div class="rt-menu-sub">+' + (onDay.length - 6) + ' lainnya</div>' : '');
+        }
+        var add = '';
+        if (CAN_MANAGE) {
+            add += menuBtn('rt-add-hari', 'fas fa-star', LANE_BY_KEY.hari.color, 'Tambah Hari Penting');
+            add += menuBtn('rt-add-kegiatan', 'fas fa-hospital', LANE_BY_KEY.kegiatan.color, 'Tambah Kegiatan Klinik');
+            add += menuBtn('rt-add-musim', 'fas fa-cloud-sun', NEUTRAL, 'Tambah Musim');
+        }
+        if (CAN_PROGRAM_ADD) add += menuBtn('', 'fas fa-bullseye', NEUTRAL, 'Tambah Program', ROUTES.program + '?' + q);
+        if (CAN_MKT) add += menuBtn('', 'fas fa-percent', LANE_BY_KEY.promo.color, 'Tambah Promo', ROUTES.promo + '?' + q);
+        add += menuBtn('', 'fas fa-flag', LANE_BY_KEY.event.color, 'Tambah Event', ROUTES.events + '?' + q);
+        if (CAN_MKT) add += menuBtn('', 'fas fa-image', NEUTRAL, 'Buat Konten', ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: date, judul: '' }));
+        html += '<div class="rt-menu-sep"></div>' + add;
+        if (state.mode === 'year') html += '<div class="rt-menu-sep"></div>' + menuBtn('rt-zoom', 'fas fa-search-plus', '#495057', 'Lihat ' + W.BULAN_PANJANG[m.month()] + ' per hari');
+        $menu.html(html).data('date', date).show();
+        // keep it inside the window
+        var w = $menu.outerWidth(), h = $menu.outerHeight();
+        var x = Math.min(e.pageX + 4, $(window).scrollLeft() + $(window).width() - w - 8);
+        var y = e.pageY + 8;
+        if (y + h > $(window).scrollTop() + $(window).height() - 8) y = Math.max(e.pageY - h - 8, $(window).scrollTop() + 8);
+        $menu.css({ left: x, top: y });
+    }
+    function closeMenu() { $menu.hide(); }
+    $(document).on('click', function (e) { if (!$(e.target).closest('.rt-menu').length) closeMenu(); });
+    $(document).on('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
+    $(window).on('resize', closeMenu);
+    $('.rt-scroll').on('scroll', closeMenu);
+    $menu.on('click', '.rt-menu-item', function () { closeMenu(); openDetail(byKey[$(this).data('key')]); });
+    $menu.on('click', '.rt-add-hari', function () { closeMenu(); openForm(null, $menu.data('date'), null); });
+    $menu.on('click', '.rt-add-kegiatan', function () { closeMenu(); openForm(null, $menu.data('date'), 'Kegiatan Klinik'); });
+    $menu.on('click', '.rt-add-musim', function () { closeMenu(); openForm(null, $menu.data('date'), 'Musim'); });
+    $menu.on('click', '.rt-zoom', function () {
+        var m = moment($menu.data('date'));
+        closeMenu(); state.mode = 'month'; state.month = m.month(); state.year = m.year(); saveState(); refresh();
+    });
+
+    /** Dates covered by a "Libur Nasional" hari penting (red dates, like a printed calendar), with its name. */
+    function liburDates() {
+        var out = {};
+        (data ? data.items : []).forEach(function (it) {
+            if (it.lane !== 'hari' || KAT_UTAMA.indexOf(it.sub) === -1) return;
+            for (var d = moment(it.start); d.isSameOrBefore(it.end); d.add(1, 'day')) {
+                var k = d.format('YYYY-MM-DD');
+                out[k] = out[k] ? out[k] + ', ' + it.title : it.title;
+            }
+        });
+        return out;
+    }
+    var resizeTimer = null;
+    $(window).on('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (data) renderTimeline(); }, 150); });
+
+    // ---------- detail
+    function openDetail(it) {
+        if (!it) return;
+        var lane = LANE_BY_KEY[it.lane] || { name: '' };
+        $('#rtDetailTitle').text(it.title);
+        var rows = [
+            ['Jenis', '<span style="background:' + hexA(colorOf(it), .2) + ';padding:1px 8px;border-radius:4px">' + esc(lane.name) + (it.sub ? ' · ' + esc(it.sub) : '') + '</span>'],
+            ['Tanggal', esc(fmtRange(it.start, it.end)) + (it.open_end ? ' <small class="wf-muted">(tanpa tanggal selesai)</small>' : '')],
+            ['Klinik', esc(it.klinik || it.brand || 'Semua klinik')]
+        ];
+        if (it.lane === 'program') {
+            rows.push(['Status', esc(it.status_label || it.status) + (it.capaian !== null && it.capaian !== undefined ? ' · capaian ' + it.capaian + '%' : '')]);
+            if (it.pic) rows.push(['PIC', esc(it.pic)]);
+            rows.push(['Anggaran', 'Rp ' + Number(it.anggaran || 0).toLocaleString('id-ID')]);
+            (it.targets || []).forEach(function (t) {
+                var real = t.realisasi === null || t.realisasi === undefined ? '–' : Number(t.realisasi).toLocaleString('id-ID');
+                rows.push([esc(t.nama), real + ' / ' + Number(t.target).toLocaleString('id-ID') + ' ' + esc(t.satuan || '') + (t.persen !== null ? ' (' + t.persen + '%)' : '')]);
+            });
+        }
+        if (it.lane === 'event') {
+            if (it.lokasi) rows.push(['Lokasi', esc(it.lokasi)]);
+            if (it.target_market) rows.push(['Target', esc(it.target_market)]);
+            rows.push(['Proposal', it.ada_proposal ? 'Ada' : '<span class="wf-muted">Belum ada</span>']);
+            rows.push(['Laporan', it.ada_laporan ? 'Ada' : '<span class="wf-muted">Belum ada</span>']);
+        }
+        if (it.hp) {
+            rows.push(['Berulang', it.hp.berulang_tahunan ? 'Tiap tahun' : 'Tidak']);
+            rows.push(['Pengingat', it.hp.ingatkan_hari > 0 ? 'Sejak H-' + it.hp.ingatkan_hari : 'Hanya hari-H']);
+            if (it.hp.created_by) rows.push(['Dibuat oleh', esc(it.hp.created_by)]);
+        }
+        $('#rtDetailBody').html('<table class="table table-sm table-borderless mb-2">' + rows.map(function (r) {
+            return '<tr><td class="wf-muted" style="width:110px">' + r[0] + '</td><td>' + r[1] + '</td></tr>';
+        }).join('') + '</table>'
+            + (it.description ? '<div class="wf-muted small mb-1">Keterangan</div><div class="rt-desc">' + esc(it.description) + '</div>' : ''));
+
+        var act = '';
+        if (it.hp && CAN_MANAGE) {
+            act += '<button type="button" class="btn btn-outline-danger mr-auto" id="rtDelete"><i class="fas fa-trash mr-1"></i>Hapus</button>'
+                + '<button type="button" class="btn btn-outline-secondary" id="rtEdit"><i class="fas fa-pen mr-1"></i>Edit</button>';
+            if (it.lane === 'hari' && CAN_MKT) {
+                act += '<a class="btn btn-outline-primary" href="' + esc(ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: it.start, judul: it.title })) + '"><i class="fas fa-calendar-plus mr-1"></i>Buat Konten</a>';
+            }
+        }
+        if (it.url) act += '<a class="btn btn-primary" href="' + esc(it.url) + '">Buka ' + esc(lane.name) + ' <i class="fas fa-arrow-right ml-1"></i></a>';
+        if (!act) act = '<button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>';
+        $('#rtDetailActions').html(act).data('it', it);
+        $('#rtDetail').modal('show');
+    }
+
+    refresh();
+
+    // ---------- tambah / edit (Hari Penting endpoints)
+    function openForm() {}
+    if (!CAN_MANAGE) return;
+
+    var $form = $('#rtFormEl');
+    openForm = function (p, date, kategori) {
+        $form[0].reset();
+        $form.find('[name=id]').val(p ? p.id : '');
+        var kat = p ? p.kategori : kategori;
+        var isKlinik = KAT_KLINIK.indexOf(kat) !== -1;
+        $('#rtFormTitle').text((p ? 'Edit ' : 'Tambah ') + (isKlinik ? 'Kegiatan Klinik' : kat === 'Musim' ? 'Musim' : 'Hari Penting'));
+        $form.find('[name=kategori]').each(function () { this.checked = this.value === kat; });
+        if (p) {
+            $form.find('[name=title]').val(p.title);
+            $form.find('[name=brand]').val(p.brand || '');
+            $form.find('[name=start_date]').val(p.start_date);
+            $form.find('[name=end_date]').val(p.end_date || '');
+            $form.find('[name=ingatkan_hari]').val(p.ingatkan_hari);
+            $('#rtBerulang').prop('checked', !!p.berulang_tahunan);
+            $form.find('[name=description]').val(p.description || '');
+        } else {
+            if (date) $form.find('[name=start_date]').val(date);
+            if (state.brand) $form.find('[name=brand]').val(state.brand);
+            $form.find('[name=ingatkan_hari]').val(isKlinik ? 3 : kat === 'Musim' ? 30 : 7);
+        }
+        $('#rtForm').modal('show');
+    };
+    $('#rtAddKegiatan').on('click', function () { openForm(null, null, 'Kegiatan Klinik'); });
+    $('#rtAddHari').on('click', function () { openForm(null, null, null); });
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+        var id = $form.find('[name=id]').val();
+        var payload = $form.serializeArray().filter(function (f) { return f.name !== 'id'; });
+        if (!$('#rtBerulang').is(':checked')) payload.push({ name: 'berulang_tahunan', value: 0 });
+        if (id) payload.push({ name: '_method', value: 'PUT' });
+        $('#rtSave').prop('disabled', true);
+        $.post(id ? ROUTES.hpBase + '/' + id : ROUTES.hpStore, $.param(payload))
+            .done(function () {
+                $('#rtForm').modal('hide');
+                W.toast(id ? 'Perubahan disimpan' : 'Ditambahkan ke kalender');
+                refresh(true);
+            })
+            .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Gagal menyimpan'), 'error'); })
+            .always(function () { $('#rtSave').prop('disabled', false); });
+    });
+
+    $('#rtDetailActions').on('click', '#rtEdit', function () {
+        var it = $('#rtDetailActions').data('it');
+        $('#rtDetail').modal('hide');
+        openForm(it.hp);
+    });
+    $('#rtDetailActions').on('click', '#rtDelete', function () {
+        var it = $('#rtDetailActions').data('it');
+        Swal.fire({
+            title: 'Hapus dari kalender?',
+            html: '<b>' + esc(it.title) + '</b>' + (it.hp.berulang_tahunan ? '<br><small>Berulang tiap tahun: semua tahun ikut terhapus.</small>' : ''),
+            icon: 'warning', showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal',
+            confirmButtonColor: '#dc3545', reverseButtons: true
+        }).then(function (r) {
+            if (!(r.isConfirmed || r.value)) return; // SweetAlert2 v9 (marketing layout) has no isConfirmed
+            $.ajax({ url: ROUTES.hpBase + '/' + it.hp.id, type: 'DELETE' })
+                .done(function () { $('#rtDetail').modal('hide'); W.toast('Dihapus'); refresh(true); })
+                .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Gagal menghapus'), 'error'); });
+        });
+    });
+});
+</script>
+@endpush

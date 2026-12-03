@@ -137,6 +137,7 @@ class ContentPlanController extends Controller
         return view('marketing.content_plan.index', [
             'users' => MarketingAccess::users(),
             'statusLabels' => self::STATUS_LABELS,
+            'programs' => self::programOptions(),
             'overdueStatuses' => self::OVERDUE_STATUSES,
             'brands' => self::brandOptions(),
             'platforms' => self::PLATFORMS,
@@ -174,7 +175,23 @@ class ContentPlanController extends Controller
             'link_publikasi.*' => 'nullable|string|max:1000',
             'catatan' => 'nullable|string',
             'assigned_to' => 'nullable|integer|exists:users,id',
+            'program_id' => 'nullable|integer|exists:marketing_programs,id',
         ];
+    }
+
+    /** Programs a content can belong to: not cancelled, not ended more than 6 months ago. */
+    public static function programOptions(): array
+    {
+        try {
+            return \App\Models\Marketing\Program::query()
+                ->where('status', '!=', 'batal')
+                ->where('tanggal_selesai', '>=', Carbon::today()->subMonths(6)->toDateString())
+                ->orderBy('tanggal_mulai')->get(['id', 'nama', 'brand', 'tanggal_mulai', 'tanggal_selesai'])
+                ->map(fn ($p) => ['id' => $p->id, 'text' => $p->nama . ' · ' . $p->brand . ' (' . $p->tanggal_mulai->translatedFormat('d M') . ' – ' . $p->tanggal_selesai->translatedFormat('d M Y') . ')'])
+                ->all();
+        } catch (\Throwable $e) {
+            return []; // program tables not migrated yet
+        }
     }
 
     protected function normalizePlanData(array $data): array
@@ -793,6 +810,10 @@ class ContentPlanController extends Controller
                     count($brands) === 1 ? reset($brands) : null
                 );
                 foreach ($occ as $o) {
+                    // a musim (weeks long) would fill every day header; it is shown in Rencana Tahunan
+                    if ($o['model']->kategori === \App\Models\Marketing\HariPenting::MUSIM) {
+                        continue;
+                    }
                     $p = HariPentingController::present($o);
                     // a multi-day event is listed on each of its days inside the week
                     for ($d = $o['start']->copy(); $d->lte($o['end']); $d->addDay()) {

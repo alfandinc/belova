@@ -17,6 +17,7 @@ class ContentPlan extends Model
     protected $fillable = [
         'judul',
         'brand',
+        'program_id', // Program Marketing this content belongs to (optional)
         'deskripsi',
         'caption',
         'mention',

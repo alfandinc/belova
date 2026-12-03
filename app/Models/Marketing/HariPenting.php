@@ -17,12 +17,18 @@ class HariPenting extends Model
 
     protected $table = 'marketing_hari_pentings';
 
+    public const MUSIM = 'Musim';
+
     public const KATEGORI = [
         'Libur Nasional' => '#dc3545',
         'Hari Nasional' => '#e8590c',
         'Hari Kesehatan' => '#16a34a',
         'Momen Promo' => '#db2777',
         'Event Internal' => '#4e73df',
+        // clinic operations (tutup/libur klinik, rapat, pelatihan, servis alat, akreditasi): lane "Kegiatan Klinik" of Rencana Tahunan
+        'Kegiatan Klinik' => '#475569',
+        // weeks-long periods (Ramadan, libur sekolah, musim haji, Nataru…): lane "Musim" of Rencana Tahunan
+        self::MUSIM => '#64748b',
         'Lainnya' => '#6b7280',
     ];
 
@@ -128,7 +134,10 @@ class HariPenting extends Model
         $maxLead = (int) (static::query()->max('ingatkan_hari') ?? 0);
         $all = static::occurrencesBetween($today, $today->copy()->addDays(max($maxLead, 0)));
 
-        $todayList = $all->filter(fn ($o) => $o['start']->lte($today) && $o['end']->gte($today))->values();
+        // a musim lasts weeks: only its first day counts as "hari ini", not every day of it
+        $todayList = $all->filter(fn ($o) => $o['model']->kategori === self::MUSIM
+            ? $o['start']->equalTo($today)
+            : $o['start']->lte($today) && $o['end']->gte($today))->values();
         $soon = $all->filter(function ($o) use ($today) {
             $lead = (int) $o['model']->ingatkan_hari;
 

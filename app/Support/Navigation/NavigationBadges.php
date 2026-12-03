@@ -76,6 +76,21 @@ class NavigationBadges
             });
         }
 
+        // Program Marketing: approvers see programs waiting for ACC, Marketing sees rejected ones to revise
+        if ($user->hasAnyRole(\App\Models\Marketing\Program::VIEWER_ROLES)) {
+            $counts['program_action'] = $this->safe(function () use ($user) {
+                $n = 0;
+                if (\App\Models\Marketing\Program::isApprover($user)) {
+                    $n += \App\Models\Marketing\Program::where('status', 'diajukan')->count();
+                }
+                if (\App\Support\Marketing\MarketingAccess::isMarketing($user)) {
+                    $n += \App\Models\Marketing\Program::where('status', 'ditolak')->count();
+                }
+
+                return $n;
+            });
+        }
+
         if ($user->hasAnyRole(['Hrd', 'Manager', 'Head Manager', 'Employee', 'Admin'])) {
             $counts['kemitraan_soon'] = $this->safe(fn () => \App\Models\Workdoc\Kemitraan::whereNotNull('end_date')
                 ->whereDate('end_date', '<=', Carbon::today()->addDays(183))

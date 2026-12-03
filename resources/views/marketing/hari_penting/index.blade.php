@@ -365,7 +365,7 @@ $(function () {
             icon: 'warning', showCancelButton: true, confirmButtonText: 'Ya, hapus', cancelButtonText: 'Batal',
             confirmButtonColor: '#dc3545', reverseButtons: true
         }).then(function (r) {
-            if (!r.isConfirmed) return;
+            if (!(r.isConfirmed || r.value)) return; // SweetAlert2 v9 (marketing layout) has no isConfirmed
             $.ajax({ url: ROUTES.base + '/' + p.id, type: 'DELETE' })
                 .done(function () { $('#modalHpDetail').modal('hide'); W.toast('Hari penting dihapus'); refreshAll(); })
                 .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Gagal menghapus'), 'error'); });

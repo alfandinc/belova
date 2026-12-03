@@ -17,7 +17,7 @@ class ImportHariPenting2027 extends Command
 {
     protected $signature = 'hari-penting:import-2027 {--dry-run : Tampilkan saja, tidak menyimpan}';
 
-    protected $description = 'Input hari penting 2027 (hari kesehatan, libur nasional & cuti bersama, momen promo)';
+    protected $description = 'Input hari penting 2027 (hari kesehatan, libur nasional & cuti bersama, momen promo, musim)';
 
     private const DENTAL = 'Belova Dental Care';
     private const SKIN = 'Belova Skin';
@@ -32,6 +32,7 @@ class ImportHariPenting2027 extends Command
         $lib = 'Libur Nasional';
         $promo = 'Momen Promo';
         $int = 'Event Internal';
+        $musim = HariPenting::MUSIM;
 
         return [
             // ---- Hari kesehatan (tanggal tetap → berulang tiap tahun)
@@ -127,6 +128,20 @@ class ImportHariPenting2027 extends Command
             ['2027-10-10', null, 'Promo Tanggal Kembar 10.10', $promo, true, 7, null, null],
             ['2027-11-11', null, 'Promo Tanggal Kembar 11.11', $promo, true, 7, null, null],
             ['2027-12-12', null, 'Promo Tanggal Kembar 12.12 (Harbolnas)', $promo, true, 14, null, null],
+
+            // ---- Musim (Rencana Tahunan, added 2026-12-03). Hijriah & school dates are estimates:
+            //      the team adjusts them once Kemenag / Dinas Pendidikan Jateng publish the official dates.
+            ['2026-12-20', '2027-01-05', 'Musim Natal & Tahun Baru (Nataru)', $musim, true, 14, null, 'Libur akhir tahun: banyak acara keluarga & pesta, sebagian pasien pergi liburan.'],
+            ['2026-12-19', '2027-01-03', 'Libur sekolah semester ganjil', $musim, false, 21, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027.'],
+            ['2027-02-08', '2027-03-09', 'Ramadan 1448 H', $musim, false, 30, null, 'Perkiraan — awal puasa menunggu sidang isbat. Jam kunjungan pasien bergeser; siapkan promo Ramadan & paket glowing menjelang Lebaran.'],
+            ['2027-03-01', '2027-03-09', 'Musim THR', $musim, false, 21, null, 'Perkiraan — THR cair paling lambat H-7 Lebaran. Daya beli naik: momen paket perawatan sebelum Lebaran.'],
+            ['2027-03-03', '2027-03-17', 'Musim Lebaran & mudik', $musim, false, 30, null, 'Perkiraan H-7 s.d. H+7 Idul Fitri (10–11 Mar). Banyak pasien & karyawan mudik: atur jadwal operasional dan konten.'],
+            ['2027-03-12', '2027-06-05', 'Musim nikah (Syawal – Dzulhijjah)', $musim, false, 30, null, 'Perkiraan Syawal s.d. Dzulhijjah 1448 H. Momen paket perawatan pra-nikah untuk pengantin & keluarga.'],
+            ['2027-04-12', '2027-06-25', 'Musim haji', $musim, false, 30, null, 'Perkiraan keberangkatan s.d. kepulangan jamaah (Idul Adha 17 Mei). Cek jadwal resmi Kemenag. Momen pemeriksaan kesehatan pra-haji.'],
+            ['2027-06-26', '2027-07-11', 'Libur sekolah semester genap', $musim, false, 30, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027. Anak & pelajar punya waktu luang (perawatan gigi anak, kulit remaja).'],
+            ['2027-07-01', '2027-07-31', 'Tahun ajaran baru', $musim, true, 14, null, 'Masuk sekolah / kuliah. Momen cek gigi anak & promo pelajar.'],
+            ['2027-09-09', '2027-12-12', 'Musim belanja online (9.9 – 12.12)', $musim, true, 14, null, 'Rangkaian promo tanggal kembar e-commerce: 9.9, 10.10, 11.11, 12.12.'],
+            ['2027-12-18', '2028-01-02', 'Libur sekolah semester ganjil', $musim, false, 21, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2027/2028.'],
         ];
     }
 

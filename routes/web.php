@@ -364,6 +364,28 @@ Route::get('/belova-mengaji/history', [BelovaMengajiController::class, 'history'
 Route::get('/belova-mengaji/export/pdf', [BelovaMengajiController::class, 'exportPdf'])->middleware('auth')->name('belova.mengaji.export.pdf');
 Route::get('/belova-mengaji/export/excel', [BelovaMengajiController::class, 'exportExcel'])->middleware('auth')->name('belova.mengaji.export.excel');
 
+// Program Marketing: Marketing/Admin make & run, Manager/Head Manager/Ceo approve (roles checked in the controller)
+Route::middleware('auth')->prefix('marketing/program')->name('marketing.program.')->controller(\App\Http\Controllers\Marketing\ProgramController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/data', 'data')->name('data');
+    Route::get('/options', 'options')->name('options');
+    Route::post('/', 'store')->name('store');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+    Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+    Route::post('/{id}/hasil', 'hasil')->whereNumber('id')->name('hasil');
+    Route::get('/{id}/proposal', 'downloadProposal')->whereNumber('id')->name('proposal');
+    Route::post('/{id}/proposal', 'uploadProposal')->whereNumber('id')->name('proposal.upload');
+    Route::delete('/{id}/proposal', 'deleteProposal')->whereNumber('id')->name('proposal.delete');
+    Route::post('/{id}/{action}', 'transition')->whereNumber('id')->whereIn('action', ['ajukan', 'setujui', 'tolak', 'mulai', 'selesai', 'batal'])->name('transition');
+    Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
+});
+
+// Rencana Tahunan: 12-month timeline of hari penting, promo, events, kegiatan klinik & content count - every logged-in user may look
+Route::middleware('auth')->prefix('rencana-tahunan')->name('rencana-tahunan.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Marketing\RencanaTahunanController::class, 'index'])->name('index');
+    Route::get('/data', [\App\Http\Controllers\Marketing\RencanaTahunanController::class, 'data'])->name('data');
+});
+
 // Events module (main menu "Events"): event list, patients per event and event billing - open to every logged-in user
 Route::middleware('auth')->prefix('events')->name('events.')->group(function () {
     Route::get('/', [\App\Http\Controllers\EventsController::class, 'index'])->name('index');

@@ -204,7 +204,7 @@ class EventsController extends Controller
      * - an event-type visit (jenis_kunjungan 4) at the event's klinik during the event, not tied to another event
      *   (same fallback event billing uses for such visits).
      */
-    private function eventVisitsQuery(MarketingEvent $event): Builder
+    public function eventVisitsQuery(MarketingEvent $event): Builder
     {
         $eventMorph = $event->getMorphClass();
 

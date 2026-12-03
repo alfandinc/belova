@@ -1856,6 +1856,13 @@ $(function () {
         $planModal.modal('show');
     }
 
+    /** Program Marketing of the content; one that is no longer in the list (old / cancelled) stays selectable. */
+    function setProgram(id) {
+        var $s = $('#program_id');
+        if (id && !$s.find('option[value="' + id + '"]').length) $s.append(new Option('Program #' + id, id));
+        $s.val(id ? String(id) : '').trigger('change.select2');
+    }
+
     function fillPlanForm(p) {
         $('#judul').val(p.judul || '');
         var pub = p.tanggal_publish ? moment(p.tanggal_publish) : null;
@@ -1867,6 +1874,7 @@ $(function () {
         $('#platform').val(p.platform || []).trigger('change.select2');
         $('#jenis_konten').val(p.jenis_konten || []).trigger('change.select2');
         $('#konten_pilar').val(p.konten_pilar || '').trigger('change.select2');
+        setProgram(p.program_id);
         $('#caption').val(p.caption || '');
         $('#mention').val(p.mention || '');
         $('#link_referensi').val(p.link_referensi || '');
@@ -3316,6 +3324,8 @@ $(function () {
     if (params.get('new') && CAN_MANAGE) {
         var newDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('tanggal') || '') ? params.get('tanggal') : null;
         prepareNewPlan({ date: newDate, judul: params.get('judul') || '' });
+        // from a Program Marketing ("Buat konten untuk program ini")
+        if (/^\d+$/.test(params.get('program') || '')) setProgram(params.get('program'));
     }
     if (params.get('from_design') && CAN_MANAGE) {
         $.getJSON(ROUTES.designPage + '/' + encodeURIComponent(params.get('from_design'))).done(function (d) {

@@ -185,7 +185,7 @@
                 confirmButtonText: 'Lihat kalender',
                 cancelButtonText: 'Tutup',
                 width: 600
-            }).then(function (r) { if (r.isConfirmed) window.location.href = @json(url('/marketing/hari-penting')); });
+            }).then(function (r) { if (r.isConfirmed || r.value) window.location.href = @json(url('/marketing/hari-penting')); });
         });
         </script>
     @endif

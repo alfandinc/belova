@@ -189,6 +189,15 @@
             $('#promoModal').modal('show');
         });
 
+        // ?new=1&tanggal=YYYY-MM-DD (from Rencana Tahunan): open the add form with the start date filled
+        (function () {
+            var q = new URLSearchParams(window.location.search);
+            if (q.get('new') !== '1') return;
+            $('#btn-add').trigger('click');
+            var tgl = q.get('tanggal') || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(tgl)) $('#promo-start').val(tgl);
+        })();
+
         // submit form (create or update)
         $('#promo-form').on('submit', function(e){
             e.preventDefault();

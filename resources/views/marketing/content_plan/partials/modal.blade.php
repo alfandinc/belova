@@ -96,6 +96,13 @@
                         @foreach($kontenPilar as $k)<option value="{{ $k }}">{{ $k }}</option>@endforeach
                       </select>
                     </div>
+                    <div class="form-group mb-0 mt-3">
+                      <label for="program_id">Program <span class="cp-optional">opsional — dihitung di target "Konten terbit"</span></label>
+                      <select class="form-control cp-select2" id="program_id" name="program_id" data-placeholder="Tidak termasuk program" data-allow-clear="1">
+                        <option value=""></option>
+                        @foreach($programs ?? [] as $pg)<option value="{{ $pg['id'] }}">{{ $pg['text'] }}</option>@endforeach
+                      </select>
+                    </div>
                   </div>
                 </div>
 

@@ -98,6 +98,8 @@ class MainNavigation
             $this->item('Dashboard', 'grid', url('/')),
             $this->item('Jadwal', 'calendar', '#', $this->badge('jadwal_unread', 'danger', 'Jadwal Anda diubah', 'jv-unread'), ['class' => 'js-open-jadwal']),
             $this->item('Daily Journal', 'book-open', $this->route('daily-journal.index'), $this->badge('daily_journal_deadline', 'warning', 'Task dengan deadline belum selesai'), ['class' => 'js-open-journal']),
+            // clinic calendar for the whole year: hari penting, promo, event, kegiatan klinik
+            $this->item('Rencana Tahunan', 'map', url('/rencana-tahunan')),
         ]);
     }
 
@@ -212,6 +214,10 @@ class MainNavigation
         $marketing = $this->can('Marketing', 'Admin', 'Finance');
 
         return $this->module('sosmed', 'Sosmed & Desain', 'instagram', [
+            // approvers (Manager / Head Manager / Ceo) see this module with only this item
+            $this->can(...\App\Models\Marketing\Program::VIEWER_ROLES)
+                ? $this->item('Program Marketing', 'target', url('/marketing/program'), $this->badge('program_action', 'warning', 'Program menunggu ACC / ditolak'))
+                : null,
             $marketing ? $this->item('Content Plan', 'layout', url('/marketing/content-plan'), $this->badge('content_scheduled', 'warning', 'Konten menunggu review')) : null,
             $marketing ? $this->item('Analisa Konten', 'bar-chart-2', url('/marketing/content-analytics')) : null,
             $this->item('Request Desain', 'pen-tool', $this->route('design-request.index'), $this->badge('design_request_action', 'warning', 'Request desain perlu tindakan')),
