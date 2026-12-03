@@ -1617,6 +1617,7 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
     Route::get('/pengajuan-dana', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'index'])->name('finance.pengajuan.index');
     Route::get('/pengajuan-dana/data', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'data'])->name('finance.pengajuan.data');
     Route::get('/pengajuan-dana/generate-kode', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'generateKode'])->name('finance.pengajuan.generate_kode');
+    Route::get('/pengajuan-dana/retur-options', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'returOptions'])->name('finance.pengajuan.retur_options');
     Route::post('/pengajuan-dana', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'store'])->name('finance.pengajuan.store');
     Route::get('/pengajuan-dana/{id}', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'show'])->name('finance.pengajuan.show');
     Route::get('/pengajuan-dana/{id}/download-bukti/{index}', [\App\Http\Controllers\Finance\FinancePengajuanDanaController::class, 'downloadBukti'])->name('finance.pengajuan.download_bukti');

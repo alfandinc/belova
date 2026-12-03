@@ -156,6 +156,8 @@
         #pengajuanModal #itemsTable th { font-weight: 600; font-size: 12px; padding: 6px 4px; border: 0; }
         #pengajuanModal #itemsTable .form-control { height: 34px; }
         #pengajuanModal #itemsTable tr.pj-faktur-row .form-control[readonly] { background: rgba(23,97,253,.06); }
+        #pengajuanModal #itemsTable tr.pj-retur-row .form-control[readonly] { background: rgba(220,53,69,.06); }
+        #pengajuanModal #itemsTable tr.pj-retur-row .item-price, #pengajuanModal #itemsTable tr.pj-retur-row .item-total { color: #dc3545; }
         #pengajuanModal #itemsTable .item-total { border: 0; background: transparent; text-align: right; font-weight: 600; }
         #pengajuanModal #itemsTable .remove-item { padding: 4px 8px; }
         #pengajuanModal .pj-grand-total { display: flex; align-items: center; }
@@ -850,8 +852,12 @@
                     <div class="pj-section">
                         <div class="d-flex flex-wrap align-items-center justify-content-between mb-2">
                             <div class="pj-section-title mb-0"><span class="pj-step">2</span> Rincian Item</div>
-                            <div class="pj-faktur-pick">
+                            <div class="pj-faktur-pick d-flex flex-wrap align-items-center">
                                 <select id="select_faktur_inline" class="form-control form-control-sm" style="width:300px;" data-placeholder="Ambil dari faktur pembelian..."></select>
+                                {{-- Inkaso only: an approved retur ke supplier cuts the payment (minus row) --}}
+                                <div id="pj-retur-pick" class="ml-2" style="display:none;">
+                                    <select id="select_retur_inline" class="form-control form-control-sm" style="width:260px;" data-placeholder="Potong retur ke supplier..."></select>
+                                </div>
                             </div>
                         </div>
                         <div class="table-responsive">
@@ -1415,16 +1421,35 @@ $(document).ready(function() {
         return parseRupiah($tr.find('.item-price').val() || 0) > 0 ? 1 : 0;
     }
 
+    var JENIS_INKASO = 'Pembayaran Inkaso';
+
     function recalcItems() {
         var grand = 0;
         $('#itemsTable tbody tr').each(function(i, tr) {
             var $tr = $(tr);
-            var total = getEffectiveQty($tr) * parseRupiah($tr.find('.item-price').val() || 0);
-            setRupiahValue($tr.find('.item-total'), total);
+            var total;
+            if ($tr.data('fakturretur-id')) {
+                // potongan retur: a minus row worth the retur's value
+                total = -Number($tr.data('retur-nilai') || 0);
+                $tr.find('.item-total').val('- ' + formatRupiah(-total));
+            } else {
+                total = getEffectiveQty($tr) * parseRupiah($tr.find('.item-price').val() || 0);
+                setRupiahValue($tr.find('.item-total'), total);
+            }
             grand += total;
             $tr.find('.item-no').text(i + 1);
         });
         setRupiahValue($('#grand_total_display'), grand);
+        $('#grand_total_display').css('color', grand < 0 ? '#dc3545' : '');
+        $('#pj-retur-pick').toggle($('#jenis_pengajuan').val() === JENIS_INKASO);
+    }
+
+    // potongan retur rows are read-only; the server recomputes the value from the faktur
+    function markReturRow($tr, returId, desc, nilai) {
+        $tr.addClass('pj-retur-row').data('fakturretur-id', returId).data('retur-nilai', Number(nilai || 0));
+        $tr.find('.item-desc').val(desc).prop('readonly', true).attr('title', desc || '');
+        $tr.find('.item-qty').val(1).prop('readonly', true);
+        $tr.find('.item-price').val('- ' + formatRupiah(nilai)).prop('readonly', true);
     }
 
     // faktur rows are read-only: their total comes from the faktur (the server re-reads it)
@@ -1436,7 +1461,7 @@ $(document).ready(function() {
     }
 
     function clearItemRow($tr) {
-        $tr.removeClass('pj-faktur-row is-invalid').removeData('fakturbeli-id');
+        $tr.removeClass('pj-faktur-row pj-retur-row is-invalid').removeData('fakturbeli-id').removeData('fakturretur-id').removeData('retur-nilai');
         $tr.find('.item-desc, .item-notes, .item-qty, .item-price').prop('readonly', false).val('').removeClass('is-invalid').removeAttr('title');
     }
 
@@ -1451,7 +1476,8 @@ $(document).ready(function() {
         $tr.append($('<td>').append($('<input type="text" inputmode="decimal" class="form-control item-price" placeholder="Rp 0">').val(data.price ? formatRupiah(data.price) : '')));
         $tr.append('<td><input type="text" readonly tabindex="-1" class="form-control item-total"></td>');
         $tr.append('<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-item" title="Hapus item"><i class="fa fa-trash mr-1"></i>Hapus</button></td>');
-        if (data.fakturbeli_id) markFakturRow($tr, data.fakturbeli_id, data.desc);
+        if (data.fakturretur_id) markReturRow($tr, data.fakturretur_id, data.desc, Math.abs(Number(data.price || 0)));
+        else if (data.fakturbeli_id) markFakturRow($tr, data.fakturbeli_id, data.desc);
         $('#itemsTable tbody').append($tr);
         if (!skipFocus) $tr.find('.item-desc').focus();
         recalcItems();
@@ -1527,6 +1553,11 @@ $(document).ready(function() {
             var qtyRaw = ($tr.find('.item-qty').val() || '').toString().trim();
             var price = parseRupiah($tr.find('.item-price').val() || 0);
             var fakturId = $tr.data('fakturbeli-id') || null;
+            var returId = $tr.data('fakturretur-id') || null;
+            if (returId) {
+                items.push({ desc: desc, qty: 1, price: 0, notes: notes || null, fakturretur_id: returId });
+                return;
+            }
             if (desc === '' && notes === '' && qtyRaw === '' && price === 0) return;
             var qty = fakturId ? 1 : getEffectiveQty($tr);
             if (desc === '') {
@@ -1692,7 +1723,7 @@ $(document).ready(function() {
 
             $('#itemsTable tbody').empty();
             (res.items || []).forEach(function(it) {
-                addItemRow({ desc: it.nama_item, qty: it.jumlah, price: it.harga_satuan, notes: it.notes || '', fakturbeli_id: it.fakturbeli_id }, true);
+                addItemRow({ desc: it.nama_item, qty: it.jumlah, price: it.harga_satuan, notes: it.notes || '', fakturbeli_id: it.fakturbeli_id, fakturretur_id: it.fakturretur_id }, true);
             });
             if (!(res.items || []).length) addItemRow(null, true);
             recalcItems();
@@ -2718,7 +2749,8 @@ $(document).ready(function() {
                     realCells = '<td class="text-right text-nowrap">' + formatRupiah(real) + '</td>' +
                         '<td class="text-right text-nowrap">' + selisihHtml(total - real) + '</td>';
                 }
-                return '<tr>' +
+                // potongan retur (Inkaso) rows are minus amounts
+                return '<tr' + (it.fakturretur_id ? ' class="text-danger"' : '') + '>' +
                     '<td>' + (i + 1) + '</td>' +
                     '<td>' + escapeHtmlRek(it.nama_item) + '</td>' +
                     '<td><small class="text-muted">' + escapeHtmlRek(it.notes) + '</small></td>' +
@@ -2947,6 +2979,75 @@ $(document).ready(function() {
                     Swal.fire('Error', 'Gagal mengambil data faktur', 'error');
                 }
             });
+        });
+    }
+
+    // ----- Inkaso: potong retur ke supplier -----
+    // Leaving Inkaso drops the potongan retur rows (the server only accepts them on Inkaso)
+    $(document).on('change', '#jenis_pengajuan', function() {
+        if ($(this).val() !== JENIS_INKASO) {
+            var $retur = $('#itemsTable tbody tr').filter(function() { return !!$(this).data('fakturretur-id'); });
+            if ($retur.length) {
+                $retur.remove();
+                if (!$('#itemsTable tbody tr').length) addItemRow(null, true);
+                Swal.fire({ icon: 'info', title: 'Potongan retur dihapus', text: 'Potongan retur hanya untuk jenis Pembayaran Inkaso.' });
+            }
+        }
+        recalcItems();
+    });
+
+    function fakturIdsInRincian() {
+        return $('#itemsTable tbody tr').map(function() { return $(this).data('fakturbeli-id') || null; }).get().filter(Boolean);
+    }
+
+    if (typeof $.fn.select2 === 'function') {
+        var escRetur = function(v) { return $('<div>').text(v == null ? '' : v).html(); };
+        $('#select_retur_inline').select2({
+            dropdownParent: $('#pengajuanModal'),
+            width: 'resolve',
+            placeholder: $('#select_retur_inline').data('placeholder'),
+            ajax: {
+                url: '{{ route('finance.pengajuan.retur_options') }}',
+                dataType: 'json',
+                delay: 250,
+                data: function(params) { return { q: params.term, faktur_ids: fakturIdsInRincian(), pengajuan_id: $('#pengajuan_id').val() || '' }; },
+                processResults: function(data) { return { results: data.results || [] }; }
+            },
+            templateResult: function(r) {
+                if (r.loading || !r.no_retur) return r.text;
+                return $('<div><div><strong>' + escRetur(r.no_retur) + '</strong> — <span class="text-danger">' + escRetur(formatRupiah(r.nilai)) + '</span></div>'
+                    + '<small class="text-muted">Faktur ' + escRetur(r.no_faktur || '-') + ' · ' + escRetur(r.pemasok || '-') + ' · ' + escRetur(r.tanggal || '-') + '</small></div>');
+            },
+            language: {
+                searching: function() { return 'Mencari...'; },
+                noResults: function() {
+                    return fakturIdsInRincian().length
+                        ? 'Tidak ada retur disetujui dari pemasok ini yang belum dipakai'
+                        : 'Tambahkan faktur dulu, lalu pilih retur dari pemasok yang sama';
+                }
+            }
+        });
+
+        $('#select_retur_inline').on('select2:select', function(e) {
+            var r = e.params && e.params.data;
+            $(this).val(null).trigger('change');
+            if (!r || !r.id) return;
+            var $tbody = $('#itemsTable tbody');
+            var already = $tbody.find('tr').filter(function() { return String($(this).data('fakturretur-id') || '') === String(r.id); });
+            if (already.length) {
+                Swal.fire('Sudah ada', 'Retur ' + r.no_retur + ' sudah ada di rincian item.', 'info');
+                return;
+            }
+            var desc = 'Potongan Retur ' + r.no_retur + ' (Faktur ' + (r.no_faktur || '-') + ')';
+            // reuse the first completely empty row, otherwise append one
+            var $row = $tbody.find('tr').filter(function() {
+                var $t = $(this);
+                return !$t.data('fakturbeli-id') && !$t.data('fakturretur-id') && !($t.find('.item-desc').val() || '').trim()
+                    && !($t.find('.item-qty').val() || '').trim() && parseRupiah($t.find('.item-price').val()) === 0;
+            }).first();
+            if (!$row.length) $row = addItemRow(null, true);
+            markReturRow($row, r.id, desc, r.nilai);
+            recalcItems();
         });
     }
 

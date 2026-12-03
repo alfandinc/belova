@@ -29,20 +29,40 @@
                 <th>Gudang</th>
                 <th>Batch / ED</th>
                 <th class="text-right">Qty Retur</th>
+                <th class="text-right" title="Harga netto dari faktur: setelah diskon & pajak item, diskon & pajak global (tanpa ongkir)">Harga Satuan</th>
+                <th class="text-right">Nilai</th>
                 <th>Alasan</th>
             </tr>
         </thead>
         <tbody>
+            @php
+                $rp = function ($n) { return 'Rp ' . number_format(round((float) $n), 0, ',', '.'); };
+                $totalNilai = 0;
+            @endphp
             @foreach($retur->items as $item)
+            @php
+                $harga = $hargaSatuan[$item->fakturbeli_item_id] ?? 0;
+                $nilai = (float) $item->qty * $harga;
+                $totalNilai += $nilai;
+            @endphp
             <tr>
                 <td>{{ $item->obat->nama ?? '-' }}</td>
                 <td>{{ $item->gudang->nama ?? '-' }}</td>
                 <td><code>{{ $item->batch ?? '-' }}</code>{{ $item->expiration_date ? ' · ' . \Carbon\Carbon::parse($item->expiration_date)->format('d/m/Y') : '' }}</td>
                 <td class="text-right font-weight-bold">{{ $item->qty }}</td>
+                <td class="text-right">{{ $rp($harga) }}</td>
+                <td class="text-right">{{ $rp($nilai) }}</td>
                 <td>{{ $item->alasan ?: '-' }}</td>
             </tr>
             @endforeach
         </tbody>
+        <tfoot>
+            <tr class="font-weight-bold">
+                <td colspan="5" class="text-right">Total Nilai Retur</td>
+                <td class="text-right">{{ $rp($totalNilai) }}</td>
+                <td></td>
+            </tr>
+        </tfoot>
     </table>
 </div>
 @if($retur->notes)
@@ -50,7 +70,10 @@
 @endif
 
 <div class="d-flex flex-wrap justify-content-end">
-    @if($retur->status === 'diapprove')
+    @if($retur->status === 'diapprove' && $potonganInkaso)
+        {{-- settled as money: no faktur pengganti --}}
+        <span class="small text-muted mr-auto align-self-center"><i class="fas fa-money-bill-wave"></i> Sudah memotong pembayaran Inkaso {{ optional($potonganInkaso->pengajuan)->kode_pengajuan }}</span>
+    @elseif($retur->status === 'diapprove')
         <a href="{{ route('erm.fakturbeli.create', ['replace_retur_id' => $retur->id]) }}" class="btn btn-outline-primary btn-sm mr-auto btn-faktur-pengganti" data-retur="{{ $retur->id }}"><i class="fas fa-file-medical"></i> Buat Faktur Pengganti</a>
     @endif
     @if($pending && $canDecide)

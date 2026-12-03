@@ -265,6 +265,9 @@ class FakturBeliController extends Controller
             if ($retur->status !== 'diapprove') {
                 return response()->json(['success' => false, 'message' => 'Retur harus disetujui sebelum membuat faktur pengganti.'], 422);
             }
+            if ($potong = $retur->potonganInkasoAktif()) {
+                return response()->json(['success' => false, 'message' => 'Retur ' . $retur->no_retur . ' sudah dipakai memotong pembayaran Inkaso ' . (optional($potong->pengajuan)->kode_pengajuan ?? '') . ', jadi tidak bisa dibuatkan faktur pengganti.'], 422);
+            }
             $original = $retur->fakturbeli;
 
             return response()->json($base + [
@@ -536,7 +539,16 @@ class FakturBeliController extends Controller
 
         $buktiPath = $request->hasFile('bukti') ? $request->file('bukti')->store('fakturbeli_bukti', 'public') : null;
 
+        try {
         $faktur = DB::transaction(function () use ($validated, $lines, $buktiPath) {
+            // A retur already settled by cutting an Inkaso payment cannot also be replaced with goods.
+            // Locked so a pengajuan saving the same retur waits for this check (it locks the retur too).
+            if (!empty($validated['source_retur_id'])) {
+                $retur = \App\Models\ERM\FakturRetur::whereKey($validated['source_retur_id'])->lockForUpdate()->first();
+                if ($retur && ($potong = $retur->potonganInkasoAktif())) {
+                    throw new \DomainException('Retur ' . $retur->no_retur . ' sudah dipakai memotong pembayaran Inkaso ' . (optional($potong->pengajuan)->kode_pengajuan ?? '') . ', jadi tidak bisa dibuatkan faktur pengganti.');
+                }
+            }
             $faktur = FakturBeli::create([
                 'permintaan_id' => $validated['permintaan_id'] ?? null,
                 'replaced_fakturbeli_id' => $validated['replaced_fakturbeli_id'] ?? null,
@@ -557,6 +569,10 @@ class FakturBeliController extends Controller
 
             return $faktur;
         });
+        } catch (\DomainException $e) {
+            if ($buktiPath) \Illuminate\Support\Facades\Storage::disk('public')->delete($buktiPath);
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
 
         return response()->json(['success' => true, 'message' => "Faktur {$faktur->no_faktur} disimpan dan menunggu approval. Stok masuk setelah di-approve.", 'id' => $faktur->id]);
     }

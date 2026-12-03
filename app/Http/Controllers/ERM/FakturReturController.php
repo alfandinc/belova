@@ -41,16 +41,18 @@ class FakturReturController extends Controller
         if ($request->ajax()) {
             $counts = FakturRetur::select('status', DB::raw('COUNT(*) as total'))->groupBy('status')->pluck('total', 'status');
 
-            $query = FakturRetur::with(['fakturbeli:id,no_faktur', 'pemasok:id,nama'])
+            // select() must come before withCount/withSum, otherwise it drops their columns (items_count was undefined)
+            $query = FakturRetur::select('erm_fakturretur.*')
+                ->with(['fakturbeli:id,no_faktur,global_diskon,global_pajak', 'fakturbeli.items', 'pemasok:id,nama', 'items:id,fakturretur_id,fakturbeli_item_id,qty'])
                 ->withCount('items')
                 ->withSum('items as total_qty', 'qty')
-                ->select('erm_fakturretur.*')
                 ->when(array_key_exists((string) $request->input('status'), self::STATUS_LABEL), fn ($q) => $q->where('status', $request->input('status')));
 
             return \Yajra\DataTables\DataTables::of($query)
                 ->addColumn('no_faktur', fn ($row) => optional($row->fakturbeli)->no_faktur ?? '-')
                 ->addColumn('pemasok_nama', fn ($row) => optional($row->pemasok)->nama ?? '-')
                 ->addColumn('status_label', fn ($row) => self::STATUS_LABEL[$row->status] ?? $row->status)
+                ->addColumn('nominal', fn ($row) => $row->nilai())
                 ->filterColumn('no_faktur', function ($q, $keyword) {
                     $q->whereHas('fakturbeli', fn ($f) => $f->where('no_faktur', 'like', "%{$keyword}%"));
                 })
@@ -90,10 +92,12 @@ class FakturReturController extends Controller
         $fakturbeli = null;
         $sisaRetur = [];
         $stokBatch = [];
+        $hargaSatuan = [];
         if ($request->filled('fakturbeli_id')) {
             $fakturbeli = FakturBeli::with(['items.obat' => fn ($q) => $q->withInactive(), 'items.gudang', 'pemasok'])->find($request->input('fakturbeli_id'));
             if ($fakturbeli && in_array($fakturbeli->status, self::FAKTUR_BISA_RETUR, true)) {
                 $sudah = $this->qtySudahDiretur($fakturbeli->items->pluck('id')->all());
+                $hargaSatuan = $fakturbeli->hargaSatuanNetto();
                 foreach ($fakturbeli->items as $item) {
                     $sisaRetur[$item->id] = max(0, (float) $item->qty - ($sudah[$item->id] ?? 0));
                     $stokBatch[$item->id] = (float) ObatStokGudang::where('obat_id', $item->obat_id)
@@ -105,7 +109,7 @@ class FakturReturController extends Controller
         }
 
         // The faktur is searched (select2) instead of listing every faktur
-        return view('erm.fakturretur.create', compact('fakturbeli', 'sisaRetur', 'stokBatch'));
+        return view('erm.fakturretur.create', compact('fakturbeli', 'sisaRetur', 'stokBatch', 'hargaSatuan'));
     }
 
     /**
@@ -235,13 +239,15 @@ class FakturReturController extends Controller
 
     public function show($id)
     {
-        $retur = FakturRetur::with(['fakturbeli', 'pemasok', 'items.obat' => fn ($q) => $q->withInactive(), 'items.gudang'])->findOrFail($id);
+        $retur = FakturRetur::with(['fakturbeli.items', 'pemasok', 'items.obat' => fn ($q) => $q->withInactive(), 'items.gudang'])->findOrFail($id);
+        $hargaSatuan = $retur->fakturbeli ? $retur->fakturbeli->hargaSatuanNetto() : [];
+        $potonganInkaso = $retur->status === 'diapprove' ? $retur->potonganInkasoAktif() : null;
         $statusLabel = self::STATUS_LABEL[$retur->status] ?? $retur->status;
         $approver = $retur->approved_by ? \App\Models\User::find($retur->approved_by) : null;
         // Read-only when opened as a preview (kartu stok)
         $canDecide = !request()->boolean('preview') && (bool) optional(Auth::user())->hasAnyRole(['Admin', 'Farmasi']);
 
-        return view('erm.fakturretur.show', compact('retur', 'statusLabel', 'approver', 'canDecide'));
+        return view('erm.fakturretur.show', compact('retur', 'statusLabel', 'approver', 'canDecide', 'hargaSatuan', 'potonganInkaso'));
     }
 
     public function approve($id)

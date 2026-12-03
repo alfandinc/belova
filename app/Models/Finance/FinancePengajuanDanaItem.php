@@ -22,6 +22,8 @@ class FinancePengajuanDanaItem extends Model
         'fakturbeli_id',
         'is_faktur',
         'harga_total_snapshot',
+        // Inkaso: approved retur ke supplier that cuts the payment (minus row)
+        'fakturretur_id',
         // actual amount spent, filled in at realisasi
         'realisasi',
     ];
@@ -39,5 +41,10 @@ class FinancePengajuanDanaItem extends Model
     public function faktur()
     {
         return $this->belongsTo(\App\Models\ERM\FakturBeli::class, 'fakturbeli_id');
+    }
+
+    public function retur()
+    {
+        return $this->belongsTo(\App\Models\ERM\FakturRetur::class, 'fakturretur_id');
     }
 }

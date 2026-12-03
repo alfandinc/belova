@@ -93,8 +93,12 @@
                 <td>{{ $it->notes ?? '-' }}</td>
                 <td class="text-right">{{ $it->jumlah ?? $it->qty ?? 1 }}</td>
     
-                <td class="text-right">Rp {{ number_format($it->harga_satuan ?? 0, 2, ',', '.') }}</td>
-                <td class="text-right">Rp {{ number_format((($it->jumlah ?? 1) * ($it->harga_satuan ?? 0)), 2, ',', '.') }}</td>
+                @php
+                    $pdfRp = function ($n) { return ($n < 0 ? '- ' : '') . 'Rp ' . number_format(abs((float) $n), 2, ',', '.'); };
+                @endphp
+                {{-- potongan retur (Inkaso) is a minus row --}}
+                <td class="text-right" @if($it->fakturretur_id) style="color:#dc3545" @endif>{{ $pdfRp($it->harga_satuan ?? 0) }}</td>
+                <td class="text-right" @if($it->fakturretur_id) style="color:#dc3545" @endif>{{ $pdfRp(($it->jumlah ?? 1) * ($it->harga_satuan ?? 0)) }}</td>
             </tr>
         @endforeach
         </tbody>

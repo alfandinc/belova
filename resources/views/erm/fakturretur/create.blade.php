@@ -3,6 +3,7 @@
     $selectedFaktur = $fakturbeli ?? null;
     $bisaRetur = $selectedFaktur && in_array($selectedFaktur->status, ['diapprove', 'diretur_sebagian'], true);
     $fmt = function ($n) { return rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ','); };
+    $rp = function ($n) { return 'Rp ' . number_format(round((float) $n), 0, ',', '.'); };
 @endphp
 <form id="formRetur" action="{{ route('erm.fakturretur.store') }}" method="POST">
     @csrf
@@ -34,7 +35,9 @@
                             <th>Gudang / Batch</th>
                             <th class="text-right">Diterima</th>
                             <th class="text-right" title="Diterima dikurangi retur sebelumnya">Bisa diretur</th>
+                            <th class="text-right" title="Harga netto dari faktur: setelah diskon & pajak item, diskon & pajak global (tanpa ongkir)">Harga Satuan</th>
                             <th style="width:110px">Qty Retur</th>
+                            <th class="text-right">Nilai Retur</th>
                             <th>Alasan</th>
                         </tr>
                     </thead>
@@ -43,6 +46,7 @@
                             @php
                                 $sisa = $sisaRetur[$item->id] ?? 0;
                                 $stok = $stokBatch[$item->id] ?? 0;
+                                $harga = $hargaSatuan[$item->id] ?? 0;
                             @endphp
                             <tr class="{{ $sisa <= 0 ? 'text-muted' : '' }}">
                                 <td>{{ $item->obat->nama ?? '-' }}</td>
@@ -55,16 +59,25 @@
                                 </td>
                                 <td class="text-right">{{ $fmt($item->qty) }}</td>
                                 <td class="text-right font-weight-bold">{{ $fmt($sisa) }}</td>
+                                <td class="text-right">{{ $rp($harga) }}</td>
                                 <td>
-                                    <input type="number" name="items[{{ $loop->index }}][qty]" min="0" max="{{ (int) $sisa }}" class="form-control form-control-sm retur-qty" value="0" {{ $sisa <= 0 ? 'disabled' : '' }}>
+                                    <input type="number" name="items[{{ $loop->index }}][qty]" min="0" max="{{ (int) $sisa }}" class="form-control form-control-sm retur-qty" value="0" data-harga="{{ $harga }}" {{ $sisa <= 0 ? 'disabled' : '' }}>
                                     <input type="hidden" name="items[{{ $loop->index }}][fakturbeli_item_id]" value="{{ $item->id }}" {{ $sisa <= 0 ? 'disabled' : '' }}>
                                 </td>
+                                <td class="text-right retur-nilai">Rp 0</td>
                                 <td>
                                     <input type="text" name="items[{{ $loop->index }}][alasan]" class="form-control form-control-sm" maxlength="255" placeholder="mis. rusak, salah kirim" {{ $sisa <= 0 ? 'disabled' : '' }}>
                                 </td>
                             </tr>
                         @endforeach
                     </tbody>
+                    <tfoot>
+                        <tr class="font-weight-bold">
+                            <td colspan="6" class="text-right">Total Nilai Retur</td>
+                            <td class="text-right" id="retur-total-nilai">Rp 0</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
             <small class="text-muted d-block mb-3">Isi qty retur hanya untuk obat yang dikembalikan; biarkan 0 untuk yang lain. Stok berkurang setelah retur disetujui.</small>
@@ -111,6 +124,18 @@
             noResults: function () { return 'Faktur tidak ditemukan (hanya faktur yang sudah disetujui)'; }
         }
     });
+    // Nilai retur = qty x harga satuan netto faktur; the rows are replaced when another faktur is chosen
+    function hitungNilai() {
+        var total = 0;
+        $('#items-container .retur-qty').each(function () {
+            var nilai = $(this).prop('disabled') ? 0 : (parseFloat($(this).val()) || 0) * (parseFloat($(this).data('harga')) || 0);
+            total += nilai;
+            $(this).closest('tr').find('.retur-nilai').text(rupiah(nilai));
+        });
+        $('#retur-total-nilai').text(rupiah(total));
+    }
+    $('#items-container').on('input change', '.retur-qty', hitungNilai);
+
     if (!$select.val()) setTimeout(function () { $select.select2('open'); }, 300);
 
     // Load the faktur lines when another faktur is chosen
@@ -126,6 +151,7 @@
             var $res = $('<div>').html(res);
             $('#items-container').html($res.find('#items-container').html());
             $('#btn-submit-retur').prop('disabled', $res.find('#btn-submit-retur').prop('disabled'));
+            hitungNilai();
         });
     });
 })();

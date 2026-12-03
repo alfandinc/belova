@@ -11,6 +11,7 @@ use App\Models\Finance\FinanceDanaApprover;
 use App\Models\Finance\FinancePengajuanDanaPayment;
 use App\Models\Finance\FinancePengajuanDanaRealisasi;
 use App\Models\ERM\FakturBeli;
+use App\Models\ERM\FakturRetur;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -406,7 +407,10 @@ class FinancePengajuanDanaController extends Controller
             if (!is_array($it)) continue;
             $name = trim((string) ($it['desc'] ?? $it['name'] ?? ''));
             $fakturId = !empty($it['fakturbeli_id']) ? (int) $it['fakturbeli_id'] : null;
-            $qty = $fakturId ? 1 : (int) round((float) ($it['qty'] ?? 0));
+            $returId = !empty($it['fakturretur_id']) ? (int) $it['fakturretur_id'] : null;
+            if ($returId) $fakturId = null;
+            $qty = ($fakturId || $returId) ? 1 : (int) round((float) ($it['qty'] ?? 0));
+            if ($returId && $name === '') $name = 'Potongan retur';
             if ($name === '' || $qty <= 0) continue;
             $items[] = [
                 'name' => $name,
@@ -415,9 +419,74 @@ class FinancePengajuanDanaController extends Controller
                 'notes' => trim((string) ($it['notes'] ?? '')) ?: null,
                 'employee_id' => !empty($it['employee_id']) ? (int) $it['employee_id'] : null,
                 'fakturbeli_id' => $fakturId,
+                'fakturretur_id' => $returId,
             ];
         }
         return $items;
+    }
+
+    // A declined pengajuan no longer holds its faktur / retur
+    private function activePengajuanScope($q)
+    {
+        $q->whereDoesntHave('approvals', function ($a) {
+            $a->whereIn('status', ['declined', 'rejected']);
+        });
+    }
+
+    /**
+     * Approved returs ke supplier that can still cut an Inkaso: from the given pemasok, without a faktur
+     * pengganti (the supplier already sent goods for those), not used in another active pengajuan.
+     */
+    private function returBisaDipotongQuery(array $pemasokIds, ?int $exceptPengajuanId = null)
+    {
+        return FakturRetur::query()
+            ->where('status', 'diapprove')
+            ->whereIn('pemasok_id', $pemasokIds ?: [0])
+            ->whereDoesntHave('fakturPengganti')
+            ->whereDoesntHave('pengajuanItems', function ($i) use ($exceptPengajuanId) {
+                $i->when($exceptPengajuanId, fn ($q) => $q->where('pengajuan_id', '!=', $exceptPengajuanId))
+                    ->whereHas('pengajuan', fn ($p) => $this->activePengajuanScope($p));
+            });
+    }
+
+    /**
+     * Select2 for "Potong Retur" (Inkaso): returs of the pemasok of the fakturs already in the rincian.
+     */
+    public function returOptions(Request $request)
+    {
+        $fakturIds = array_filter(array_map('intval', (array) $request->input('faktur_ids', [])));
+        $pemasokIds = FakturBeli::whereIn('id', $fakturIds ?: [0])->pluck('pemasok_id')->filter()->unique()->values()->all();
+        $q = trim((string) $request->input('q'));
+
+        $returs = $this->returBisaDipotongQuery($pemasokIds, $request->filled('pengajuan_id') ? (int) $request->input('pengajuan_id') : null)
+            ->with(['fakturbeli:id,no_faktur,global_diskon,global_pajak', 'fakturbeli.items', 'items', 'pemasok:id,nama'])
+            ->when($q !== '', function ($query) use ($q) {
+                $query->where(function ($s) use ($q) {
+                    $s->where('no_retur', 'like', "%{$q}%")
+                        ->orWhereHas('fakturbeli', fn ($f) => $f->where('no_faktur', 'like', "%{$q}%"));
+                });
+            })
+            ->orderByDesc('tanggal_retur')->orderByDesc('id')
+            ->limit(30)
+            ->get();
+
+        return response()->json([
+            'pemasok_count' => count($pemasokIds),
+            'results' => $returs->map(fn ($r) => [
+                'id' => $r->id,
+                'text' => $r->no_retur . ' — ' . $this->rupiah($r->nilai()),
+                'no_retur' => $r->no_retur,
+                'no_faktur' => optional($r->fakturbeli)->no_faktur,
+                'pemasok' => optional($r->pemasok)->nama,
+                'tanggal' => $r->tanggal_retur ? Carbon::parse($r->tanggal_retur)->format('d/m/Y') : null,
+                'nilai' => $r->nilai(),
+            ])->values(),
+        ]);
+    }
+
+    private function namaPotonganRetur(FakturRetur $retur): string
+    {
+        return 'Potongan Retur ' . $retur->no_retur . ' (Faktur ' . (optional($retur->fakturbeli)->no_faktur ?? '-') . ')';
     }
 
     /**
@@ -430,8 +499,57 @@ class FinancePengajuanDanaController extends Controller
         $pengajuan->items()->delete();
         $grandTotal = 0;
         $seenFaktur = [];
+        $seenRetur = [];
+        $pemasokFaktur = [];
+        $adaRetur = false;
+
+        // Retur rows last: they are checked against the pemasok of the fakturs above them
+        $items = collect($items)->sortBy(fn ($it) => empty($it['fakturretur_id']) ? 0 : 1)->values()->all();
 
         foreach ($items as $it) {
+            if (!empty($it['fakturretur_id'])) {
+                $returId = $it['fakturretur_id'];
+                if (isset($seenRetur[$returId])) continue;
+                if ($pengajuan->jenis_pengajuan !== 'Pembayaran Inkaso') {
+                    throw ValidationException::withMessages(['items_json' => 'Potongan retur hanya untuk jenis Pembayaran Inkaso.']);
+                }
+                $retur = FakturRetur::with(['fakturbeli.items', 'items'])->whereKey($returId)->lockForUpdate()->first();
+                $label = 'Retur ' . (optional($retur)->no_retur ?? $returId);
+                if (!$retur || $retur->status !== 'diapprove') {
+                    throw ValidationException::withMessages(['items_json' => $label . ' belum disetujui, tidak bisa memotong pengajuan.']);
+                }
+                if (!in_array((int) $retur->pemasok_id, $pemasokFaktur, true)) {
+                    throw ValidationException::withMessages(['items_json' => $label . ' bukan dari pemasok faktur di pengajuan ini.']);
+                }
+                if ($retur->fakturPengganti()->exists()) {
+                    throw ValidationException::withMessages(['items_json' => $label . ' sudah dibuatkan faktur pengganti (barang sudah diganti), jadi tidak bisa memotong pembayaran.']);
+                }
+                $usedIn = FinancePengajuanDanaItem::where('fakturretur_id', $returId)
+                    ->where('pengajuan_id', '!=', $pengajuan->id)
+                    ->whereHas('pengajuan', fn ($q) => $this->activePengajuanScope($q))
+                    ->with('pengajuan:id,kode_pengajuan')
+                    ->first();
+                if ($usedIn) {
+                    throw ValidationException::withMessages(['items_json' => $label . ' sudah dipakai memotong ' . ($usedIn->pengajuan->kode_pengajuan ?? 'pengajuan lain') . '.']);
+                }
+                $seenRetur[$returId] = true;
+                $adaRetur = true;
+                // value from the faktur on the server, saved as a minus row
+                $potong = -$retur->nilai();
+                FinancePengajuanDanaItem::create([
+                    'pengajuan_id' => $pengajuan->id,
+                    'nama_item' => $this->namaPotonganRetur($retur),
+                    'employee_id' => $it['employee_id'],
+                    'notes' => $it['notes'],
+                    'jumlah' => 1,
+                    'harga_satuan' => $potong,
+                    'harga_total_snapshot' => $potong,
+                    'fakturretur_id' => $returId,
+                ]);
+                $grandTotal += $potong;
+                continue;
+            }
+
             $qty = $it['qty'];
             $price = $it['price'];
             $row = [
@@ -462,6 +580,7 @@ class FinancePengajuanDanaController extends Controller
                         ]);
                     }
                     $seenFaktur[$fakturId] = true;
+                    if ($faktur->pemasok_id) $pemasokFaktur[] = (int) $faktur->pemasok_id;
                     // server-side snapshot of the faktur total is authoritative
                     $qty = 1;
                     $price = (float) ($faktur->total ?? $price);
@@ -473,6 +592,10 @@ class FinancePengajuanDanaController extends Controller
             $row['harga_satuan'] = $price;
             FinancePengajuanDanaItem::create($row);
             $grandTotal += $qty * $price;
+        }
+
+        if ($adaRetur && round($grandTotal, 2) < 0) {
+            throw ValidationException::withMessages(['items_json' => 'Potongan retur lebih besar dari total faktur. Total pengajuan tidak boleh minus.']);
         }
 
         return $grandTotal;

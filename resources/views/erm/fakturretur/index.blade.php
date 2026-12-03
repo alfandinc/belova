@@ -37,6 +37,7 @@
                         <th>Tanggal</th>
                         <th>Faktur / Pemasok</th>
                         <th class="text-right">Item</th>
+                        <th class="text-right">Nilai Retur</th>
                         <th>Status</th>
                         <th class="text-right">Aksi</th>
                     </tr>
@@ -97,6 +98,7 @@ $(function() {
             { data: 'tanggal_retur', name: 'tanggal_retur', render: function(d) { return d ? moment(d).format('DD/MM/YYYY') : '-'; } },
             { data: 'no_faktur', name: 'no_faktur', orderable: false, render: function(d, t, row) { return d + '<div class="small text-muted">' + row.pemasok_nama + '</div>'; } },
             { data: 'items_count', searchable: false, className: 'text-right', render: function(d, t, row) { return d + ' obat<div class="small text-muted">' + (row.total_qty || 0) + ' unit</div>'; } },
+            { data: 'nominal', orderable: false, searchable: false, className: 'text-right', render: function(d) { return 'Rp ' + Number(d || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 }); } },
             { data: 'status', name: 'status', searchable: false, render: function(d, t, row) { return '<span class="badge ' + (STATUS_BADGE[d] || 'badge-secondary') + '">' + row.status_label + '</span>'; } },
             {
                 data: null, orderable: false, searchable: false, className: 'text-right',
