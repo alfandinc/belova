@@ -68,13 +68,12 @@ class NavigationBadges
             $today = Carbon::today();
             // content waiting for a Marketing review (approve / minta revisi)
             $counts['content_scheduled'] = $this->safe(fn () => \App\Models\Marketing\ContentPlan::where('status', 'Review')->count());
-            $counts['hari_penting_today'] = $this->safe(fn () => \App\Models\Marketing\HariPenting::where(function ($q) use ($today) {
-                $q->where(function ($q2) use ($today) {
-                    $q2->whereDate('start_date', $today)->whereNull('end_date');
-                })->orWhere(function ($q2) use ($today) {
-                    $q2->whereDate('start_date', '<=', $today)->whereDate('end_date', '>=', $today);
-                });
-            })->count());
+            // today's hari penting + the coming ones whose reminder (H-x) has started (yearly ones included)
+            $counts['hari_penting_today'] = $this->safe(function () use ($today) {
+                $r = \App\Models\Marketing\HariPenting::reminders($today);
+
+                return $r['today']->count() + $r['soon']->count();
+            });
         }
 
         if ($user->hasAnyRole(['Hrd', 'Manager', 'Head Manager', 'Employee', 'Admin'])) {

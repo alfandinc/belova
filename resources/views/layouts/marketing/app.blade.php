@@ -144,50 +144,48 @@
     @stack('scripts')  <!-- Add this line -->
 
     @php
-        // Show popup only for Marketing role on marketing pages
-        $showHariPentingPopup = false;
-        $hariPentingToday = collect();
-        if(auth()->check() && request()->is('marketing*') && auth()->user()->hasRole('Marketing')) {
+        // Marketing on marketing pages: today's hari penting + the coming ones whose reminder (H-x) has started
+        $hpReminder = null;
+        if (auth()->check() && request()->is('marketing*') && auth()->user()->hasRole('Marketing')) {
             try {
-                $today = \Carbon\Carbon::today();
-                $hariPentingToday = \App\Models\Marketing\HariPenting::where(function($q) use ($today){
-                        $q->where(function($q2) use ($today){
-                            $q2->whereDate('start_date',$today)->whereNull('end_date');
-                        })
-                        ->orWhere(function($q2) use ($today){
-                            $q2->whereDate('start_date','<=',$today)->whereDate('end_date','>=',$today);
-                        });
-                    })
-                    ->orderBy('start_date')
-                    ->get();
-                $showHariPentingPopup = $hariPentingToday->count() > 0;
-            } catch (Exception $e) { $showHariPentingPopup = false; }
+                $hpReminder = \App\Models\Marketing\HariPenting::reminders();
+                if ($hpReminder['today']->isEmpty() && $hpReminder['soon']->isEmpty()) {
+                    $hpReminder = null;
+                }
+            } catch (\Throwable $e) { $hpReminder = null; }
         }
     @endphp
-    @if($showHariPentingPopup)
+    @if($hpReminder)
         @php
-            $todayListHtml = '<ul style="padding-left:18px;text-align:left;">';
-            foreach($hariPentingToday as $hp){
-                $title = e($hp->title);
-                $desc = $hp->description ? e(Str::limit($hp->description,120)) : '';
-                $range = $hp->end_date ? $hp->start_date->format('d M') . ' - ' . $hp->end_date->format('d M') : $hp->start_date->format('d M');
-                $todayListHtml .= '<li><strong>'.$title.'</strong> <span style="color:#888;">('.$range.')</span>'.($desc?'<br><small>'.$desc.'</small>':'').'</li>';
+            $hpLine = function ($o, $extra = '') {
+                $range = $o['start']->equalTo($o['end']) ? $o['start']->translatedFormat('d M') : $o['start']->translatedFormat('d M') . ' – ' . $o['end']->translatedFormat('d M');
+                $desc = $o['model']->description ? '<br><small>' . e(\Illuminate\Support\Str::limit($o['model']->description, 120)) . '</small>' : '';
+                return '<li><strong>' . e($o['model']->title) . '</strong> <span style="color:#888;">(' . e($range) . ')</span>' . $extra . $desc . '</li>';
+            };
+            $hpHtml = '';
+            if ($hpReminder['today']->isNotEmpty()) {
+                $hpHtml .= '<div style="text-align:left;font-weight:700;">Hari ini</div><ul style="padding-left:18px;text-align:left;">'
+                    . $hpReminder['today']->map(fn ($o) => $hpLine($o))->implode('') . '</ul>';
             }
-            $todayListHtml .= '</ul>';
+            if ($hpReminder['soon']->isNotEmpty()) {
+                $hpHtml .= '<div style="text-align:left;font-weight:700;">Segera — siapkan kontennya</div><ul style="padding-left:18px;text-align:left;">'
+                    . $hpReminder['soon']->map(fn ($o) => $hpLine($o, ' <b style="color:#e8590c;">H-' . \Carbon\Carbon::today()->diffInDays($o['start']) . '</b>'))->implode('') . '</ul>';
+            }
         @endphp
         <script>
         document.addEventListener('DOMContentLoaded', function(){
-            var key = 'hariPentingAlertShown_{{ now()->toDateString() }}';
-            if(!sessionStorage.getItem(key)){
-                Swal.fire({
-                    title: 'Hari Penting Hari Ini',
-                    html: @json($todayListHtml),
-                    icon: 'info',
-                    confirmButtonText: 'OK',
-                    width: 600
-                });
-                sessionStorage.setItem(key,'1');
-            }
+            // once a day per user in this browser (all tabs)
+            var key = 'hariPentingAlertShown_{{ auth()->id() }}_{{ now()->toDateString() }}';
+            try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
+            Swal.fire({
+                title: 'Hari Penting',
+                html: @json($hpHtml),
+                icon: 'info',
+                showCancelButton: true,
+                confirmButtonText: 'Lihat kalender',
+                cancelButtonText: 'Tutup',
+                width: 600
+            }).then(function (r) { if (r.isConfirmed) window.location.href = @json(url('/marketing/hari-penting')); });
         });
         </script>
     @endif

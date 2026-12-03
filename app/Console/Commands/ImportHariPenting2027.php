@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Marketing\HariPenting;
+use Illuminate\Console\Command;
+
+/**
+ * Hari penting 2027 (requested 2026-12-03): health days, libur nasional & cuti bersama
+ * (SKB 3 Menteri 15 Sep 2026) and promo moments. Safe to run again: rows that already
+ * exist (same title, or same title + date for one-off rows) are skipped.
+ *
+ *   php artisan hari-penting:import-2027 --dry-run
+ *   php artisan hari-penting:import-2027
+ */
+class ImportHariPenting2027 extends Command
+{
+    protected $signature = 'hari-penting:import-2027 {--dry-run : Tampilkan saja, tidak menyimpan}';
+
+    protected $description = 'Input hari penting 2027 (hari kesehatan, libur nasional & cuti bersama, momen promo)';
+
+    private const DENTAL = 'Belova Dental Care';
+    private const SKIN = 'Belova Skin';
+
+    /**
+     * [start, end|null, title, kategori, berulang tiap tahun, ingatkan H-x, brand|null, description|null]
+     */
+    private function rows(): array
+    {
+        $kes = 'Hari Kesehatan';
+        $nas = 'Hari Nasional';
+        $lib = 'Libur Nasional';
+        $promo = 'Momen Promo';
+        $int = 'Event Internal';
+
+        return [
+            // ---- Hari kesehatan (tanggal tetap → berulang tiap tahun)
+            ['2027-01-25', null, 'Hari Gizi Nasional', $kes, true, 14, null, null],
+            ['2027-02-04', null, 'Hari Kanker Sedunia', $kes, true, 14, null, null],
+            ['2027-02-15', null, 'Hari Kanker Anak Internasional', $kes, true, 14, null, null],
+            ['2027-03-03', null, 'Hari Pendengaran Sedunia', $kes, true, 14, null, null],
+            ['2027-03-04', null, 'Hari Obesitas Sedunia', $kes, true, 14, null, null],
+            ['2027-03-17', null, 'Hari Perawat Nasional', $int, true, 7, null, 'HUT PPNI — apresiasi perawat.'],
+            ['2027-03-20', null, 'Hari Kesehatan Mulut Sedunia', $kes, true, 14, self::DENTAL, 'World Oral Health Day.'],
+            ['2027-03-24', null, 'Hari Tuberkulosis Sedunia', $kes, true, 14, null, null],
+            ['2027-04-02', null, 'Hari Peduli Autisme Sedunia', $kes, true, 14, null, null],
+            ['2027-04-07', null, 'Hari Kesehatan Sedunia', $kes, true, 14, null, 'Ulang tahun WHO.'],
+            ['2027-04-11', null, 'Hari Parkinson Sedunia', $kes, true, 14, null, null],
+            ['2027-04-17', null, 'Hari Hemofilia Sedunia', $kes, true, 14, null, null],
+            ['2027-04-25', null, 'Hari Malaria Sedunia', $kes, true, 14, null, null],
+            ['2027-04-28', null, 'Hari Keselamatan dan Kesehatan Kerja (K3) Sedunia', $int, true, 7, null, null],
+            ['2027-05-05', null, 'Hari Kebersihan Tangan Sedunia', $kes, true, 14, null, 'Juga Hari Bidan Internasional.'],
+            ['2027-05-08', null, 'Hari Thalasemia Sedunia', $kes, true, 14, null, null],
+            ['2027-05-12', null, 'Hari Perawat Internasional', $int, true, 7, null, null],
+            ['2027-05-17', null, 'Hari Hipertensi Sedunia', $kes, true, 14, null, null],
+            ['2027-05-31', null, 'Hari Tanpa Tembakau Sedunia', $kes, true, 14, null, null],
+            ['2027-06-01', null, 'Hari Susu Sedunia', $kes, true, 14, null, null],
+            ['2027-06-14', null, 'Hari Donor Darah Sedunia', $kes, true, 14, null, null],
+            ['2027-06-24', null, 'Hari Bidan Nasional', $int, true, 7, null, 'HUT IBI.'],
+            ['2027-06-25', null, 'Hari Vitiligo Sedunia', $kes, true, 14, self::SKIN, null],
+            ['2027-06-26', null, 'Hari Anti Narkotika Internasional', $kes, true, 14, null, null],
+            ['2027-07-28', null, 'Hari Hepatitis Sedunia', $kes, true, 14, null, null],
+            ['2027-08-01', '2027-08-07', 'Pekan ASI Sedunia', $kes, true, 14, null, null],
+            ['2027-09-10', null, 'Hari Pencegahan Bunuh Diri Sedunia', $kes, true, 14, null, null],
+            ['2027-09-12', null, 'Hari Kesehatan Gigi Nasional', $kes, true, 14, self::DENTAL, null],
+            ['2027-09-14', null, 'Hari Dermatitis Atopik Sedunia', $kes, true, 14, self::SKIN, null],
+            ['2027-09-21', null, 'Hari Alzheimer Sedunia', $kes, true, 14, null, null],
+            ['2027-09-25', null, 'Hari Farmasi Sedunia', $int, true, 7, null, 'Apresiasi apoteker / tim farmasi.'],
+            ['2027-09-29', null, 'Hari Jantung Sedunia', $kes, true, 14, null, null],
+            ['2027-10-01', '2027-10-31', 'Bulan Peduli Kanker Payudara', $kes, true, 14, null, 'Pink October — sebulan penuh.'],
+            ['2027-10-10', null, 'Hari Kesehatan Jiwa Sedunia', $kes, true, 14, null, null],
+            ['2027-10-15', null, 'Hari Cuci Tangan Pakai Sabun Sedunia', $kes, true, 14, null, null],
+            ['2027-10-16', null, 'Hari Pangan Sedunia', $kes, true, 14, null, null],
+            ['2027-10-20', null, 'Hari Osteoporosis Sedunia', $kes, true, 14, null, null],
+            ['2027-10-24', null, 'Hari Dokter Nasional', $int, true, 7, null, 'HUT IDI — apresiasi dokter.'],
+            ['2027-10-29', null, 'Hari Stroke Sedunia', $kes, true, 14, null, null],
+            ['2027-10-29', null, 'Hari Psoriasis Sedunia', $kes, true, 14, self::SKIN, null],
+            ['2027-11-08', null, 'Hari Radiologi Sedunia', $kes, true, 14, null, null],
+            ['2027-11-12', null, 'Hari Kesehatan Nasional', $kes, true, 14, null, 'Juga Hari Pneumonia Sedunia.'],
+            ['2027-11-14', null, 'Hari Diabetes Sedunia', $kes, true, 14, null, null],
+            ['2027-12-01', null, 'Hari AIDS Sedunia', $kes, true, 14, null, null],
+            ['2027-12-03', null, 'Hari Disabilitas Internasional', $kes, true, 14, null, null],
+            ['2027-12-12', null, 'Hari Cakupan Kesehatan Semesta (UHC Day)', $kes, true, 14, null, null],
+
+            // ---- Hari kesehatan dengan aturan hari (tanggal berubah tiap tahun → khusus 2027)
+            ['2027-01-31', null, 'Hari Kusta Sedunia 2027', $kes, false, 14, self::SKIN, 'Minggu terakhir Januari.'],
+            ['2027-02-28', null, 'Hari Penyakit Langka 2027', $kes, false, 14, null, 'Hari terakhir Februari.'],
+            ['2027-03-11', null, 'Hari Ginjal Sedunia 2027', $kes, false, 14, null, 'Kamis ke-2 Maret.'],
+            ['2027-05-04', null, 'Hari Asma Sedunia 2027', $kes, false, 14, null, 'Selasa pertama Mei.'],
+            ['2027-10-14', null, 'Hari Penglihatan Sedunia 2027', $kes, false, 14, null, 'Kamis ke-2 Oktober.'],
+
+            // ---- Libur nasional tanggal tetap (berulang) — judul sama dengan preset
+            ['2027-01-01', null, 'Tahun Baru Masehi', $lib, true, 7, null, null],
+            ['2027-05-01', null, 'Hari Buruh', $lib, true, 7, null, null],
+            ['2027-06-01', null, 'Hari Lahir Pancasila', $lib, true, 7, null, null],
+            ['2027-08-17', null, 'HUT Kemerdekaan RI', $lib, true, 14, null, null],
+            ['2027-12-25', null, 'Hari Raya Natal', $lib, true, 14, null, null],
+
+            // ---- Libur nasional & cuti bersama 2027 (SKB 3 Menteri, 15 Sep 2026) — tidak berulang
+            ['2027-01-05', null, 'Isra Mikraj 1448 H', $lib, false, 7, null, null],
+            ['2027-02-05', '2027-02-06', 'Tahun Baru Imlek 2578', $lib, false, 14, null, 'Cuti bersama 5 Feb, libur nasional 6 Feb.'],
+            ['2027-03-08', null, 'Hari Suci Nyepi (Tahun Baru Saka 1949)', $lib, false, 7, null, null],
+            ['2027-03-09', '2027-03-15', 'Idul Fitri 1448 H', $lib, false, 30, null, 'Libur nasional 10–11 Mar; cuti bersama 9, 12 & 15 Mar. Atur jadwal operasional klinik.'],
+            ['2027-03-25', '2027-03-28', 'Wafat Yesus Kristus & Paskah', $lib, false, 7, null, 'Cuti bersama 25 Mar, libur nasional 26 Mar (Wafat) & 28 Mar (Paskah).'],
+            ['2027-05-06', null, 'Kenaikan Yesus Kristus', $lib, false, 7, null, null],
+            ['2027-05-17', '2027-05-18', 'Idul Adha 1448 H', $lib, false, 14, null, 'Libur nasional 17 Mei, cuti bersama 18 Mei.'],
+            ['2027-05-19', '2027-05-20', 'Hari Raya Waisak 2571 BE', $lib, false, 7, null, 'Cuti bersama 19 Mei, libur nasional 20 Mei.'],
+            ['2027-06-06', null, 'Tahun Baru Islam 1449 H', $lib, false, 7, null, null],
+            ['2027-08-15', null, 'Maulid Nabi Muhammad SAW', $lib, false, 7, null, null],
+            ['2027-12-24', null, 'Cuti Bersama Natal', $lib, false, 7, null, null],
+            ['2027-12-26', null, 'Isra Mikraj 1449 H', $lib, false, 7, null, '2027 punya dua Isra Mikraj (Januari & Desember).'],
+
+            // ---- Momen promo
+            ['2027-02-08', null, 'Awal Ramadan 1448 H (perkiraan)', $promo, false, 30, null, 'Perkiraan — tunggu sidang isbat. Siapkan promo Ramadan & paket glowing menjelang Lebaran.'],
+            ['2027-02-14', null, 'Hari Valentine', $promo, true, 14, null, null],
+            ['2027-03-08', null, 'Hari Perempuan Internasional', $promo, true, 14, null, null],
+            ['2027-04-21', null, 'Hari Kartini', $nas, true, 14, null, null],
+            ['2027-12-22', null, 'Hari Ibu', $promo, true, 14, null, null],
+            ['2027-02-02', null, 'Promo Tanggal Kembar 2.2', $promo, true, 7, null, null],
+            ['2027-03-03', null, 'Promo Tanggal Kembar 3.3', $promo, true, 7, null, null],
+            ['2027-04-04', null, 'Promo Tanggal Kembar 4.4', $promo, true, 7, null, null],
+            ['2027-05-05', null, 'Promo Tanggal Kembar 5.5', $promo, true, 7, null, null],
+            ['2027-06-06', null, 'Promo Tanggal Kembar 6.6', $promo, true, 7, null, null],
+            ['2027-07-07', null, 'Promo Tanggal Kembar 7.7', $promo, true, 7, null, null],
+            ['2027-08-08', null, 'Promo Tanggal Kembar 8.8', $promo, true, 7, null, null],
+            ['2027-09-09', null, 'Promo Tanggal Kembar 9.9', $promo, true, 7, null, null],
+            ['2027-10-10', null, 'Promo Tanggal Kembar 10.10', $promo, true, 7, null, null],
+            ['2027-11-11', null, 'Promo Tanggal Kembar 11.11', $promo, true, 7, null, null],
+            ['2027-12-12', null, 'Promo Tanggal Kembar 12.12 (Harbolnas)', $promo, true, 14, null, null],
+        ];
+    }
+
+    public function handle(): int
+    {
+        $dry = (bool) $this->option('dry-run');
+        $existing = HariPenting::get(['title', 'start_date', 'berulang_tahunan']);
+        $titles = $existing->where('berulang_tahunan', true)->map(fn ($r) => mb_strtolower(trim($r->title)))->values()->all();
+        $added = 0;
+        $skipped = [];
+
+        foreach ($this->rows() as [$start, $end, $title, $kategori, $yearly, $lead, $brand, $desc]) {
+            $key = mb_strtolower(trim($title));
+            // yearly: one row per name is enough; one-off: same name on the same date
+            $dup = $yearly
+                ? in_array($key, $titles, true)
+                : $existing->contains(fn ($r) => mb_strtolower(trim($r->title)) === $key && $r->start_date->toDateString() === $start);
+            if ($dup) {
+                $skipped[] = $title;
+                continue;
+            }
+            if (!$dry) {
+                HariPenting::create([
+                    'title' => $title,
+                    'kategori' => $kategori,
+                    'brand' => $brand,
+                    'start_date' => $start,
+                    'end_date' => $end,
+                    'berulang_tahunan' => $yearly,
+                    'ingatkan_hari' => $lead,
+                    'description' => $desc,
+                    'all_day' => true,
+                ]);
+            }
+            $titles[] = $key;
+            $added++;
+        }
+
+        $this->info(($dry ? '[dry-run] akan ditambahkan: ' : 'Ditambahkan: ') . $added);
+        if ($skipped) {
+            $this->line('Dilewati (sudah ada): ' . count($skipped) . ' — ' . implode(', ', $skipped));
+        }
+
+        return self::SUCCESS;
+    }
+}

@@ -201,6 +201,11 @@
 .cp-day-add:hover { background: var(--wf-surface-solid); color: var(--wf-accent); }
 @media (hover: none) { .cp-day-add { opacity: 1; } }
 .cp-day-list { padding: 4px 8px 8px; min-height: 64px; flex: 1 1 auto; }
+.cp-hp-list { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 6px 12px; }
+.cp-hp { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 1px solid var(--hp); border-radius: 999px; padding: 1px 9px;
+    font-size: .72rem; font-weight: 700; color: var(--wf-text); background: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-hp i { color: var(--hp); font-size: .65rem; }
+.cp-hp:hover { background: var(--wf-surface-2); }
 .cp-day-head { position: sticky; top: 0; z-index: 2; background: inherit; border-radius: 12px 12px 0 0; }
 .cp-day-empty { color: var(--wf-muted); font-size: .76rem; text-align: center; padding: 14px 0; opacity: .7; }
 @media (max-width: 575.98px) {
@@ -961,7 +966,17 @@ $(function () {
         return list.map(function (x) { return x.html; }).join('');
     }
 
-    function renderBoard(grouped, routinesByDay) {
+    // hari penting of a day (from the Hari Penting calendar), under the day header
+    function hpPills(list, key) {
+        if (!list || !list.length) return '';
+        return '<div class="cp-hp-list">' + list.map(function (h) {
+            return '<button type="button" class="cp-hp" style="--hp:' + esc(h.color) + '" data-date="' + key + '" data-title="' + esc(h.title) + '" title="' + esc((h.kategori ? h.kategori + ' · ' : '') + (CAN_MANAGE ? 'Klik untuk menjadwalkan konten' : 'Hari penting')) + '">'
+                + '<i class="fas fa-star"></i>' + esc(h.title) + '</button>';
+        }).join('') + '</div>';
+    }
+
+    function renderBoard(grouped, routinesByDay, hariPenting) {
+        hariPenting = hariPenting || {};
         rowsById = {};
         routineByKey = {};
         routinesByDay = routinesByDay || {};
@@ -981,7 +996,7 @@ $(function () {
                 + (isToday ? '<span class="cp-day-today">Hari ini</span>' : '')
                 + dayStat(d, rows, scheduleBy === 'tanggal_publish' ? routines : [])
                 + (CAN_MANAGE ? '<button type="button" class="cp-day-add" data-date="' + key + '" title="Jadwalkan konten di ' + W.dayTitle(d) + '"><i class="fas fa-plus"></i></button>' : '')
-                + '</div><div class="cp-day-list" data-date="' + key + '">'
+                + '</div>' + hpPills(hariPenting[key], key) + '<div class="cp-day-list" data-date="' + key + '">'
                 + (rows.length || (scheduleBy === 'tanggal_publish' && routines.length) ? dayItems(rows, routines) : '<div class="cp-day-empty">Kosong</div>')
                 + '</div></div>';
         }
@@ -1005,14 +1020,14 @@ $(function () {
             if (seq !== boardSeq) return; // week/mode changed meanwhile
             if (resp && resp.counts) applyCounts(resp.counts);
             // the 10-second refresh only redraws when something changed (no flicker, hover / focus kept)
-            var key = JSON.stringify([params, resp && resp.data, resp && resp.routines]);
+            var key = JSON.stringify([params, resp && resp.data, resp && resp.routines, resp && resp.hari_penting]);
             if (opts.silent && key === lastBoardKey) return;
             lastBoardKey = key;
             // a redraw keeps where the user was looking (days scroll sideways, each day scrolls down)
             var $board = $('#weekBoard');
             var keepX = $board.scrollLeft(), keepY = {};
             $board.find('.cp-day-list').each(function () { keepY[$(this).data('date')] = this.scrollTop; });
-            renderBoard((resp && resp.data) || {}, (resp && resp.routines) || {});
+            renderBoard((resp && resp.data) || {}, (resp && resp.routines) || {}, (resp && resp.hari_penting) || {});
             if (opts.silent) {
                 $board.scrollLeft(keepX);
                 $board.find('.cp-day-list').each(function () { if (keepY[$(this).data('date')]) this.scrollTop = keepY[$(this).data('date')]; });
@@ -1065,6 +1080,11 @@ $(function () {
         openPlan($(this).data('id'));
     });
     $(document).on('click', '#weekBoard .cp-day-add', function () { prepareNewPlan({ date: $(this).data('date') }); });
+    // hari penting pill: schedule a content for that day with its name as the title
+    $(document).on('click', '#weekBoard .cp-hp', function () {
+        if (!CAN_MANAGE) { window.location.href = @json(url('/marketing/hari-penting')); return; }
+        prepareNewPlan({ date: String($(this).data('date')), judul: String($(this).data('title')) });
+    });
 
     // ---- day slider: N comfortable columns (from the board width), ◀ ▶ one day, chips to jump
     var colStep = 0;
@@ -1812,6 +1832,7 @@ $(function () {
         $('#contentPlanModalLabel').text(src ? 'Jadwalkan Ide Konten' : 'Jadwal Konten Baru');
         $('#tanggal_publish_date').val(opts.date || moment().format('YYYY-MM-DD'));
         $('#tanggal_publish_time').val('09:00');
+        if (opts.judul) $('#judul').val(opts.judul);
         if (src) {
             $planForm.find('input[name="content_list_id"]').val(src.id);
             $('#judul').val(src.judul || '');
@@ -3292,6 +3313,10 @@ $(function () {
     if (params.get('tab') === 'ide') $('#idea-tab').tab('show');
     if (params.get('open')) openPlan(params.get('open'));
     if (params.get('routine')) openRoutine(params.get('routine'));
+    if (params.get('new') && CAN_MANAGE) {
+        var newDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('tanggal') || '') ? params.get('tanggal') : null;
+        prepareNewPlan({ date: newDate, judul: params.get('judul') || '' });
+    }
     if (params.get('from_design') && CAN_MANAGE) {
         $.getJSON(ROUTES.designPage + '/' + encodeURIComponent(params.get('from_design'))).done(function (d) {
             if (d.content_plan_id) { openPlan(d.content_plan_id); return; } // already linked: show that content

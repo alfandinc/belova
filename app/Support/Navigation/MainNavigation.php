@@ -216,7 +216,7 @@ class MainNavigation
             $marketing ? $this->item('Analisa Konten', 'bar-chart-2', url('/marketing/content-analytics')) : null,
             $this->item('Request Desain', 'pen-tool', $this->route('design-request.index'), $this->badge('design_request_action', 'warning', 'Request desain perlu tindakan')),
             $marketing ? $this->item('Before After Gallery', 'image', $this->route('marketing.before_after_gallery.index')) : null,
-            $marketing ? $this->item('Hari Penting', 'star', url('/marketing/hari-penting'), $this->badge('hari_penting_today', 'danger', 'Hari penting hari ini')) : null,
+            $marketing ? $this->item('Hari Penting', 'star', url('/marketing/hari-penting'), $this->badge('hari_penting_today', 'danger', 'Hari penting hari ini / segera')) : null,
         ]);
     }
 

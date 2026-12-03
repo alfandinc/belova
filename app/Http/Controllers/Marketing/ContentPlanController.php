@@ -782,6 +782,28 @@ class ContentPlanController extends Controller
             );
         }
 
+        // hari penting of the week, shown in the day headers ("Buat konten" from there)
+        $hariPenting = [];
+        if ($request->filled('date_start') && $request->filled('date_end')) {
+            try {
+                $brands = array_filter((array) $request->input('filter_brand'));
+                $occ = \App\Models\Marketing\HariPenting::occurrencesBetween(
+                    Carbon::createFromFormat('d/m/Y', $request->date_start),
+                    Carbon::createFromFormat('d/m/Y', $request->date_end),
+                    count($brands) === 1 ? reset($brands) : null
+                );
+                foreach ($occ as $o) {
+                    $p = HariPentingController::present($o);
+                    // a multi-day event is listed on each of its days inside the week
+                    for ($d = $o['start']->copy(); $d->lte($o['end']); $d->addDay()) {
+                        $hariPenting[$d->toDateString()][] = ['id' => $p['id'], 'title' => $p['title'], 'color' => $p['color'], 'kategori' => $p['kategori'], 'start' => $p['start']];
+                    }
+                }
+            } catch (\Throwable $e) {
+                $hariPenting = [];
+            }
+        }
+
         // "Perlu perhatian" counters ride along with the board: one request per refresh instead of three
         $counts = null;
         if ($request->boolean('with_counts')) {
@@ -795,7 +817,7 @@ class ContentPlanController extends Controller
             ];
         }
 
-        return response()->json(['data' => $grouped, 'routines' => (object) $routines, 'counts' => $counts]);
+        return response()->json(['data' => $grouped, 'routines' => (object) $routines, 'hari_penting' => (object) $hariPenting, 'counts' => $counts]);
     }
 
     /**
