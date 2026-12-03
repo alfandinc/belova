@@ -76,6 +76,70 @@
     </div>
 </div>
 
+            <!-- Modal Upload Excel hasil hitung -->
+            <div class="modal fade" id="uploadExcelModal" tabindex="-1" role="dialog" aria-labelledby="uploadExcelModalLabel" aria-hidden="true">
+                <div class="modal-dialog modal-xl" role="document">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="uploadExcelModalLabel">Upload Excel Hasil Hitung</h5>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                        </div>
+                        <div class="modal-body">
+                            <div id="ux_step1">
+                                <p class="mb-2" style="font-size:13px;">
+                                    File cukup punya kolom <strong>Nama Barang</strong> dan <strong>Stok Riil</strong> (boleh juga Stok Fisik / Jumlah / Qty).
+                                    Kolom lain seperti No, Kategori, Satuan boleh ada. Nama dicocokkan ke master obat, lalu Anda cek dulu sebelum disimpan.
+                                </p>
+                                <ul class="mb-3 text-muted" style="font-size:12px;">
+                                    <li>Stok kosong = baris dilewati (tidak dianggap 0). Tulis 0 bila memang habis.</li>
+                                    <li>Obat gudang yang tidak ada di file tetap <em>belum dihitung</em>.</li>
+                                    <li>Beberapa baris untuk obat yang sama dijumlahkan.</li>
+                                </ul>
+                                <div class="input-group">
+                                    <div class="custom-file">
+                                        <input type="file" class="custom-file-input" id="ux_file" accept=".xlsx,.xls,.csv">
+                                        <label class="custom-file-label" for="ux_file">Pilih file...</label>
+                                    </div>
+                                    <div class="input-group-append">
+                                        <button type="button" class="btn btn-primary" id="ux_previewBtn"><i class="fa fa-search"></i> Cocokkan</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div id="ux_step2" style="display:none;">
+                                <div id="ux_ringkasan" class="mb-2" style="font-size:13px;"></div>
+                                <div class="d-flex align-items-center mb-2" style="font-size:13px;">
+                                    <label class="mb-0 mr-2">Tampilkan:</label>
+                                    <select id="ux_filter" class="form-control form-control-sm" style="width:auto;">
+                                        <option value="perlu">Perlu dicek (mirip / pilih / tak ketemu / satuan beda)</option>
+                                        <option value="semua">Semua baris</option>
+                                    </select>
+                                </div>
+                                <div class="table-responsive" style="max-height:60vh;">
+                                    <table class="table table-sm table-bordered mb-0" id="ux_table" style="font-size:12.5px;">
+                                        <thead class="bg-light" style="position:sticky;top:0;z-index:1;">
+                                            <tr>
+                                                <th style="width:50px;">Baris</th>
+                                                <th>Nama di file</th>
+                                                <th style="width:90px;">Stok riil</th>
+                                                <th style="width:110px;">Status</th>
+                                                <th style="min-width:320px;">Obat di sistem</th>
+                                                <th style="width:150px;">Keterangan</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-link mr-auto" id="ux_ulangBtn" style="display:none;"><i class="fa fa-arrow-left"></i> Pilih file lain</button>
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                            <button type="button" class="btn btn-success" id="ux_simpanBtn" style="display:none;"><i class="fa fa-save"></i> Simpan</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Modal Tambah Item -->
             <div class="modal fade" id="addItemModal" tabindex="-1" role="dialog" aria-labelledby="addItemModalLabel" aria-hidden="true">
                 <div class="modal-dialog" role="document">
@@ -246,22 +310,13 @@
                         @endif
                         <a href="{{ route('erm.stokopname.index') }}" class="btn btn-danger ml-auto"><i class="fa fa-arrow-left"></i> Kembali</a>
                     </div>
-                    {{-- <hr> --}}
-                    {{-- <div class="d-flex align-items-center">
-                        <a href="{{ route('erm.stokopname.downloadExcel', $stokOpname->id) }}" class="btn btn-warning mr-2"><i class="fa fa-download"></i> Download</a>
-                        <form action="{{ route('erm.stokopname.uploadExcel', $stokOpname->id) }}" method="POST" enctype="multipart/form-data" role="form" class="d-flex align-items-center">
-                            @csrf
-                            <div class="input-group">
-                                <div class="custom-file">
-                                    <input type="file" class="custom-file-input" id="file" name="file" accept=".xlsx,.xls" required>
-                                    <label class="custom-file-label" for="file">Pilih file...</label>
-                                </div>
-                                <div class="input-group-append">
-                                    <button type="submit" class="btn btn-primary"><i class="fa fa-upload"></i> Upload Data</button>
-                                </div>
-                            </div>
-                        </form>
-                    </div> --}}
+                    @if(!in_array($stokOpname->status, ['selesai', 'batal'], true))
+                    <div class="d-flex align-items-center">
+                        <button type="button" class="btn btn-outline-primary btn-sm" id="uploadExcelBtn">
+                            <i class="fas fa-file-excel"></i> Upload Excel Hasil Hitung
+                        </button>
+                    </div>
+                    @endif
                     @if(session('success'))
                         <div class="alert alert-success mt-3">{{ session('success') }}</div>
                     @endif
@@ -1126,10 +1181,251 @@ $(function () {
         });
     }
 
-    // Show selected file name in upload
-    $('#file').on('change', function() {
-        var fileName = $(this).val().split('\\').pop();
-        $(this).next('.custom-file-label').html(fileName);
+    // ========== UPLOAD EXCEL HASIL HITUNG (cocokkan nama -> cek -> simpan) ==========
+    var ux = { rows: [], obat: [], obatById: {}, item: {}, jumlahItem: 0, kolomSatuan: false };
+    var UX_STATUS = {
+        cocok:        ['success',   'Cocok'],
+        mirip:        ['warning',   'Mirip, cek'],
+        pilih:        ['warning',   'Pilih obat'],
+        tidak_ketemu: ['danger',    'Tidak ketemu'],
+        kosong:       ['secondary', 'Stok kosong'],
+        salah:        ['danger',    'Stok salah']
+    };
+
+    function uxReset() {
+        ux.rows = [];
+        $('#ux_file').val('').next('.custom-file-label').text('Pilih file...');
+        $('#ux_step1').show();
+        $('#ux_step2, #ux_ulangBtn, #ux_simpanBtn').hide();
+        $('#ux_table tbody').empty();
+    }
+    $('#uploadExcelBtn').on('click', function() {
+        uxReset();
+        $('#uploadExcelModal').modal('show');
+    });
+    $('#ux_ulangBtn').on('click', uxReset);
+    $('#ux_file').on('change', function() {
+        $(this).next('.custom-file-label').text($(this).val().split('\\').pop() || 'Pilih file...');
+    });
+
+    $('#ux_previewBtn').on('click', function() {
+        var f = $('#ux_file')[0].files[0];
+        if (!f) { Swal.fire({ icon: 'info', title: 'Pilih file Excel dulu' }); return; }
+        var fd = new FormData();
+        fd.append('file', f);
+        fd.append('_token', '{{ csrf_token() }}');
+        var btn = $(this).prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mencocokkan...');
+        $.ajax({
+            url: "{{ route('erm.stokopname.previewExcel', $stokOpname->id) }}",
+            method: 'POST', data: fd, processData: false, contentType: false
+        }).done(function(res) {
+            ux.obat = res.obat || [];
+            ux.obatById = {};
+            ux.obat.forEach(function(o) { ux.obatById[o.id] = o; });
+            ux.item = res.item || {};
+            ux.jumlahItem = res.jumlah_item || 0;
+            ux.kolomSatuan = !!res.kolom_satuan;
+            ux.rows = (res.rows || []).map(function(r) {
+                r.pilih = r.obat ? r.obat.id : null;
+                (r.saran || []).forEach(function(s) { ux.obatById[s.id] = ux.obatById[s.id] || s; });
+                return r;
+            });
+            $('#ux_filter').val('perlu');
+            uxRender();
+            $('#ux_step1').hide();
+            $('#ux_step2, #ux_ulangBtn, #ux_simpanBtn').show();
+        }).fail(function(xhr) {
+            var msg = 'File gagal dibaca.';
+            if (xhr.responseJSON) {
+                if (xhr.responseJSON.errors && xhr.responseJSON.errors.file) msg = xhr.responseJSON.errors.file[0];
+                else if (xhr.responseJSON.message) msg = xhr.responseJSON.message;
+            }
+            Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+        }).always(function() {
+            btn.prop('disabled', false).html('<i class="fa fa-search"></i> Cocokkan');
+        });
+    });
+
+    function uxBisaDisimpan(r) { return r.status !== 'kosong' && r.status !== 'salah'; }
+    function uxNormSatuan(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+    // Notes for one row, given the obat currently chosen (and other rows choosing the same obat)
+    function uxKeterangan(idx, dobel) {
+        var r = ux.rows[idx], out = [];
+        if (r.catatan && (!r.pilih || !uxBisaDisimpan(r))) out.push(esc(r.catatan));
+        if (!r.pilih || !uxBisaDisimpan(r)) return out.join('<br>');
+        var o = ux.obatById[r.pilih] || {};
+        var it = ux.item[r.pilih];
+        if (r.satuan && o.satuan && uxNormSatuan(r.satuan) !== uxNormSatuan(o.satuan)) {
+            out.push('<span class="text-danger">Satuan beda: file ' + esc(r.satuan) + ', sistem ' + esc(o.satuan) + '</span>');
+        }
+        if (!o.di_gudang) out.push('<span class="text-warning">Belum ada di gudang ini; ditambah sebagai item baru (stok sistem 0)</span>');
+        if (o.aktif === false) out.push('<span class="text-muted">Obat nonaktif</span>');
+        if (it && it.per_batch) out.push('<span class="text-danger">Item per batch, akan dilewati (isi di tabel)</span>');
+        else if (it && it.stok_fisik !== null) out.push('Menimpa stok fisik ' + formatQty(it.stok_fisik));
+        if (dobel[r.pilih] && dobel[r.pilih].length > 1) {
+            out.push('Dijumlah dengan baris ' + dobel[r.pilih].filter(function(b) { return b !== r.baris; }).join(', '));
+        }
+        return out.join('<br>');
+    }
+    function uxDobel() {
+        var map = {};
+        ux.rows.forEach(function(r) {
+            if (r.pilih && uxBisaDisimpan(r)) (map[r.pilih] = map[r.pilih] || []).push(r.baris);
+        });
+        return map;
+    }
+    function uxPerluDicek(r) {
+        if (r.status !== 'cocok') return true;
+        var o = ux.obatById[r.pilih] || {};
+        return (r.satuan && o.satuan && uxNormSatuan(r.satuan) !== uxNormSatuan(o.satuan)) || !o.di_gudang;
+    }
+    function uxOptionText(o) {
+        if (!o) return '';
+        return o.nama + (o.satuan ? ' (' + o.satuan + ')' : '') + (o.di_gudang ? '' : ' - tidak di gudang') + (o.aktif === false ? ' - nonaktif' : '');
+    }
+
+    function uxRender() {
+        var tb = $('#ux_table tbody');
+        tb.find('select.ux-obat').each(function() { if ($(this).data('select2')) $(this).select2('destroy'); });
+        tb.empty();
+        var filter = $('#ux_filter').val();
+        var tampil = 0;
+        ux.rows.forEach(function(r, idx) {
+            if (filter === 'perlu' && !uxPerluDicek(r)) return;
+            tampil++;
+            var st = UX_STATUS[r.status] || ['secondary', r.status];
+            var cell = '-';
+            if (uxBisaDisimpan(r)) {
+                var opts = '<option value="">-- Lewati baris ini --</option>';
+                var sudah = {};
+                if (r.pilih) { opts += '<option value="' + r.pilih + '" selected>' + esc(uxOptionText(ux.obatById[r.pilih])) + '</option>'; sudah[r.pilih] = 1; }
+                (r.saran || []).forEach(function(s) {
+                    if (sudah[s.id]) return;
+                    opts += '<option value="' + s.id + '">' + esc(uxOptionText(ux.obatById[s.id])) + '</option>';
+                });
+                cell = '<select class="form-control form-control-sm ux-obat" data-idx="' + idx + '" style="width:100%;">' + opts + '</select>';
+            }
+            tb.append('<tr data-idx="' + idx + '">'
+                + '<td class="text-muted">' + r.baris + '</td>'
+                + '<td>' + esc(r.nama) + (r.satuan ? ' <span class="text-muted">(' + esc(r.satuan) + ')</span>' : '') + '</td>'
+                + '<td class="text-right">' + (r.qty === null ? '<span class="text-muted">' + esc(r.qty_raw || '-') + '</span>' : formatQty(r.qty)) + '</td>'
+                + '<td><span class="badge badge-' + st[0] + '">' + st[1] + '</span></td>'
+                + '<td>' + cell + '</td>'
+                + '<td class="ux-ket"></td>'
+                + '</tr>');
+        });
+        if (tampil === 0) {
+            tb.append('<tr><td colspan="6" class="text-center text-success py-3"><i class="fa fa-check"></i> Semua baris cocok. Pilih "Semua baris" untuk melihat.</td></tr>');
+        }
+        tb.find('select.ux-obat').each(function() {
+            $(this).select2({
+                dropdownParent: $('#uploadExcelModal'),
+                width: '100%',
+                placeholder: 'Ketik nama obat...',
+                minimumInputLength: 0,
+                ajax: {
+                    delay: 150,
+                    // data() runs with the <select> as this; transport only gets the options object
+                    data: function(params) { return { term: params.term || '', idx: $(this).data('idx') }; },
+                    // Search the obat list from the preview locally; blank search shows the suggestions
+                    transport: function(params, success) {
+                        var term = String(params.data.term || '').toLowerCase().trim();
+                        var idx = params.data.idx;
+                        var list;
+                        if (term.length < 2) {
+                            var r = ux.rows[idx] || {};
+                            list = (r.saran || []).map(function(s) { return ux.obatById[s.id]; });
+                        } else {
+                            var words = term.split(/\s+/);
+                            list = ux.obat.filter(function(o) {
+                                var n = o.nama.toLowerCase();
+                                return words.every(function(w) { return n.indexOf(w) !== -1; });
+                            }).slice(0, 40);
+                        }
+                        success({ results: [{ id: '', text: '-- Lewati baris ini --' }].concat(list.map(function(o) { return { id: o.id, text: uxOptionText(o) }; })) });
+                        return { abort: function() {} };
+                    },
+                    processResults: function(data) { return data; }
+                }
+            });
+        });
+        uxRefresh();
+    }
+
+    // Recompute notes + summary after a choice changes (rows stay where they are)
+    function uxRefresh() {
+        var dobel = uxDobel();
+        $('#ux_table tbody tr[data-idx]').each(function() {
+            $(this).find('.ux-ket').html(uxKeterangan($(this).data('idx'), dobel));
+        });
+        var hitung = {};
+        var simpan = 0, belumPilih = 0;
+        ux.rows.forEach(function(r) {
+            hitung[r.status] = (hitung[r.status] || 0) + 1;
+            if (!uxBisaDisimpan(r)) return;
+            if (r.pilih) simpan++; else belumPilih++;
+        });
+        var bagian = [];
+        Object.keys(UX_STATUS).forEach(function(k) {
+            if (hitung[k]) bagian.push('<span class="badge badge-' + UX_STATUS[k][0] + '">' + UX_STATUS[k][1] + ': ' + hitung[k] + '</span>');
+        });
+        var html = '<div class="mb-1">' + ux.rows.length + ' baris dibaca &nbsp; ' + bagian.join(' ') + '</div>'
+            + '<div><strong>Akan disimpan: ' + simpan + ' baris → ' + Object.keys(dobel).length + ' obat.</strong>'
+            + (belumPilih ? ' <span class="text-danger">' + belumPilih + ' baris belum dipilih obatnya (akan dilewati).</span>' : '') + '</div>';
+        if (!ux.kolomSatuan) html += '<div class="text-muted">File tidak punya kolom Satuan, jadi satuan tidak bisa dicek. Pastikan angka sesuai satuan stok di sistem.</div>';
+        if (ux.jumlahItem === 0) {
+            html += '<div class="alert alert-info py-1 px-2 mt-1 mb-0">Opname ini belum punya item. Saat Simpan, semua obat gudang di-Generate dulu; yang tidak ada di file tetap <em>belum dihitung</em>.</div>';
+        }
+        $('#ux_ringkasan').html(html);
+    }
+
+    $('#ux_table').on('change', 'select.ux-obat', function() {
+        var idx = $(this).data('idx');
+        var v = $(this).val();
+        ux.rows[idx].pilih = v ? parseInt(v, 10) : null;
+        uxRefresh();
+    });
+    $('#ux_filter').on('change', uxRender);
+
+    $('#ux_simpanBtn').on('click', function() {
+        var kirim = [], belumPilih = 0;
+        ux.rows.forEach(function(r) {
+            if (!uxBisaDisimpan(r)) return;
+            if (r.pilih) kirim.push({ baris: r.baris, obat_id: r.pilih, qty: r.qty });
+            else belumPilih++;
+        });
+        if (kirim.length === 0) { Swal.fire({ icon: 'info', title: 'Belum ada baris yang dipilih obatnya' }); return; }
+        var jumlahObat = Object.keys(uxDobel()).length;
+        Swal.fire({
+            icon: 'question',
+            title: 'Simpan stok fisik ' + jumlahObat + ' obat?',
+            html: (belumPilih ? belumPilih + ' baris tanpa pilihan obat akan dilewati.<br>' : '')
+                + 'Stok fisik obat yang sudah diisi sebelumnya akan ditimpa. Stok gudang baru berubah saat Submit Stok.',
+            showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal'
+        }).then(function(res) {
+            if (!res.isConfirmed && !res.value) return;
+            var btn = $('#ux_simpanBtn').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+            $.ajax({
+                url: "{{ route('erm.stokopname.simpanExcel', $stokOpname->id) }}",
+                method: 'POST',
+                contentType: 'application/json',
+                headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
+                data: JSON.stringify({ rows: kirim })
+            }).done(function(r) {
+                $('#uploadExcelModal').modal('hide');
+                Swal.fire({ icon: 'success', title: 'Tersimpan', text: r.message }).then(function() { location.reload(); });
+            }).fail(function(xhr) {
+                var msg = 'Gagal menyimpan.';
+                if (xhr.responseJSON) {
+                    if (xhr.responseJSON.errors) msg = Object.values(xhr.responseJSON.errors)[0][0];
+                    else if (xhr.responseJSON.message) msg = xhr.responseJSON.message;
+                }
+                Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+            }).always(function() {
+                btn.prop('disabled', false).html('<i class="fa fa-save"></i> Simpan');
+            });
+        });
     });
 
     // ========== MULTI-GUDANG STOCK OPNAME HANDLERS ==========

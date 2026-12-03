@@ -1269,7 +1269,8 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
     Route::get('/{id}/export-temuan', [\App\Http\Controllers\ERM\StokOpnameController::class, 'exportTemuanExcel'])->name('erm.stokopname.exportTemuan');
     // AJAX: temuan list JSON for DataTable modal
     Route::get('/{id}/temuan-data', [\App\Http\Controllers\ERM\StokOpnameController::class, 'temuanData'])->name('erm.stokopname.temuanData');
-    Route::post('/{id}/upload-excel', [\App\Http\Controllers\ERM\StokOpnameController::class, 'uploadExcel'])->name('erm.stokopname.uploadExcel');
+    Route::post('/{id}/upload-excel/preview', [\App\Http\Controllers\ERM\StokOpnameController::class, 'previewExcel'])->name('erm.stokopname.previewExcel');
+    Route::post('/{id}/upload-excel/simpan', [\App\Http\Controllers\ERM\StokOpnameController::class, 'simpanExcel'])->name('erm.stokopname.simpanExcel');
     // Stok Opname Items DataTable AJAX
     Route::get('/{id}/items-data', [\App\Http\Controllers\ERM\StokOpnameController::class, 'itemsData'])->name('erm.stokopname.itemsData');
     // Update catatan/notes for stok opname item

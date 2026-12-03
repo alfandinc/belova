@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\StokOpnameTemplateExport;
-use App\Imports\StokOpnameImport;
+use App\Services\ERM\StokOpnameExcelMatcher;
 use App\Exports\StokOpnameResultsExport;
 use App\Exports\StokOpnameTemuanExport;
 
@@ -847,48 +847,46 @@ class StokOpnameController extends Controller
                 return response()->json(['success' => false, 'message' => 'Item untuk obat ini sudah ada di opname'], 400);
             }
 
-            // Compute total sistem stock for this obat in the opname gudang
-            $totalStok = (float) DB::table('erm_obat_stok_gudang')
-                ->where('obat_id', $obatId)
-                ->where('gudang_id', $stokOpname->gudang_id)
-                ->whereNull('deleted_at')
-                ->sum('stok');
-
-            // Capture snapshot per-batch for later allocation
-            $batches = DB::table('erm_obat_stok_gudang')
-                ->where('obat_id', $obatId)
-                ->where('gudang_id', $stokOpname->gudang_id)
-                ->whereNull('deleted_at')
-                ->orderBy('batch')
-                ->get();
-
-            $snapshot = $batches->map(function($b) {
-                return [
-                    'id' => $b->id,
-                    'batch' => $b->batch,
-                    'stok' => (float)$b->stok,
-                    'expiration_date' => $b->expiration_date,
-                ];
-            })->toArray();
-
-            $item = StokOpnameItem::create([
-                'stok_opname_id' => $stokOpnameId,
-                'obat_id' => $obatId,
-                'batch_id' => null,
-                'batch_name' => null,
-                'expiration_date' => null,
-                'stok_sistem' => $totalStok,
-                'stok_fisik' => null, // NULL = belum dihitung; Submit is blocked until it is filled
-                'selisih' => null,
-                'notes' => null,
-                'batch_snapshot' => $snapshot,
-            ]);
+            $item = $this->buatItemObat($stokOpname, $obatId);
 
             return response()->json(['success' => true, 'message' => 'Item berhasil ditambahkan', 'item_id' => $item->id]);
 
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Gagal menambahkan item: ' . $e->getMessage()], 500);
         }
+    }
+
+    /**
+     * One aggregated (per-obat) item with the obat's current stok in the opname gudang as stok sistem
+     * and a per-batch snapshot for allocation at Submit. stok fisik NULL = belum dihitung.
+     */
+    private function buatItemObat(StokOpname $stokOpname, int $obatId, ?float $stokFisik = null): StokOpnameItem
+    {
+        $batches = DB::table('erm_obat_stok_gudang')
+            ->where('obat_id', $obatId)
+            ->where('gudang_id', $stokOpname->gudang_id)
+            ->whereNull('deleted_at')
+            ->orderBy('batch')
+            ->get();
+        $totalStok = (float) $batches->sum('stok');
+
+        return StokOpnameItem::create([
+            'stok_opname_id' => $stokOpname->id,
+            'obat_id' => $obatId,
+            'batch_id' => null,
+            'batch_name' => null,
+            'expiration_date' => null,
+            'stok_sistem' => $totalStok,
+            'stok_fisik' => $stokFisik,
+            'selisih' => $stokFisik === null ? null : $stokFisik - $totalStok,
+            'notes' => null,
+            'batch_snapshot' => $batches->map(fn ($b) => [
+                'id' => $b->id,
+                'batch' => $b->batch,
+                'stok' => (float) $b->stok,
+                'expiration_date' => $b->expiration_date,
+            ])->values()->toArray(),
+        ]);
     }
 
     /**
@@ -1010,45 +1008,150 @@ class StokOpnameController extends Controller
             ->make(true);
     }
 
-    public function uploadExcel(Request $request, $id)
+    /**
+     * Upload Excel step 1: read the sheet and match each row to an obat by name. Saves nothing.
+     */
+    public function previewExcel(Request $request, $id)
     {
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls',
+            'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
+        ], [
+            'file.mimes' => 'File harus Excel (.xlsx / .xls) atau .csv.',
         ]);
         $stokOpname = StokOpname::findOrFail($id);
-        if ($stokOpname->status === 'batal') {
-            return back()->with('error', 'Opname ini sudah dibatalkan, data tidak bisa diubah lagi.');
+        if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
+            return $blocked;
         }
-        if ($this->opnameSudahDiterapkan($stokOpname)) {
-            return back()->with('error', 'Opname ini sudah di-Submit Stok, data tidak bisa diubah lagi.');
+
+        $matcher = new StokOpnameExcelMatcher((int) $stokOpname->gudang_id);
+        try {
+            $hasil = $matcher->baca($request->file('file')->getRealPath());
+        } catch (\RuntimeException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return response()->json(['success' => false, 'message' => 'File tidak bisa dibaca: ' . $e->getMessage()], 422);
         }
+        if (count($hasil['rows']) === 0) {
+            return response()->json(['success' => false, 'message' => 'Tidak ada baris data di bawah judul kolom.'], 422);
+        }
+
+        // Current stok fisik per obat, so the preview can show what an upload overwrites
+        $itemPerObat = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
+            ->get(['obat_id', 'batch_id', 'stok_fisik'])
+            ->groupBy('obat_id');
+        $rows = [];
+        foreach ($hasil['rows'] as $row) {
+            $r = $matcher->cocokkan($row);
+            unset($r['obat_id_file']);
+            $rows[] = $r;
+        }
+
+        return response()->json([
+            'success' => true,
+            'rows' => $rows,
+            'obat' => $matcher->daftarObat(),
+            'item' => $itemPerObat->map(fn ($g) => [
+                'per_batch' => $g->contains(fn ($i) => $i->batch_id !== null),
+                'stok_fisik' => $g->count() === 1 && $g->first()->stok_fisik !== null ? (float) $g->first()->stok_fisik : null,
+            ]),
+            'jumlah_item' => $itemPerObat->count(),
+            'kolom_satuan' => isset($hasil['kolom']['satuan']),
+        ]);
+    }
+
+    /**
+     * Upload Excel step 2: save the rows the user confirmed ({obat_id, qty, baris}). Rows for the same obat
+     * are summed. An opname without items is generated first, so obat missing from the file stay
+     * "belum dihitung". Matched obat that are not an item yet are added like Tambah Item.
+     */
+    public function simpanExcel(Request $request, $id)
+    {
+        $request->validate([
+            'rows' => 'required|array|min:1',
+            'rows.*.obat_id' => 'required|integer|exists:erm_obat,id',
+            'rows.*.qty' => 'required|numeric|min:0',
+            'rows.*.baris' => 'nullable|integer',
+        ], [
+            'rows.required' => 'Tidak ada baris yang dipilih untuk disimpan.',
+            'rows.*.qty.min' => 'Stok tidak boleh negatif.',
+        ]);
+
         DB::beginTransaction();
         try {
-            $import = new StokOpnameImport($stokOpname->id);
-            Excel::import($import, $request->file('file'));
-            // Imported items make the opname ready for Submit, same as Generate Items
-            if ($import->imported > 0 && $stokOpname->status === 'draft') {
+            $stokOpname = StokOpname::lockForUpdate()->findOrFail($id);
+            if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
+                DB::rollBack();
+                return $blocked;
+            }
+
+            $digenerate = 0;
+            if (!StokOpnameItem::where('stok_opname_id', $stokOpname->id)->exists()) {
+                $digenerate = $this->buatItemDariGudang($stokOpname);
+            }
+
+            $qtyPerObat = [];
+            foreach ($request->input('rows') as $r) {
+                $obatId = (int) $r['obat_id'];
+                $qtyPerObat[$obatId] = ($qtyPerObat[$obatId] ?? 0) + (float) $r['qty'];
+            }
+
+            $items = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
+                ->whereIn('obat_id', array_keys($qtyPerObat))
+                ->get()
+                ->groupBy('obat_id');
+            $diisi = 0;
+            $ditambah = 0;
+            $dilewati = [];
+            foreach ($qtyPerObat as $obatId => $qty) {
+                $qty = round($qty, 4);
+                $group = $items->get($obatId);
+                if ($group && $group->contains(fn ($i) => $i->batch_id !== null)) {
+                    // Old per-batch items: one total cannot be split over batches safely
+                    $nama = DB::table('erm_obat')->where('id', $obatId)->value('nama');
+                    $dilewati[] = $nama . ' (item per batch, isi di tabel)';
+                    continue;
+                }
+                if ($group) {
+                    $item = $group->first();
+                    $item->stok_fisik = $qty;
+                    $item->save();
+                    $this->recalcSelisihTemuan($item);
+                    $diisi++;
+                } else {
+                    $this->buatItemObat($stokOpname, $obatId, $qty);
+                    $ditambah++;
+                }
+            }
+
+            if ($stokOpname->status === 'draft') {
                 $stokOpname->status = 'proses';
                 $stokOpname->save();
             }
             DB::commit();
-            if ($import->imported <= 0) {
-                return back()->with('error', 'Tidak ada data yang diimport. Pastikan header kolom: obat_id, batch, stok_fisik. Baris dilewati: ' . json_encode($import->skippedRows));
-            }
-            $msg = 'Data stok opname berhasil diupload: ' . $import->imported . ' baris.';
-            if (count($import->sistemBeda) > 0) {
-                $contoh = array_slice($import->sistemBeda, 0, 10);
-                $msg .= ' Perhatian: ' . count($import->sistemBeda) . ' baris punya stok_sistem di file yang berbeda dengan stok di sistem; yang dipakai stok sistem. Contoh: '
-                    . implode('; ', $contoh) . (count($import->sistemBeda) > 10 ? '; ...' : '') . '.';
-            }
-            if ($import->skipped > 0) {
-                $msg .= ' Dilewati ' . $import->skipped . ' baris: ' . json_encode($import->skippedRows);
-            }
-            return back()->with('success', $msg);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            return back()->with('error', 'Gagal upload: ' . $e->getMessage());
+            return response()->json(['success' => false, 'message' => 'Gagal menyimpan: ' . $e->getMessage()], 500);
         }
+
+        $belum = StokOpnameItem::where('stok_opname_id', $stokOpname->id)->whereNull('stok_fisik')->count();
+        $pesan = [];
+        if ($digenerate > 0) {
+            $pesan[] = "Item gudang di-Generate dulu: {$digenerate} obat.";
+        }
+        $pesan[] = "Stok fisik diisi dari Excel: " . ($diisi + $ditambah) . " obat"
+            . ($ditambah > 0 ? " ({$ditambah} obat baru ditambahkan ke opname)" : '') . '.';
+        if ($dilewati) {
+            $pesan[] = 'Dilewati: ' . implode('; ', $dilewati) . '.';
+        }
+        if ($belum > 0) {
+            $pesan[] = "{$belum} obat di gudang belum dihitung (tidak ada di file).";
+        }
+
+        return response()->json([
+            'success' => true,
+            'status' => $stokOpname->status,
+            'message' => implode(' ', $pesan),
+        ]);
     }
 
         public function itemsData(Request $request, $id)
@@ -1324,6 +1427,47 @@ class StokOpnameController extends Controller
     }
 
     /**
+     * One aggregated item per obat (stok_fisik NULL = belum dihitung); batch details stay in the snapshot
+     * for allocation at Submit. Stok rows count regardless of stok value (stok = 0 allowed). Active obat
+     * always; an inactive obat only while it still has stok. Returns the number of items created.
+     */
+    private function buatItemDariGudang(StokOpname $stokOpname): int
+    {
+        $stokList = \App\Models\ERM\ObatStokGudang::where('gudang_id', $stokOpname->gudang_id)
+            ->with('obat')
+            ->whereHas('obat')
+            ->orderBy('obat_id')
+            ->orderBy('batch')
+            ->get();
+
+        $grouped = $stokList->groupBy('obat_id')->filter(function ($collection) {
+            $obat = $collection->first()->obat;
+            return (int) $obat->status_aktif === 1 || abs((float) $collection->sum('stok')) > 0.000001;
+        });
+        foreach ($grouped as $obatId => $collection) {
+            StokOpnameItem::create([
+                'stok_opname_id' => $stokOpname->id,
+                'obat_id' => $obatId,
+                'batch_id' => null,
+                'batch_name' => null,
+                'expiration_date' => null,
+                'stok_sistem' => $collection->sum('stok'),
+                'stok_fisik' => null,
+                'selisih' => null,
+                'notes' => null,
+                'batch_snapshot' => $collection->map(fn ($b) => [
+                    'id' => $b->id,
+                    'batch' => $b->batch,
+                    'stok' => (float) $b->stok,
+                    'expiration_date' => $b->expiration_date,
+                ])->values()->toArray(),
+            ]);
+        }
+
+        return $grouped->count();
+    }
+
+    /**
      * Generate stok opname items from current stock in selected gudang
      */
     public function generateStokOpnameItems($stokOpnameId)
@@ -1332,7 +1476,6 @@ class StokOpnameController extends Controller
             DB::beginTransaction();
             
             $stokOpname = StokOpname::lockForUpdate()->findOrFail($stokOpnameId);
-            $gudangId = $stokOpname->gudang_id;
 
             if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
                 DB::rollBack();
@@ -1349,47 +1492,8 @@ class StokOpnameController extends Controller
                 ], 422);
             }
 
-            // One aggregated item per obat; batch details stay available for allocation when applying.
-            // Stok rows count regardless of stok value (stok = 0 allowed). Active obat always; an inactive obat
-            // only while it still has stok, so stok left on a turned-off obat still gets counted.
-            $stokList = \App\Models\ERM\ObatStokGudang::where('gudang_id', $gudangId)
-                ->with('obat')
-                ->whereHas('obat')
-                ->orderBy('obat_id')
-                ->orderBy('batch')
-                ->get();
+            $jumlahDibuat = $this->buatItemDariGudang($stokOpname);
 
-            // Group by obat_id and create one StokOpnameItem per obat
-            $grouped = $stokList->groupBy('obat_id')->filter(function ($collection) {
-                $obat = $collection->first()->obat;
-                return (int) $obat->status_aktif === 1 || abs((float) $collection->sum('stok')) > 0.000001;
-            });
-            foreach ($grouped as $obatId => $collection) {
-                $totalStok = $collection->sum('stok');
-                // Capture per-batch snapshot so we can allocate against original batch stocks later
-                $snapshot = $collection->map(function($b) {
-                    return [
-                        'id' => $b->id,
-                        'batch' => $b->batch,
-                        'stok' => (float) $b->stok,
-                        'expiration_date' => $b->expiration_date,
-                    ];
-                })->values()->toArray();
-
-                StokOpnameItem::create([
-                    'stok_opname_id' => $stokOpnameId,
-                    'obat_id' => $obatId,
-                    'batch_id' => null,
-                    'batch_name' => null,
-                    'expiration_date' => null,
-                    'stok_sistem' => $totalStok,
-                    'stok_fisik' => null, // NULL = belum dihitung; Submit is blocked until it is filled
-                    'selisih' => null,
-                    'notes' => null,
-                    'batch_snapshot' => $snapshot,
-                ]);
-            }
-            
             // Persist status change: mark opname as 'proses' after items generated
             $stokOpname->status = 'proses';
             $stokOpname->save();
@@ -1399,7 +1503,7 @@ class StokOpnameController extends Controller
             return response()->json([
                 'success' => true,
                 'status' => $stokOpname->status,
-                'message' => 'Generated ' . $grouped->count() . ' items for stock opname'
+                'message' => 'Generated ' . $jumlahDibuat . ' items for stock opname'
             ]);
 
         } catch (\Throwable $e) {
