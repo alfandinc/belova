@@ -101,7 +101,23 @@
         justify-content: space-between;
         gap: 12px;
         padding: 14px 20px;
-        border-bottom: 1px solid var(--dsh-line-soft);
+        /* Header tinted with the chosen clinic theme (ClinicTheme, --wt-* on .dsh), so it stands apart from the body */
+        background: rgba(var(--wt-accent-rgb, 37, 99, 235), 0.08);
+        border-bottom: 1px solid rgba(var(--wt-accent-rgb, 37, 99, 235), 0.2);
+        border-radius: 9px 9px 0 0;
+    }
+
+    html.theme-dark .dsh .dw-head {
+        background: rgba(var(--wt-accent-rgb, 57, 135, 229), 0.16);
+        border-bottom-color: rgba(var(--wt-accent-rgb, 57, 135, 229), 0.32);
+    }
+
+    .dsh .dw-head .dw-icon {
+        color: var(--wt-accent-text-light, var(--dsh-accent));
+    }
+
+    html.theme-dark .dsh .dw-head .dw-icon {
+        color: var(--wt-accent-text-dark, var(--dsh-accent));
     }
 
     .dw-head-main {

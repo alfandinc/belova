@@ -645,7 +645,7 @@
     </style>
     @include('dashboard.partials.widget_styles')
 
-    <div class="container-fluid dsh">
+    <div class="container-fluid dsh" style="{{ \App\Support\ClinicTheme::cssVars('wt') }}">
         {{-- Pages that redirect home (e.g. HRD self-service without employee data) explain why here --}}
         @foreach (['error' => 'danger', 'warning' => 'warning', 'success' => 'success'] as $flashKey => $flashClass)
             @if (session($flashKey))
