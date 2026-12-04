@@ -356,14 +356,25 @@
         color: var(--dsh-ink);
     }
 
-    .dw-carry .is-minus td,
-    .dw-rank .is-minus {
-        color: var(--dw-critical-ink);
+    /* Minus = kekurangan (red), plus = kelebihan (green): text and a soft cell tint, so they stand apart */
+    .dsh .dw-carry tr.is-minus td,
+    .dsh .dw-carry-ledger .dw-rank td.is-minus,
+    .dsh .dw-carry-ledger .dw-rank td.is-minus strong {
+        color: var(--dw-critical-ink) !important;
     }
 
-    .dw-carry .is-plus td,
-    .dw-rank .is-plus {
-        color: var(--dw-good-ink);
+    .dsh .dw-carry tr.is-plus td,
+    .dsh .dw-carry-ledger .dw-rank td.is-plus,
+    .dsh .dw-carry-ledger .dw-rank td.is-plus strong {
+        color: var(--dw-good-ink) !important;
+    }
+
+    .dsh .dw-carry-ledger .dw-rank td.is-minus {
+        background: var(--dw-critical-soft) !important;
+    }
+
+    .dsh .dw-carry-ledger .dw-rank td.is-plus {
+        background: var(--dw-good-soft) !important;
     }
 
     .dw-carry-ledger {
