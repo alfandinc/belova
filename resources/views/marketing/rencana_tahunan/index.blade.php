@@ -33,20 +33,23 @@
 .rt-ms-head h6 { margin: 0; font-weight: 700; font-size: .95rem; color: var(--wf-text); }
 .rt-ms-head small { color: var(--wf-muted); }
 .rt-ms-toggle { margin-left: auto; font-size: .8rem; }
-.rt-ms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
-.rt-ms-card { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 9px 12px 10px; font-size: .85rem; color: var(--wf-text); }
-.rt-ms-top { display: flex; align-items: center; gap: 6px; }
-.rt-ms-title { flex: 1 1 auto; min-width: 0; font-weight: 700; border: 0; background: none; padding: 0; text-align: left; color: var(--wf-text); }
+.rt-ms-card-wrap { border: 1px solid var(--wf-border); border-radius: 8px; padding: 10px 12px; background: var(--wf-surface); }
+.rt-ms-table { width: 100% !important; font-size: .84rem; }
+.rt-ms-table th { font-size: .72rem; color: var(--wf-muted); font-weight: 700; white-space: nowrap; }
+.rt-ms-table td { vertical-align: top; color: var(--wf-text); }
+.rt-ms-name { display: flex; align-items: center; gap: 7px; min-width: 210px; }
+.rt-ms-sw { width: 4px; align-self: stretch; min-height: 18px; border-radius: 2px; flex: 0 0 auto; }
+.rt-ms-title { font-weight: 700; border: 0; background: none; padding: 0; text-align: left; color: var(--wf-text); }
 .rt-ms-title:hover { color: var(--wf-accent); text-decoration: underline; }
-.rt-ms-pill { flex: 0 0 auto; font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: rgba(100,116,139,.16); color: var(--wf-muted); }
+.rt-ms-pill { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: rgba(100,116,139,.16); color: var(--wf-muted); white-space: nowrap; }
 .rt-ms-pill.is-now { background: #15803d; color: #fff; }
 .rt-ms-pill.is-soon { background: #b45309; color: #fff; }
-.rt-ms-when { font-size: .76rem; font-weight: 600; color: var(--wf-muted); margin: 1px 0 5px; }
-.rt-ms-why { color: var(--wf-muted); font-size: .8rem; margin-bottom: 5px; }
-.rt-ms-for { margin: 0; padding-left: 17px; }
-.rt-ms-for li { margin: 1px 0; }
-.rt-ms-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wf-muted); }
-.rt-ms-card.is-past { opacity: .6; }
+.rt-ms-when { white-space: nowrap; }
+.rt-ms-when small { display: block; color: var(--wf-muted); }
+.rt-ms-why { color: var(--wf-muted); font-size: .8rem; min-width: 220px; }
+.rt-ms-for { display: flex; flex-wrap: wrap; gap: 4px; min-width: 260px; }
+.rt-ms-for span { background: rgba(100,116,139,.12); border-radius: 5px; padding: 1px 7px; font-size: .78rem; }
+.rt-ms-table tr.is-past td { opacity: .6; }
 
 /* perlu perhatian */
 .rt-att { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 14px; }
@@ -573,39 +576,56 @@ $(function () {
         if (!m) return { why: t.trim(), uses: [] };
         return { why: t.slice(0, m.index).trim(), uses: m[2].split(/;|\n/).map(function (x) { return x.trim(); }).filter(Boolean) };
     }
+    var msTable = null;
     function renderMusim() {
         var $m = $('#rtMusim');
+        if (msTable) { msTable.destroy(); msTable = null; }
         if (!data || state.hidden.musim) { $m.hide(); return; }
         var R = range();
         var list = visibleItems().filter(function (it) {
             return it.lane === 'musim' && moment(it.start).isSameOrBefore(R.to) && moment(it.end).isSameOrAfter(R.from);
-        }).sort(function (a, b) { return a.start === b.start ? (a.end < b.end ? -1 : 1) : (a.start < b.start ? -1 : 1); });
+        });
         if (!list.length) { $m.hide(); return; }
         var period = state.mode === 'year' ? 'tahun ' + state.year : state.mode === 'month' ? W.BULAN[state.month] + ' ' + state.year : 'minggu ini';
         var html = '<div class="rt-ms-head"><h6><i class="fas fa-cloud-sun mr-1"></i> Rincian musim</h6><small>' + list.length + ' musim di ' + esc(period) + ' · baik untuk apa</small>'
             + '<button type="button" class="btn btn-link btn-sm p-0 rt-ms-toggle">' + (state.msHide ? 'Tampilkan' : 'Sembunyikan') + '</button></div>';
         if (!state.msHide) {
-            html += '<div class="rt-ms-grid">' + list.map(function (it) {
-                var c = musimColor(it), s = moment(it.start), e = moment(it.end), note = musimNote(it.description), pill = '', cls = '';
-                if (s.isSameOrBefore(today) && e.isSameOrAfter(today)) pill = '<span class="rt-ms-pill is-now">Berlangsung</span>';
-                else if (s.isAfter(today) && s.diff(today, 'days') <= 60) pill = '<span class="rt-ms-pill is-soon">H-' + s.diff(today, 'days') + '</span>';
-                else if (e.isBefore(today)) { pill = '<span class="rt-ms-pill">Lewat</span>'; cls = ' is-past'; }
-                return '<div class="rt-ms-card' + cls + '" data-key="' + esc(it.key) + '" style="background:' + hexA(c, .06) + ';border-color:' + hexA(c, .3) + ';border-left-color:' + c + '">'
-                    + '<div class="rt-ms-top">' + (it.brand ? brandMark(it.brand) : '') + '<button type="button" class="rt-ms-title">' + esc(it.title) + '</button>' + pill + '</div>'
-                    + '<div class="rt-ms-when">' + esc(fmtRange(it.start, it.end)) + ' · ' + (e.diff(s, 'days') + 1) + ' hari</div>'
-                    + (note.why ? '<div class="rt-ms-why">' + esc(note.why) + '</div>' : '')
-                    + (note.uses.length ? '<div class="rt-ms-label">Baik untuk</div><ul class="rt-ms-for">' + note.uses.map(function (u) { return '<li>' + esc(u) + '</li>'; }).join('') + '</ul>'
-                        : (note.why ? '' : '<div class="rt-ms-why"><em>Belum ada keterangan.</em></div>'))
-                    + '</div>';
-            }).join('') + '</div>';
+            html += '<div class="rt-ms-card-wrap"><table class="table table-sm rt-ms-table" id="rtMsTable"><thead><tr>'
+                + '<th>Musim</th><th>Periode</th><th>Status</th><th>Keterangan</th><th>Baik untuk</th></tr></thead><tbody>'
+                + list.map(function (it) {
+                    var c = musimColor(it), s = moment(it.start), e = moment(it.end), note = musimNote(it.description), pill, cls = '', ord;
+                    if (s.isSameOrBefore(today) && e.isSameOrAfter(today)) { pill = '<span class="rt-ms-pill is-now">Berlangsung</span>'; ord = 0; }
+                    else if (s.isAfter(today)) { var d = s.diff(today, 'days'); pill = '<span class="rt-ms-pill' + (d <= 60 ? ' is-soon' : '') + '">H-' + d + '</span>'; ord = d; }
+                    else { pill = '<span class="rt-ms-pill">Lewat</span>'; cls = 'is-past'; ord = 100000; }
+                    return '<tr class="' + cls + '" data-key="' + esc(it.key) + '">'
+                        + '<td><div class="rt-ms-name"><span class="rt-ms-sw" style="background:' + c + '"></span>' + (it.brand ? brandMark(it.brand) : '')
+                        + '<button type="button" class="rt-ms-title">' + esc(it.title) + '</button></div></td>'
+                        + '<td class="rt-ms-when" data-order="' + it.start + '">' + esc(fmtRange(it.start, it.end)) + '<small>' + (e.diff(s, 'days') + 1) + ' hari</small></td>'
+                        + '<td data-order="' + ord + '">' + pill + '</td>'
+                        + '<td class="rt-ms-why">' + (note.why ? esc(note.why) : '<em>Belum ada keterangan.</em>') + '</td>'
+                        + '<td><div class="rt-ms-for">' + note.uses.map(function (u) { return '<span>' + esc(u) + '</span>'; }).join('') + '</div></td>'
+                        + '</tr>';
+                }).join('') + '</tbody></table></div>';
         }
         $m.html(html).show();
+        if (!state.msHide && $.fn.DataTable) {
+            msTable = $('#rtMsTable').DataTable({
+                order: [[1, 'asc']],
+                pageLength: 10,
+                lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Semua']],
+                autoWidth: false,
+                columnDefs: [{ targets: [3, 4], orderable: false }],
+                language: {
+                    search: 'Cari:', searchPlaceholder: 'Musim / keterangan / baik untuk', lengthMenu: 'Tampilkan _MENU_',
+                    info: '_START_–_END_ dari _TOTAL_ musim', infoEmpty: 'Tidak ada musim', infoFiltered: '(dari _MAX_)',
+                    zeroRecords: 'Musim tidak ditemukan', emptyTable: 'Tidak ada musim',
+                    paginate: { previous: '‹', next: '›' }
+                }
+            });
+        }
     }
     $('#rtMusim').on('click', '.rt-ms-toggle', function () { state.msHide = !state.msHide; saveState(); renderMusim(); });
-    $('#rtMusim').on('click', '.rt-ms-title', function () { openDetail(byKey[$(this).closest('.rt-ms-card').data('key')]); });
-    // pointing at a card shows that season's range on the timeline, like pointing at it in the Musim row
-    $('#rtMusim').on('mouseenter', '.rt-ms-card', function () { showSeasonBand(byKey[$(this).data('key')], true); });
-    $('#rtMusim').on('mouseleave', '.rt-ms-card', function () { $('#rtTimeline .rt-season.is-hover').remove(); });
+    $('#rtMusim').on('click', '.rt-ms-title', function () { openDetail(byKey[$(this).closest('tr').data('key')]); });
 
     // ---------- perlu perhatian
     function attCard(color, title, count, rowsHtml) {
