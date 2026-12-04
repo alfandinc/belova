@@ -384,6 +384,7 @@ Route::middleware('auth')->prefix('marketing/program')->name('marketing.program.
 Route::middleware('auth')->prefix('rencana-tahunan')->name('rencana-tahunan.')->group(function () {
     Route::get('/', [\App\Http\Controllers\Marketing\RencanaTahunanController::class, 'index'])->name('index');
     Route::get('/data', [\App\Http\Controllers\Marketing\RencanaTahunanController::class, 'data'])->name('data');
+    Route::get('/konten', [\App\Http\Controllers\Marketing\RencanaTahunanController::class, 'konten'])->name('konten');
 });
 
 // Events module (main menu "Events"): event list, patients per event and event billing - open to every logged-in user

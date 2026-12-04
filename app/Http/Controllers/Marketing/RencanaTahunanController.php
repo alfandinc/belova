@@ -78,6 +78,90 @@ class RencanaTahunanController extends Controller
         }, ContentPlanController::brandOptions());
     }
 
+    /**
+     * Content of a period (a month of the year view, a day of the month / week view) with its latest
+     * Instagram insight: what the Konten row's cell opens. ER = (likes + comments + saves + shares) / reach.
+     */
+    public function konten(Request $request)
+    {
+        abort_unless($this->canMarketingPages(), 403);
+        $data = $request->validate([
+            'start' => 'required|date',
+            'end' => 'required|date|after_or_equal:start',
+            'brand' => 'nullable|string|max:100',
+        ]);
+        $from = Carbon::parse($data['start'])->startOfDay();
+        $to = Carbon::parse($data['end'])->endOfDay();
+        abort_if($from->diffInDays($to) > 370, 422, 'Periode terlalu panjang.');
+        $brand = $data['brand'] ?? null;
+
+        $plans = ContentPlan::query()
+            ->with('assignedTo:id,name')
+            ->whereBetween('tanggal_publish', [$from, $to])
+            ->where('status', 'Published') // only what went out counts in Rencana Tahunan
+            ->orderBy('tanggal_publish')
+            ->get()
+            // brand filter like the timeline: content of that klinik + content for every klinik (no brand)
+            ->filter(fn ($c) => !$brand || empty($c->brand) || in_array($brand, (array) $c->brand, true))
+            ->values();
+
+        // latest insight snapshot of each content (one row per content per day)
+        $insights = collect();
+        if ($plans->isNotEmpty()) {
+            $latest = DB::table('marketing_content_insights')
+                ->whereIn('content_plan_id', $plans->pluck('id'))
+                ->select('content_plan_id', DB::raw('MAX(tanggal) as tanggal'))
+                ->groupBy('content_plan_id');
+            $insights = DB::table('marketing_content_insights as ci')
+                ->joinSub($latest, 'l', fn ($j) => $j->on('l.content_plan_id', '=', 'ci.content_plan_id')->on('l.tanggal', '=', 'ci.tanggal'))
+                ->get(['ci.content_plan_id', 'ci.tanggal', 'ci.views', 'ci.reach', 'ci.likes', 'ci.comments', 'ci.saves', 'ci.shares'])
+                ->keyBy('content_plan_id');
+        }
+
+        $rows = $plans->map(function ($c) use ($insights) {
+            $i = $insights->get($c->id);
+            $interaksi = $i ? (int) $i->likes + (int) $i->comments + (int) $i->saves + (int) $i->shares : null;
+
+            return [
+                'id' => $c->id,
+                'judul' => $c->judul,
+                'tanggal' => optional($c->tanggal_publish)->toIso8601String(),
+                'status' => $c->status,
+                'status_label' => ContentPlanController::STATUS_LABELS[$c->status] ?? $c->status,
+                'brand' => array_values((array) $c->brand),
+                'platform' => array_values((array) $c->platform),
+                'jenis' => array_values((array) $c->jenis_konten),
+                'pilar' => $c->konten_pilar,
+                'pic' => optional($c->assignedTo)->name,
+                'link' => collect((array) $c->link_publikasi)->filter()->first(),
+                'insight' => $i ? [
+                    'tanggal' => $i->tanggal,
+                    'views' => (int) $i->views, 'reach' => (int) $i->reach, 'likes' => (int) $i->likes,
+                    'comments' => (int) $i->comments, 'saves' => (int) $i->saves, 'shares' => (int) $i->shares,
+                    'interaksi' => $interaksi,
+                    'er' => (int) $i->reach > 0 ? round($interaksi / (int) $i->reach * 100, 2) : null,
+                ] : null,
+                'url' => url('/marketing/content-plan') . '?open=' . $c->id,
+            ];
+        });
+
+        $withInsight = $rows->pluck('insight')->filter();
+        $ers = $withInsight->pluck('er')->filter(fn ($v) => $v !== null);
+
+        return response()->json([
+            'data' => $rows->values(),
+            'total' => [
+                'konten' => $rows->count(),
+                'belum_insight' => $rows->whereNull('insight')->count(),
+                'dengan_insight' => $withInsight->count(),
+                'views' => $withInsight->sum('views'),
+                'reach' => $withInsight->sum('reach'),
+                'interaksi' => $withInsight->sum('interaksi'),
+                'er' => $ers->isNotEmpty() ? round($ers->avg(), 2) : null,
+            ],
+        ]);
+    }
+
     public function data(Request $request)
     {
         $year = (int) $request->input('year', Carbon::today()->year);
@@ -113,6 +197,7 @@ class RencanaTahunanController extends Controller
 
         $promos = Promo::query()
             ->withCount('promoItems')
+            ->with('events.klinik:id,nama')
             ->where(fn ($q) => $q->whereNotNull('start_date')->orWhereNotNull('end_date'))
             ->where(fn ($q) => $q->whereNull('start_date')->orWhere('start_date', '<=', $to->toDateString()))
             ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from->toDateString()))
@@ -121,6 +206,9 @@ class RencanaTahunanController extends Controller
             $start = $promo->start_date ?: $promo->end_date;
             // no end date = still running: drawn to the end of the year
             $end = $promo->end_date ?: ($promo->start_date->lt($to) ? $to : $promo->start_date);
+            // a promo has no klinik of its own yet: it takes the klinik of its events when they all share one
+            $eventBrands = $promo->events->map(fn ($e) => optional($e->klinik)->nama)->filter()
+                ->map(fn ($n) => $brandOfKlinik[mb_strtolower($n)] ?? null)->filter()->unique()->values();
             $items[] = [
                 'key' => 'promo-' . $promo->id,
                 'lane' => 'promo',
@@ -128,7 +216,7 @@ class RencanaTahunanController extends Controller
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
                 'open_end' => $promo->end_date === null,
-                'brand' => null,
+                'brand' => $eventBrands->count() === 1 ? $eventBrands->first() : null,
                 'color' => self::PROMO_COLOR,
                 'sub' => $promo->promo_items_count . ' item promo',
                 'description' => $promo->description,
@@ -201,12 +289,12 @@ class RencanaTahunanController extends Controller
             }
         }
 
-        // Content Plan: only how many posts per month (per brand for the klinik filter)
+        // Content Plan: only published posts, counted per month / day (per brand for the klinik filter)
         $konten = [];
         if ($this->canMarketingPages()) {
             $konten = ContentPlan::query()
                 ->whereBetween('tanggal_publish', [$from->toDateString(), $to->copy()->endOfDay()])
-                ->where('status', '!=', 'Cancelled')
+                ->where('status', 'Published')
                 ->get(['id', 'brand', 'status', 'tanggal_publish'])
                 ->map(fn ($c) => [
                     'd' => Carbon::parse($c->tanggal_publish)->toDateString(),
