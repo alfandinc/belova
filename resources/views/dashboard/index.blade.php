@@ -1252,6 +1252,19 @@
              * widget by it (highest first), shows the first data-rank-limit rows and renumbers them. Rows hold
              * the top items by both measures, so either order shows the real top N.
              */
+            // Generic widget tabs (data-dash-tabs > [data-dash-tab] + [data-dash-pane]); charts drawn in a hidden
+            // pane have no width, so a resize makes ApexCharts redraw them at their real size
+            $(document).on('click', '#dashboard-widgets-container [data-dash-tabs] [data-dash-tab]', function (e) {
+                e.preventDefault();
+                var box = $(this).closest('[data-dash-tabs]');
+                var key = $(this).data('dash-tab');
+                box.find('[data-dash-tab]').removeClass('active');
+                $(this).addClass('active');
+                box.find('[data-dash-pane]').attr('hidden', true);
+                box.find('[data-dash-pane="' + key + '"]').attr('hidden', false);
+                window.dispatchEvent(new Event('resize'));
+            });
+
             $(document).on('click', '#dashboard-widgets-container [data-rank-sort]', function () {
                 var key = $(this).data('rank-sort');
                 $(this).closest('[data-widget-slot]').find('table.dw-rank').each(function () {

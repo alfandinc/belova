@@ -203,8 +203,12 @@ class Summary
 
             $top = collect($c['categories'])->sortByDesc('amount')->first();
             $asuransi = $c['metodeBayar']['asuransi']['pct'] ?? 0;
+            $spesialis = collect($c['spesialisasiSlices'] ?? [])
+                ->reject(fn ($s) => in_array($s['label'], ['Tanpa dokter', 'Spesialisasi belum diisi', 'Lainnya'], true))
+                ->sortByDesc('amount')->first();
 
             return self::info(self::b($c['klinik']->nama) . ': omset terbesar dari ' . self::b($top['label']) . ' (' . Fmt::pct($top['pct']) . ' dari ' . Fmt::rp($c['total']) . ')'
+                . ($spesialis ? ', spesialisasi terbesar ' . self::b($spesialis['label']) . ' (' . Fmt::pct($spesialis['pct']) . ')' : '')
                 . ($asuransi > 0 ? ', pasien asuransi ' . Fmt::pct($asuransi) : '') . '.');
         })->all();
     }

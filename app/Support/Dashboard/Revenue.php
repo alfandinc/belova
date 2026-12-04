@@ -224,6 +224,62 @@ class Revenue
     }
 
     /**
+     * [klinik_id, nama, total] of net omset per spesialisasi: the visit's own spesialisasi (frozen at
+     * registration), else the dokter's default; visits without a dokter (e.g. beli produk) = "Tanpa dokter".
+     */
+    public static function bySpesialisasi(Carbon $from, Carbon $to): Collection
+    {
+        $spesialisasiSql = Schema::hasColumn('erm_visitations', 'spesialisasi_id')
+            ? 'COALESCE(v.spesialisasi_id, d.spesialisasi_id)'
+            : 'd.spesialisasi_id';
+        $namaSql = "COALESCE(s.nama, IF(v.dokter_id IS NULL, 'Tanpa dokter', 'Spesialisasi belum diisi'))";
+        $group = fn (Builder $query, string $sum) => $query
+            ->leftJoin('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
+            ->leftJoin('erm_dokters as d', 'd.id', '=', 'v.dokter_id')
+            ->leftJoin('erm_spesialisasis as s', 's.id', '=', DB::raw($spesialisasiSql))
+            ->selectRaw("v.klinik_id, {$namaSql} as nama, {$sum}")
+            ->groupBy('v.klinik_id')
+            ->groupByRaw($namaSql)
+            ->get();
+
+        return $group(self::between($from, $to), 'SUM(fi.total_amount) as total, ' . self::COUNT_SQL)
+            ->concat($group(self::returBetween($from, $to), '-SUM(r.total_amount) as total, 0 as visits, 0 as pasien'));
+    }
+
+    /** Visits and patients of an invoice query joined to erm_visitations as v (select after a total). */
+    public const COUNT_SQL = 'COUNT(DISTINCT fi.visitation_id) as visits, COUNT(DISTINCT v.pasien_id) as pasien';
+
+    /** klinik_id => (object) [visits, pasien] of the period's transacted invoices */
+    public static function visitCounts(Carbon $from, Carbon $to): Collection
+    {
+        return self::between($from, $to)
+            ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
+            ->selectRaw('v.klinik_id, 0 as total, ' . self::COUNT_SQL)
+            ->groupBy('v.klinik_id')
+            ->get()
+            ->keyBy('klinik_id');
+    }
+
+    /**
+     * [klinik_id, layanan, visits, pasien]: visits / patients whose paid invoice has an item of each layanan
+     * (category, tindakan split into medis / vaksin / slimming as in tindakanJenis). A visit with items of
+     * several layanan counts in each of them.
+     */
+    public static function visitCountsByLayanan(Carbon $from, Carbon $to): Collection
+    {
+        $category = self::categorySql();
+        $layanan = "CASE WHEN {$category} = 'tindakan' THEN " . self::jenisSql() . " ELSE {$category} END";
+
+        return self::joinPaket(self::between($from, $to)
+            ->join('finance_invoice_items as fii', 'fii.invoice_id', '=', 'fi.id')
+            ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id'))
+            ->selectRaw("v.klinik_id, {$layanan} as layanan, " . self::COUNT_SQL)
+            ->groupBy('v.klinik_id')
+            ->groupByRaw($layanan)
+            ->get();
+    }
+
+    /**
      * Adds the visit's metode bayar (erm_metode_bayar: Umum or an insurer) to an invoice query that
      * already joins erm_visitations as v; select / group by mb_nama and mb_asuransi.
      */
