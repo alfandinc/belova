@@ -83,7 +83,7 @@ return [
 
     // Kasir
     'kasir' => [
-        'group' => 'keuangan',
+        'group' => 'operasional',
         'name' => 'Kasir Hari Ini',
         'description' => 'Uang masuk hari ini (kas: termasuk DP & bayar piutang, dikurangi kembalian & refund) per cara bayar, invoice belum dibayar, dan piutang. Saran: Kasir, Finance.',
         'icon' => 'credit-card',
@@ -93,17 +93,6 @@ return [
         'order' => 70,
     ],
     // Eksekutif (CEO / Head Manager / Finance). Omset = invoice lunas / sebagian, menurut tanggal bayar.
-    'total_revenue' => [
-        'group' => 'keuangan',
-        'name' => 'Omset & Target',
-        'description' => 'Omset MTD & YTD, growth vs bulan lalu dan tahun lalu, pencapaian target, proyeksi akhir bulan. Saran: Ceo, Head Manager, Finance.',
-        'icon' => 'trending-up',
-        'class' => Widgets\TotalRevenueWidget::class,
-        'view' => 'dashboard.custom_widgets.total_revenue_widget',
-        'span' => 6,
-        'order' => 80,
-        'uses_period' => true,
-    ],
     'retensi_pasien' => [
         'group' => 'pasien',
         'name' => 'Retensi Pasien',
@@ -117,7 +106,7 @@ return [
     ],
     'revenue_klinik' => [
         'group' => 'keuangan',
-        'name' => 'Omset per Klinik',
+        'name' => 'Omset dan Target',
         'description' => 'Per klinik: MTD dan YTD, growth, pencapaian target bulan dan tahun. Saran: Ceo, Head Manager, Finance.',
         'icon' => 'bar-chart-2',
         'class' => Widgets\RevenueKlinikWidget::class,
@@ -281,7 +270,7 @@ return [
         'uses_period' => true,
     ],
     'buku_menu' => [
-        'group' => 'lainnya',
+        'group' => 'operasional',
         'name' => 'Buku Menu',
         'description' => 'Cari harga obat, tindakan, dan pemeriksaan lab. Saran: Pendaftaran, Kasir, Marketing, Beautician.',
         'icon' => 'book',

@@ -20,8 +20,8 @@ class DashboardWidgets
      * group goes to "lainnya". Each group is a collapsible section on the dashboard.
      */
     public const GROUPS = [
-        'operasional' => ['label' => 'Operasional Hari Ini', 'icon' => 'activity', 'sub' => 'Antrian, dokter praktik, resep, lab, dan stok'],
-        'keuangan' => ['label' => 'Keuangan', 'icon' => 'dollar-sign', 'sub' => 'Kasir, omset, target, dan sumber omset'],
+        'operasional' => ['label' => 'Operasional Hari Ini', 'icon' => 'activity', 'sub' => 'Antrian, dokter praktik, resep, lab, stok, kasir, dan buku menu'],
+        'keuangan' => ['label' => 'Keuangan', 'icon' => 'dollar-sign', 'sub' => 'Omset, target, dan sumber omset'],
         'penjualan' => ['label' => 'Penjualan', 'icon' => 'shopping-bag', 'sub' => 'Tindakan, obat & produk, dan lab terlaris'],
         'pasien' => ['label' => 'Pasien', 'icon' => 'users', 'sub' => 'Statistik, retensi, dan kepuasan pasien'],
         'marketing' => ['label' => 'Marketing', 'icon' => 'share-2', 'sub' => 'Pasien baru, referral, dan omset marketing'],
@@ -94,7 +94,7 @@ class DashboardWidgets
      * Kepuasan, Daily Journal, etc. stay fresh): cached briefly by DashboardCache.
      */
     private const CACHED = [
-        'total_revenue', 'revenue_klinik', 'sumber_omset', 'retensi_pasien', 'pasien',
+        'revenue_klinik', 'sumber_omset', 'retensi_pasien', 'pasien',
         'tindakan_terlaris', 'obat_terlaris', 'lab_terlaris', 'akuisisi_pasien', 'omset_marketing', 'kinerja_dokter',
     ];
 

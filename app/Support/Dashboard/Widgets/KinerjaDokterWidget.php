@@ -27,7 +27,7 @@ class KinerjaDokterWidget implements Widget
         $prevEnd = $start->copy()->subDay();
         $prevStart = $prevEnd->copy()->subDays($days - 1);
 
-        // Net omset per doctor: paid invoices minus approved returs (same basis as Sumber Omset / Omset per Klinik)
+        // Net omset per doctor: paid invoices minus approved returs (same basis as Sumber Omset / Omset dan Target)
         $omset = function ($from, $to) {
             $byDokter = fn ($query, string $sum) => $query
                 ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')

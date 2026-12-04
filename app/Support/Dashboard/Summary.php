@@ -142,29 +142,6 @@ class Summary
         ];
     }
 
-    private static function totalRevenue(array $d): array
-    {
-        $lines = [
-            self::info('Omset ' . e($d['monthLabel']) . ' sampai hari ke-' . $d['day'] . ': ' . self::b(Fmt::rp($d['mtd'])) . self::trendText($d['mtdMoM'], 'periode yang sama bulan lalu') . '.'),
-        ];
-
-        if ($d['monthTarget'] > 0) {
-            $gap = $d['monthGap'];
-            $lines[] = match (true) {
-                $gap['reached'] => self::good('Target bulan ini sudah tercapai (' . self::b(Fmt::pct($d['monthTargetPct'])) . ').'),
-                $d['monthTargetPct'] >= $d['pace'] => self::good('Pencapaian ' . self::b(Fmt::pct($d['monthTargetPct'])) . ' sesuai jalur (seharusnya ±' . Fmt::pct($d['pace']) . ' hari ini). Proyeksi akhir bulan ' . Fmt::pct($d['projectionPct']) . ' dari target.'),
-                default => self::warn('Pencapaian baru ' . self::b(Fmt::pct($d['monthTargetPct'])) . ', di bawah jalur ±' . Fmt::pct($d['pace']) . '. '
-                    . ($gap['perDay'] ? 'Perlu ' . self::b(Fmt::rpShort($gap['perDay']) . '/hari') . ' selama ' . $gap['daysLeft'] . ' hari lagi.' : 'Kurang ' . self::b(Fmt::rp($gap['need'])) . '.')),
-            };
-        } else {
-            $lines[] = self::warn('Target ' . e($d['monthLabel']) . ' belum diisi, jadi pencapaian belum bisa dinilai.');
-        }
-
-        $lines[] = self::info('Omset tahun ini ' . self::b(Fmt::rp($d['ytd'])) . self::trendText($d['ytdYoY'], 'tahun lalu') . '.');
-
-        return $lines;
-    }
-
     private static function revenueKlinik(array $d): array
     {
         $rows = collect($d['rows']);
