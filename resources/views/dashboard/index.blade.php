@@ -828,6 +828,10 @@
                     var type = cfg.type || 'area';
                     var series = cfg.series || [{ name: cfg.name, values: cfg.values }];
                     var number = function (v) { return Math.round(v || 0).toLocaleString('id-ID'); };
+                    // format 'percent': values are 0–100 (e.g. tingkat hunian); null = no data (future month)
+                    var percent = cfg.format === 'percent';
+                    var pctText = function (v) { return v === null || v === undefined ? '–' : Number(v).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%'; };
+                    var valueText = money ? rupiah : (percent ? pctText : number);
 
                     // Pie: { type: 'pie', labels, values, colors: ['--token', ...] }; the legend is HTML next to it
                     if (type === 'pie') {
@@ -874,8 +878,10 @@
                             tooltip: { enabled: false },
                             crosshairs: { stroke: { color: token('--dsh-faint', '#94a3b8'), width: 1, dashArray: 0 } }
                         },
-                        yaxis: { min: 0, forceNiceScale: true, labels: { formatter: money ? rupiahShort : number, style: { colors: ink, fontSize: '11px' } } },
-                        tooltip: { theme: document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light', shared: true, intersect: false, y: { formatter: money ? rupiah : number } }
+                        yaxis: percent
+                            ? { min: 0, max: 100, tickAmount: 5, labels: { formatter: function (v) { return Math.round(v) + '%'; }, style: { colors: ink, fontSize: '11px' } } }
+                            : { min: 0, forceNiceScale: true, labels: { formatter: money ? rupiahShort : number, style: { colors: ink, fontSize: '11px' } } },
+                        tooltip: { theme: document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light', shared: true, intersect: false, y: { formatter: valueText } }
                     });
                     chart.render();
                     charts.push({ el: this, chart: chart });

@@ -70,7 +70,17 @@ class RingkasanKosWidget implements Widget
 
         [$byDuration, $byCategory, $trxCount, $trxValue] = $this->transactions($start, $end, $activeRooms);
 
+        $year = (int) $filter['period_end']->year;
+        $nights = $this->occupiedNights();
+
+        $accrual = $this->accrual($year, $start, $end);
+
         return [
+            'accrual' => $accrual,
+            'income' => $this->incomeByType($start, $end),
+            'year' => $year,
+            'occupancyChart' => $this->occupancyChart($year, $totalRooms, $nights),
+            'occupancyYears' => $this->occupancyYears($totalRooms, $nights),
             'trxCount' => $trxCount,
             'trxValue' => $trxValue,
             'byDuration' => $byDuration,
@@ -100,6 +110,221 @@ class RingkasanKosWidget implements Widget
                 ['icon' => 'tool', 'tone' => 'warning', 'count' => (int) $inventory->overdue, 'title' => 'Inventaris telat dirawat', 'meta' => 'Jadwal perawatan rutin terlewat' . ((int) $inventory->soon > 0 ? ' · ' . (int) $inventory->soon . ' lagi jatuh tempo minggu ini' : ''), 'href' => route('bcl.inventories.index')],
             ], fn ($row) => $row['count'] > 0)),
         ];
+    }
+
+    /** Day number (days since 1970, UTC) of a Y-m-d date: plain integers keep day loops over years fast. */
+    private static function dayNo($date): int
+    {
+        return intdiv(strtotime(substr((string) $date, 0, 10) . ' 00:00:00 UTC'), 86400);
+    }
+
+    /**
+     * Pendapatan diakui (accrual): every rental's contract value spread evenly over its nights [tgl_mulai,
+     * tgl_selesai), so a long rental paid up front counts in the months it is lived in. Room rentals =
+     * bcl_tr_renter.harga (cancelled ones left out); extras = harga × lama_sewa × qty over their own dates
+     * (left out when their rental is cancelled); a contract without nights counts on its start day; potongan
+     * jaminan (pendapatan lain) on its journal day. Next to it: rent payments received (revenue journal,
+     * kredit − debet) and "diterima di muka" = paid but not lived yet, as of today, per document.
+     */
+    private function accrual(int $year, Carbon $start, Carbon $end): array
+    {
+        $contracts = DB::table('bcl_tr_renter')->whereNull('cancelled_at')
+            ->get(['trans_id as doc', 'tgl_mulai', 'tgl_selesai', DB::raw('harga as total')])
+            ->concat(DB::table('bcl_extra_rent as e')
+                ->leftJoin('bcl_tr_renter as t', 't.trans_id', '=', 'e.parent_trans')
+                ->whereNull('t.cancelled_at')
+                ->get(['e.kode as doc', 'e.tgl_mulai', 'e.tgl_selesai', DB::raw('e.harga * e.lama_sewa * e.qty as total')]));
+
+        $today = self::dayNo(Carbon::today()->format('Y-m-d'));
+        $byDay = [];
+        $earnedToday = [];   // doc => recognised up to and including today
+        foreach ($contracts as $c) {
+            $total = (float) $c->total;
+            if ($total == 0.0 || !$c->tgl_mulai) {
+                continue;
+            }
+            $first = self::dayNo($c->tgl_mulai);
+            $nights = $c->tgl_selesai ? max(self::dayNo($c->tgl_selesai) - $first, 1) : 1;
+            $rate = $total / $nights;
+            for ($d = $first; $d < $first + $nights; $d++) {
+                $byDay[$d] = ($byDay[$d] ?? 0) + $rate;
+            }
+            $earnedToday[$c->doc] = ($earnedToday[$c->doc] ?? 0) + $rate * max(0, min($nights, $today - $first + 1));
+        }
+        // Potongan jaminan: no period, on its journal day
+        foreach (Fin_jurnal::where('kode_akun', RentalService::ACCOUNT_OTHER_INCOME)
+            ->selectRaw('tanggal, SUM(kredit) - SUM(debet) as total')->groupBy('tanggal')->get() as $row) {
+            $d = self::dayNo($row->tanggal);
+            $byDay[$d] = ($byDay[$d] ?? 0) + (float) $row->total;
+        }
+
+        // Rent payments received per day (revenue journal, net of corrections) and per document up to today
+        $paid = Fin_jurnal::where('kode_akun', RentalService::ACCOUNT_REVENUE)
+            ->selectRaw('tanggal, doc_id, SUM(kredit) - SUM(debet) as total')->groupBy('tanggal', 'doc_id')->get();
+        $paidByDay = [];
+        $paidToday = [];
+        foreach ($paid as $row) {
+            $d = self::dayNo($row->tanggal);
+            $paidByDay[$d] = ($paidByDay[$d] ?? 0) + (float) $row->total;
+            if ($d <= $today) {
+                $paidToday[$row->doc_id] = ($paidToday[$row->doc_id] ?? 0) + (float) $row->total;
+            }
+        }
+        $unearned = collect($paidToday)->map(fn ($p, $doc) => max(0, $p - ($earnedToday[$doc] ?? 0)))->sum();
+
+        $sum = fn (array $days, int $from, int $to) => array_sum(array_filter($days, fn ($d) => $d >= $from && $d <= $to, ARRAY_FILTER_USE_KEY));
+        $months = range(1, 12);
+        $monthRange = fn ($m) => [self::dayNo(sprintf('%04d-%02d-01', $year, $m)), self::dayNo(Carbon::create($year, $m, 1)->endOfMonth()->format('Y-m-d'))];
+        $from = self::dayNo($start->format('Y-m-d'));
+        $to = self::dayNo($end->format('Y-m-d'));
+
+        return [
+            'earned' => $sum($byDay, $from, $to),
+            'received' => $sum($paidByDay, $from, $to),
+            'unearned' => (float) $unearned,
+            'chart' => [
+                'type' => 'bar',
+                'format' => 'rupiah',
+                'height' => 240,
+                'categories' => array_map(fn ($m) => Carbon::create($year, $m, 1)->translatedFormat('M'), $months),
+                'series' => [
+                    ['name' => 'Pendapatan diakui', 'values' => array_map(fn ($m) => round($sum($byDay, ...$monthRange($m))), $months), 'color' => '--dw-series-1'],
+                    ['name' => 'Pembayaran diterima', 'values' => array_map(fn ($m) => round($sum($paidByDay, ...$monthRange($m))), $months), 'color' => '--dw-other'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Pendapatan of the period by type, from the journal (net: kredit − debet, so corrections count):
+     * revenue lines whose doc_id is an extra (bcl_extra_rent.kode) go to that extra's name (Extra bed, Extend
+     * kamar, LAN, …), the other revenue lines are "Sewa kamar"; pendapatan lain (potongan jaminan) apart.
+     *
+     * @return array{rows: list<array>, total: float}
+     */
+    private function incomeByType(Carbon $start, Carbon $end): array
+    {
+        $rows = DB::table('bcl_fin_jurnal as j')
+            ->leftJoin('bcl_extra_rent as e', 'e.kode', '=', 'j.doc_id')
+            ->whereIn('j.kode_akun', [RentalService::ACCOUNT_REVENUE, RentalService::ACCOUNT_OTHER_INCOME])
+            ->whereBetween('j.tanggal', [$start->format('Y-m-d'), $end->format('Y-m-d')])
+            ->selectRaw("j.kode_akun, UPPER(TRIM(e.nama)) as extra, SUM(j.kredit) - SUM(j.debet) as total")
+            ->groupBy('j.kode_akun', 'extra')
+            ->get();
+
+        $amounts = collect();
+        foreach ($rows as $r) {
+            $label = $r->kode_akun === RentalService::ACCOUNT_OTHER_INCOME
+                ? 'Potongan jaminan'
+                : ($r->extra ? ucwords(strtolower($r->extra)) : 'Sewa kamar');
+            $amounts[$label] = ($amounts[$label] ?? 0) + (float) $r->total;
+        }
+        $amounts = $amounts->filter(fn ($v) => abs($v) >= 0.5);
+        $total = (float) $amounts->sum();
+
+        // Sewa kamar first, the extras by amount, potongan jaminan last
+        $order = fn ($label) => $label === 'Sewa kamar' ? 0 : ($label === 'Potongan jaminan' ? 2 : 1);
+        $colors = ['var(--dw-series-1)', 'var(--dw-series-2)', 'var(--dw-series-3)', 'var(--dw-series-4)', 'var(--dw-series-5)', 'var(--dw-series-6)'];
+
+        return [
+            'total' => $total,
+            'rows' => $amounts->sortByDesc(fn ($v) => $v)->sortBy(fn ($v, $label) => $order($label))
+                ->map(fn ($v, $label) => ['label' => $label, 'amount' => (float) $v, 'pct' => Fmt::share($v, $total)])
+                ->values()
+                ->map(fn ($row, $i) => $row + ['color' => $row['label'] === 'Potongan jaminan' ? 'var(--dw-other)' : $colors[$i % count($colors)]])
+                ->all(),
+        ];
+    }
+
+    /**
+     * Room-nights occupied per room and day (a room counted once a day, also when two rentals overlap on a
+     * renewal day) from every rental that is not cancelled, up to today (no future bookings). Night = the days
+     * from tgl_mulai up to the day before tgl_selesai. Returns 'Y-m' => occupied room-nights.
+     */
+    private function occupiedNights(): array
+    {
+        $today = self::dayNo(Carbon::today()->format('Y-m-d'));
+        $rentals = DB::table('bcl_tr_renter')->whereNull('cancelled_at')
+            ->whereDate('tgl_mulai', '<=', Carbon::today()->format('Y-m-d'))
+            ->get(['room_id', 'tgl_mulai', 'tgl_selesai']);
+
+        $seen = [];
+        $byDay = [];
+        foreach ($rentals as $r) {
+            $last = min(self::dayNo($r->tgl_selesai) - 1, $today);
+            for ($d = self::dayNo($r->tgl_mulai); $d <= $last; $d++) {
+                if (!isset($seen[$r->room_id][$d])) {
+                    $seen[$r->room_id][$d] = true;
+                    $byDay[$d] = ($byDay[$d] ?? 0) + 1;
+                }
+            }
+        }
+
+        $nights = [];
+        foreach ($byDay as $d => $count) {
+            $ym = gmdate('Y-m', $d * 86400);
+            $nights[$ym] = ($nights[$ym] ?? 0) + $count;
+        }
+
+        return $nights;
+    }
+
+    /**
+     * Tingkat hunian per month of $year (bars) with the year before (dashed line): occupied room-nights /
+     * (rooms × days of the month, up to today). Uses today's room count (rooms have no history).
+     */
+    private function occupancyChart(int $year, int $rooms, array $nights): array
+    {
+        $today = Carbon::today();
+        $rate = function (int $y, int $m) use ($nights, $rooms, $today) {
+            $first = Carbon::create($y, $m, 1);
+            if ($rooms === 0 || $first->gt($today)) {
+                return null;
+            }
+            $days = $first->isSameMonth($today) ? $today->day : $first->daysInMonth;
+
+            return round(($nights[$first->format('Y-m')] ?? 0) / ($rooms * $days) * 100, 1);
+        };
+        $months = range(1, 12);
+
+        return [
+            'type' => 'bar',
+            'format' => 'percent',
+            'height' => 230,
+            'categories' => array_map(fn ($m) => Carbon::create($year, $m, 1)->translatedFormat('M'), $months),
+            'series' => [
+                ['name' => (string) $year, 'values' => array_map(fn ($m) => $rate($year, $m), $months), 'color' => '--dw-series-1'],
+                ['name' => (string) ($year - 1), 'values' => array_map(fn ($m) => $rate($year - 1, $m), $months), 'color' => '--dw-other'],
+            ],
+        ];
+    }
+
+    /** Average tingkat hunian per year since the first rental: [year, pct, nights, capacity], newest first. */
+    private function occupancyYears(int $rooms, array $nights): array
+    {
+        if ($rooms === 0) {
+            return [];
+        }
+        $today = Carbon::today();
+        $nights = collect($nights);
+        if ($nights->isEmpty()) {
+            return [];
+        }
+        // The first year counts from the month of the first rental, the current year up to today
+        $start = Carbon::createFromFormat('Y-m-d', $nights->keys()->sort()->first() . '-01')->startOfDay();
+        $byYear = $nights->groupBy(fn ($n, $ym) => (int) substr($ym, 0, 4), true)->map->sum();
+
+        return $byYear->map(function ($nights, $year) use ($rooms, $today, $start) {
+            $from = Carbon::create($year, 1, 1)->max($start);
+            $to = $year === $today->year ? $today : Carbon::create($year, 12, 31);
+            $days = (int) $from->diffInDays($to) + 1;
+            $capacity = $rooms * $days;
+
+            return [
+                'year' => $year, 'pct' => Fmt::share($nights, $capacity), 'nights' => (int) $nights, 'capacity' => $capacity,
+                'note' => $year === $today->year ? 's/d hari ini' : ($from->month > 1 ? 'mulai ' . $from->translatedFormat('M') : null),
+            ];
+        })->sortKeysDesc()->values()->all();
     }
 
     /**

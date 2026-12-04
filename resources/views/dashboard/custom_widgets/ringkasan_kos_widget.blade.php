@@ -16,6 +16,54 @@
             :meta="$data['unpaidCount'] . ' transaksi belum lunas'" />
     </div>
 
+    {{-- Pendapatan of the period split by type: sewa kamar vs each tambahan (extra bed, extend, LAN, …) --}}
+    <div class="dw-section-label">Pendapatan per jenis periode ini · {{ Fmt::rp($data['income']['total']) }}</div>
+    @if (empty($data['income']['rows']))
+        <p class="dw-note mt-0">Belum ada pendapatan pada periode ini.</p>
+    @else
+        <div class="dw-bars">
+            @foreach ($data['income']['rows'] as $row)
+                <x-dash.bar :label="$row['label']" :value="Fmt::rp($row['amount']) . ' · ' . Fmt::pct($row['pct'], 1)" :pct="$row['pct']" :color="$row['color']" />
+            @endforeach
+        </div>
+        <p class="dw-note mt-1 mb-0">Dari jurnal pendapatan (dibayar pada periode ini). Tambahan = item tambahan sewa (extra bed, extend kamar, dll.); potongan jaminan = pendapatan lain.</p>
+    @endif
+
+    {{-- Pendapatan diakui (contract value spread over the nights lived) next to the payments received --}}
+    <div class="dw-section-label">Pendapatan diakui (dibagi per malam masa sewa)</div>
+    <div class="dw-stats">
+        <x-dash.stat label="Pendapatan diakui periode ini" :value="Fmt::rp($data['accrual']['earned'])"
+            meta="Nilai sewa dibagi rata ke malam-malam masa sewa" />
+        <x-dash.stat label="Pembayaran sewa diterima" :value="Fmt::rp($data['accrual']['received'])"
+            meta="Uang sewa & tambahan yang dibayar pada periode ini" />
+        <x-dash.stat label="Diterima di muka (hari ini)" :value="Fmt::rp($data['accrual']['unearned'])"
+            meta="Sudah dibayar, masa sewanya belum dijalani" />
+    </div>
+    <div class="dw-chart mt-2" data-dash-chart='@json($data['accrual']['chart'])' role="img" aria-label="Pendapatan diakui dan pembayaran diterima per bulan {{ $data['year'] }}"></div>
+    <p class="dw-note mt-1">Per bulan {{ $data['year'] }}. Pendapatan diakui = nilai kontrak sewa kamar (dan tambahan: harga × lama × qty) dibagi rata ke setiap malam masa sewanya, termasuk malam gratis; sewa batal tidak dihitung; bulan mendatang berasal dari sewa yang sudah tercatat. Potongan jaminan diakui di tanggalnya. Belum lunas tetap diakui (kekurangannya ada di Piutang sewa).</p>
+
+    {{-- Tingkat hunian: per month of the year of the period (vs the year before) and the average per year --}}
+    <div class="dw-section-label">Tingkat hunian {{ $data['year'] }} <span class="text-muted font-weight-normal">vs {{ $data['year'] - 1 }}</span></div>
+    <div class="dw-chart" data-dash-chart='@json($data['occupancyChart'])' role="img" aria-label="Tingkat hunian per bulan {{ $data['year'] }}"></div>
+    @if (!empty($data['occupancyYears']))
+        <div class="dw-table-wrap mt-2">
+            <table class="dw-grid-table">
+                <thead><tr><th>Tahun</th><th class="text-right">Tingkat hunian</th><th class="text-right">Malam terisi</th><th class="text-right">Kapasitas</th></tr></thead>
+                <tbody>
+                    @foreach ($data['occupancyYears'] as $y)
+                        <tr>
+                            <td><span class="dw-cell-title">{{ $y['year'] }}</span> @if ($y['note'])<small class="text-muted">({{ $y['note'] }})</small>@endif</td>
+                            <td class="text-right"><span class="dw-cell-num">{{ Fmt::pct($y['pct'], 1) }}</span></td>
+                            <td class="text-right"><span class="dw-cell-num">{{ Fmt::num($y['nights']) }}</span></td>
+                            <td class="text-right"><span class="dw-cell-num">{{ Fmt::num($y['capacity']) }}</span></td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    @endif
+    <p class="dw-note mt-1">Tingkat hunian = malam kamar terisi ÷ (jumlah kamar × hari), sampai hari ini; sewa yang dibatalkan tidak dihitung. Memakai jumlah kamar saat ini.</p>
+
     <div class="dw-section-label">Transaksi sewa periode ini · {{ Fmt::num($data['trxCount']) }} transaksi, {{ Fmt::rp($data['trxValue']) }}</div>
     <div class="dw-table-wrap">
         <table class="dw-grid-table">
