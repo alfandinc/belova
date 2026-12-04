@@ -146,9 +146,8 @@ class Summary
     {
         $rows = collect($d['rows']);
         $lead = $rows->sortByDesc('mtd')->first();
-        // Judged against the effective target (target + saldo carried from the months before); a clinic whose
-        // surplus already covers this month (effective 0) is on track
-        $pct = fn ($r) => isset($r->carry) ? ($r->carry['effective'] > 0 ? $r->carry['effectivePct'] : 100.0) : $r->monthPct;
+        // Judged against the target set for this month; the saldo carried from earlier months gets its own line
+        $pct = fn ($r) => $r->monthPct;
         $withTarget = $rows->filter(fn ($r) => $r->monthPct !== null);
         $behind = $withTarget->filter(fn ($r) => $pct($r) < 100 && $pct($r) < $d['pace'])->sortBy($pct);
         $onTrack = $withTarget->filter(fn ($r) => $pct($r) >= 100 || $pct($r) >= $d['pace']);
@@ -160,11 +159,11 @@ class Summary
                 ? self::info(self::b($lead->klinik->nama) . ' menyumbang omset terbesar bulan ini: ' . Fmt::rp($lead->mtd) . ' (' . Fmt::pct($lead->share) . ').')
                 : self::info('Belum ada omset bulan ini di klinik mana pun.'),
             $behind->isNotEmpty()
-                ? self::warn('Di bawah jalur target efektif bulan ini: ' . self::list($behind->map(fn ($r) => $r->klinik->nama . ' ' . Fmt::pct($pct($r), 1))->all(), true) . ' (seharusnya ±' . Fmt::pct($d['pace']) . ').')
+                ? self::warn('Di bawah jalur target bulan ini: ' . self::list($behind->map(fn ($r) => $r->klinik->nama . ' ' . Fmt::pct($pct($r), 1))->all(), true) . ' (seharusnya ±' . Fmt::pct($d['pace']) . ').')
                 : null,
             $carried->isNotEmpty()
                 ? self::info('Saldo bawaan: ' . $carried->map(fn ($r) => self::b($r->klinik->nama) . ($r->carry['carry'] < 0 ? ' membawa kekurangan ' : ' membawa kelebihan ')
-                    . Fmt::rp(abs($r->carry['carry'])) . ', target efektif ' . e($d['monthLabel']) . ' ' . Fmt::rp($r->carry['effective']))->implode('; ') . '.')
+                    . Fmt::rp(abs($r->carry['carry'])) . ', target + saldo ' . e($d['monthLabel']) . ' ' . Fmt::rp($r->carry['effective']))->implode('; ') . '.')
                 : null,
             $onTrack->isNotEmpty() ? self::good('Sesuai jalur atau sudah tercapai: ' . self::list($onTrack->map(fn ($r) => $r->klinik->nama)->all(), true) . '.') : null,
             $withTarget->isEmpty() ? self::warn('Target per klinik untuk ' . e($d['monthLabel']) . ' belum diisi.') : null,

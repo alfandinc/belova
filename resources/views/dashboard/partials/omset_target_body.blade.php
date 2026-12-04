@@ -12,8 +12,9 @@
     $signed = fn ($v) => ($v < 0 ? '−' : '+') . Fmt::rpShort(abs($v));
     $k = $r->kunjungan;
 
-    // Month target: judged on the effective target; a surplus that already covers it counts as reached
-    $monthPct = $r->monthTarget > 0 ? ($carry['effective'] > 0 ? $carry['effectivePct'] : 100.0) : null;
+    // Month target: the target set for this month; the saldo carried from earlier months is extra info below
+    $monthPct = $r->monthTarget > 0 ? $r->monthPct : null;
+    $effectivePct = $carry['effective'] > 0 ? $carry['effectivePct'] : 100.0;
     $kpis = [
         ['Omset ' . $monthLabel . ' (MTD)', Fmt::rp($r->mtd), $r->mom, 'vs bln lalu', null],
         ['Kunjungan (MTD)', Fmt::num($k['mtd']['visits']), $k['mtd']['trend'], 'vs bln lalu', Fmt::num($k['mtd']['pasien']) . ' pasien · ' . Fmt::num($k['mtd']['perHari'], 1) . '/hari'],
@@ -59,23 +60,28 @@
                     <span class="ot-bar-fill" style="width: {{ max(0, min(100, $monthPct)) }}%"></span>
                     <span class="ot-bar-pace" style="left: {{ max(0, min(100, $pace)) }}%" title="Seharusnya ±{{ Fmt::pct($pace) }} hari ini"></span>
                 </div>
-                <div class="ot-line">
-                    @if ($carry['effective'] > 0)
-                        {{ Fmt::rpShort($r->mtd) }} dari <strong>{{ Fmt::rpShort($carry['effective']) }}</strong>
-                    @else
-                        Sudah tertutup kelebihan bulan-bulan sebelumnya
-                    @endif
-                </div>
-                <div class="ot-chips">
-                    <span class="ot-chip">Target {{ Fmt::rpShort($r->monthTarget) }}</span>
-                    @if (abs($carry['carry']) >= 0.5)
-                        <span class="ot-chip {{ $tone($carry['carry']) }}">
-                            {{ $carry['carry'] < 0 ? '+ Kekurangan' : '− Kelebihan' }} {{ Fmt::rpShort(abs($carry['carry'])) }}
-                        </span>
-                    @endif
-                </div>
-                @if ($carry['effective'] > 0)
-                    <x-dash.target-gap :gap="$carry['effectiveGap']" />
+                <div class="ot-line">{{ Fmt::rpShort($r->mtd) }} dari <strong>{{ Fmt::rpShort($r->monthTarget) }}</strong></div>
+                <x-dash.target-gap :gap="$r->monthGap" />
+
+                {{-- Saldo carried from earlier months (since January): what the month needs with it --}}
+                @if (abs($carry['carry']) >= 0.5)
+                    <div class="ot-carry">
+                        <div class="ot-chips">
+                            <span class="ot-chip {{ $tone($carry['carry']) }}">
+                                {{ $carry['carry'] < 0 ? '+ Kekurangan' : '− Kelebihan' }} s/d bulan lalu {{ Fmt::rpShort(abs($carry['carry'])) }}
+                            </span>
+                            @if ($carry['effective'] > 0)
+                                <span class="ot-chip">
+                                    Target + saldo {{ Fmt::rpShort($carry['effective']) }} · <strong class="{{ $barClass($effectivePct, $pace) }}">{{ Fmt::pct($effectivePct, 1) }}</strong>
+                                </span>
+                            @else
+                                <span class="ot-chip">Target + saldo: <strong class="is-done">tertutup kelebihan</strong></span>
+                            @endif
+                        </div>
+                        @if ($carry['effective'] > 0 && $carry['effectiveGap'] && !$carry['effectiveGap']['reached'] && $carry['effectiveGap']['perDay'])
+                            <div class="ot-line">Termasuk saldo: kurang <strong>{{ Fmt::rp($carry['effectiveGap']['need']) }}</strong> · perlu <strong>{{ Fmt::rp($carry['effectiveGap']['perDay']) }}/hari</strong></div>
+                        @endif
+                    </div>
                 @endif
             @endif
         </div>

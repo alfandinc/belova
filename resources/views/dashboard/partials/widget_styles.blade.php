@@ -464,6 +464,17 @@
 
     .ot .dw-gap { margin-top: 6px; }
 
+    /* Saldo carried from earlier months: secondary info under the month target */
+    .ot-carry {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed var(--dsh-line);
+    }
+
+    .ot-carry .ot-chips { margin-top: 0; }
+    .ot-chip strong.is-done { color: var(--dw-good-ink); }
+    .ot-chip strong.is-behind { color: var(--dw-warning-ink); }
+
     .ot-ledger summary {
         cursor: pointer;
         font-size: 0.78rem;
