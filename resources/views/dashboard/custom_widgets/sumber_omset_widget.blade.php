@@ -32,15 +32,16 @@
                 <div data-dash-pane="{{ $key }}" @if (!$loop->first) hidden @endif>
                     <div class="dw-clinics is-columns">
                         @foreach ($data['clinics'] as $c)
-                            <x-dash.clinic :klinik="$c['klinik']" :meta="'Omset ' . Fmt::rp($c['total']) . ' · ' . Fmt::num($c['visits']) . ' kunjungan · ' . Fmt::num($c['pasien']) . ' pasien'">
+                            <x-dash.clinic :klinik="$c['klinik']" :meta="'Omset ' . Fmt::rp($c['total']) . ' · ' . Fmt::num($c['visits']) . ' kunjungan · ' . Fmt::num($c['pasien']) . ' pasien · '
+                                . Fmt::num($c['hari']) . ' hari pelayanan' . ($c['hari'] > 0 ? ' (rata-rata ' . Fmt::rp($c['total'] / $c['hari']) . '/hari)' : '')">
                                 @if ($c['total'] <= 0)
                                     <div class="dw-clinic-empty">Belum ada omset pada periode ini.</div>
                                 @else
-                                    <x-dash.pie class="is-stacked" :chart="$c[$view['chart']]" :slices="$c[$view['slices']]" :label="'Omset ' . $c['klinik']->nama . ' ' . $view['of']" />
+                                    <x-dash.pie class="is-stacked" :chart="$c[$view['chart']]" :slices="$c[$view['slices']]" :label="'Omset ' . $c['klinik']->nama . ' ' . $view['of']" :decimals="2" />
                                     @if ($key === 'metode' && $c['metodeBayar'])
                                         <p class="dw-note mb-0">
-                                            Umum <strong>{{ Fmt::pct($c['metodeBayar']['umum']['pct']) }}</strong> ({{ Fmt::num($c['metodeBayar']['umum']['invoices']) }} invoice)
-                                            · Asuransi <strong>{{ Fmt::pct($c['metodeBayar']['asuransi']['pct']) }}</strong> ({{ Fmt::num($c['metodeBayar']['asuransi']['invoices']) }} invoice)
+                                            Umum <strong>{{ Fmt::pct($c['metodeBayar']['umum']['pct'], 2) }}</strong> ({{ Fmt::num($c['metodeBayar']['umum']['invoices']) }} invoice)
+                                            · Asuransi <strong>{{ Fmt::pct($c['metodeBayar']['asuransi']['pct'], 2) }}</strong> ({{ Fmt::num($c['metodeBayar']['asuransi']['invoices']) }} invoice)
                                         </p>
                                     @endif
                                 @endif
@@ -50,6 +51,6 @@
                 </div>
             @endforeach
         </div>
-        <p class="dw-note">Per layanan: diskon/pajak tingkat invoice dibagi proporsional ke item, jadi total = omset klinik. Metode bayar dan spesialisasi mengikuti kunjungan (spesialisasi saat pendaftaran, atau spesialisasi utama dokter); kunjungan tanpa dokter, mis. beli produk, masuk "Tanpa dokter". Kunjungan = kunjungan dengan invoice terbayar pada periode ini; satu kunjungan bisa terhitung di beberapa layanan (mis. konsultasi + obat), jadi angka per layanan tidak dijumlahkan. Item terlaris ada di widget Tindakan Terlaris, Obat &amp; Produk Terlaris, dan Lab Terlaris.</p>
+        <p class="dw-note">Per layanan: diskon/pajak tingkat invoice dibagi proporsional ke item, jadi total = omset klinik. Metode bayar dan spesialisasi mengikuti kunjungan (spesialisasi saat pendaftaran, atau spesialisasi utama dokter); kunjungan tanpa dokter, mis. beli produk, masuk "Tanpa dokter". Kunjungan = kunjungan dengan invoice terbayar pada periode ini; satu kunjungan bisa terhitung di beberapa layanan (mis. konsultasi + obat), jadi angka per layanan tidak dijumlahkan. Hari pelayanan = jumlah hari yang ada transaksinya (mengikuti jam tutup buku klinik). Item terlaris ada di widget Tindakan Terlaris, Obat &amp; Produk Terlaris, dan Lab Terlaris.</p>
     @endif
 </x-dash.card>

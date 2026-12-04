@@ -65,6 +65,14 @@ class DashboardController extends Controller
         $category = in_array($request->input('category'), Revenue::ITEM_CATEGORIES, true) ? $request->input('category') : 'tindakan';
         $klinik = Clinics::all()->get((int) $request->input('klinik_id'));
         $filter = $this->filter($request);
+
+        return response()->json(\App\Support\Dashboard\DashboardCache::remember('omset-items',
+            [$category, $klinik?->id, $filter['start_date'], $filter['end_date']], $filter['period_end'],
+            fn () => $this->omsetItemsPayload($category, $klinik, $filter)));
+    }
+
+    private function omsetItemsPayload(string $category, ?object $klinik, array $filter): array
+    {
         $items = Revenue::items($filter['period_start']->copy()->startOfDay(), $filter['period_end']->copy()->endOfDay(), $category, null);
 
         if ($klinik) {
@@ -87,7 +95,7 @@ class DashboardController extends Controller
                 ->filter(fn ($g) => $g['items']->isNotEmpty())->values()
             : collect([['key' => null, 'label' => null, 'items' => $items]]);
 
-        return response()->json([
+        return [
             'html' => view('dashboard.partials.omset_items', [
                 'groups' => $groups,
                 'items' => $items,
@@ -100,7 +108,7 @@ class DashboardController extends Controller
                 // "Per bulan" / "Per wilayah" / "Per usia" views of the same list
                 'analysis' => \App\Support\Dashboard\ItemAnalysis::build($category, $klinik, $filter['period_start'], $filter['period_end']),
             ])->render(),
-        ]);
+        ];
     }
 
     /**
@@ -117,12 +125,16 @@ class DashboardController extends Controller
         $klinik = Clinics::all()->get((int) $request->input('klinik_id'));
         $filter = $this->filter($request);
 
-        $detail = \App\Support\Dashboard\ItemDetail::build($category, $name, $klinik, $filter['period_start'], $filter['period_end']);
+        return response()->json(\App\Support\Dashboard\DashboardCache::remember('item-detail',
+            [$category, $name, $klinik?->id, $filter['start_date'], $filter['end_date']], $filter['period_end'],
+            function () use ($category, $name, $klinik, $filter) {
+                $detail = \App\Support\Dashboard\ItemDetail::build($category, $name, $klinik, $filter['period_start'], $filter['period_end']);
 
-        return response()->json([
-            'title' => $name,
-            'html' => view('dashboard.partials.item_detail', compact('detail'))->render(),
-        ]);
+                return [
+                    'title' => $name,
+                    'html' => view('dashboard.partials.item_detail', compact('detail'))->render(),
+                ];
+            }));
     }
 
     /**
@@ -137,12 +149,16 @@ class DashboardController extends Controller
         abort_unless($dokterId > 0 && \Illuminate\Support\Facades\DB::table('erm_dokters')->where('id', $dokterId)->exists(), 404);
         $filter = $this->filter($request);
 
-        $detail = \App\Support\Dashboard\DokterDetail::build($dokterId, $filter['period_start'], $filter['period_end']);
+        return response()->json(\App\Support\Dashboard\DashboardCache::remember('dokter-detail',
+            [$dokterId, $filter['start_date'], $filter['end_date']], $filter['period_end'],
+            function () use ($dokterId, $filter) {
+                $detail = \App\Support\Dashboard\DokterDetail::build($dokterId, $filter['period_start'], $filter['period_end']);
 
-        return response()->json([
-            'title' => $detail['dokter']->nama ?? 'Dokter',
-            'html' => view('dashboard.partials.dokter_detail', compact('detail'))->render(),
-        ]);
+                return [
+                    'title' => $detail['dokter']->nama ?? 'Dokter',
+                    'html' => view('dashboard.partials.dokter_detail', compact('detail'))->render(),
+                ];
+            }));
     }
 
     /**

@@ -249,12 +249,15 @@ class Revenue
     /** Visits and patients of an invoice query joined to erm_visitations as v (select after a total). */
     public const COUNT_SQL = 'COUNT(DISTINCT fi.visitation_id) as visits, COUNT(DISTINCT v.pasien_id) as pasien';
 
-    /** klinik_id => (object) [visits, pasien] of the period's transacted invoices */
+    /**
+     * klinik_id => (object) [visits, pasien, hari] of the period's transacted invoices; hari = hari pelayanan,
+     * the distinct omset days (reportDateSql, clinic cut off) with at least one invoice.
+     */
     public static function visitCounts(Carbon $from, Carbon $to): Collection
     {
         return self::between($from, $to)
             ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
-            ->selectRaw('v.klinik_id, 0 as total, ' . self::COUNT_SQL)
+            ->selectRaw('v.klinik_id, 0 as total, ' . self::COUNT_SQL . ', COUNT(DISTINCT ' . self::reportDateSql() . ') as hari')
             ->groupBy('v.klinik_id')
             ->get()
             ->keyBy('klinik_id');
@@ -630,10 +633,16 @@ class Revenue
     /** Invoice items joined to their paid invoice and the invoice's item total (allocation base). */
     private static function itemShares(Carbon $from, Carbon $to, ?int $klinikId = null): Builder
     {
-        $itemTotals = DB::table('finance_invoice_items')
-            ->selectRaw('invoice_id, SUM(final_amount) as items_total')
-            ->groupBy('invoice_id')
-            ->havingRaw('SUM(final_amount) > 0');
+        // Item totals of the period's invoices only (same transaction_date window as between()): summing every
+        // invoice ever made here, for each query, is what made the item lists slow on a big table
+        $itemTotals = DB::table('finance_invoice_items as iti')
+            ->join('finance_invoices as itf', 'itf.id', '=', 'iti.invoice_id')
+            ->whereNotNull('itf.transaction_date')
+            ->where('itf.transaction_date', '>=', $from->copy()->startOfDay())
+            ->where('itf.transaction_date', '<', $to->copy()->addDay()->startOfDay()->addSeconds(self::maxCutoffSeconds()))
+            ->selectRaw('iti.invoice_id, SUM(iti.final_amount) as items_total')
+            ->groupBy('iti.invoice_id')
+            ->havingRaw('SUM(iti.final_amount) > 0');
 
         return self::between($from, $to)
             ->join('finance_invoice_items as fii', 'fii.invoice_id', '=', 'fi.id')

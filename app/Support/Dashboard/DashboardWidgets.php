@@ -89,6 +89,15 @@ class DashboardWidgets
             ->values();
     }
 
+    /**
+     * Statistics widgets whose data is the same for every user and not live (operasional widgets, Kasir,
+     * Kepuasan, Daily Journal, etc. stay fresh): cached briefly by DashboardCache.
+     */
+    private const CACHED = [
+        'total_revenue', 'revenue_klinik', 'sumber_omset', 'retensi_pasien', 'pasien',
+        'tindakan_terlaris', 'obat_terlaris', 'lab_terlaris', 'akuisisi_pasien', 'omset_marketing', 'kinerja_dokter',
+    ];
+
     /** Fills ->data from the widget's class; a failing widget gets ->error instead of breaking the page. */
     public static function load(Collection $widgets, User $user, array $filter): Collection
     {
@@ -98,7 +107,11 @@ class DashboardWidgets
             }
 
             try {
-                $widget->data = app($widget->class)->data($user, $filter);
+                // Statistics widgets (not per user, not live) come from DashboardCache
+                $widget->data = in_array($widget->key, self::CACHED, true)
+                    ? DashboardCache::remember('widget:' . $widget->key, [$filter['start_date'], $filter['end_date']], $filter['period_end'],
+                        fn () => app($widget->class)->data($user, $filter))
+                    : app($widget->class)->data($user, $filter);
             } catch (\Throwable $e) {
                 report($e);
                 $widget->error = 'Data widget gagal dimuat.';

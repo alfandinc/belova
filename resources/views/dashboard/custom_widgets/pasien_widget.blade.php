@@ -13,6 +13,7 @@
         <div class="dw-stats">
             <x-dash.stat label="Pasien" :value="Fmt::num($all['patients'])"
                 :meta="Fmt::num($all['visits']) . ' kunjungan · ' . Fmt::num($all['visits'] / $all['patients'], 1) . 'x per pasien'" />
+            <x-dash.stat label="Rata-rata pasien / hari" :value="Fmt::num($all['pasienPerHari'], 1)" :meta="Fmt::num($all['hari']) . ' hari pelayanan'" />
             <x-dash.stat label="Belanja rata-rata / pasien" :value="Fmt::rpShort($all['revenuePerPatient'])" :meta="'total ' . Fmt::rpShort($all['revenue'])" />
             <x-dash.stat label="Belanja rata-rata / kunjungan" :value="Fmt::rpShort($all['revenuePerVisit'])" />
             <x-dash.stat label="Usia rata-rata" :value="$all['averageAge'] ? Fmt::num($all['averageAge'], 1) . ' th' : '–'"
@@ -24,6 +25,7 @@
             @foreach ($data['clinics'] as $c)
                 <x-dash.clinic :klinik="$c['klinik']" :meta="Fmt::num($c['patients']) . ' pasien · ' . Fmt::num($c['visits']) . ' kunjungan'">
                     <div class="dw-stats">
+                        <x-dash.stat label="Pasien / hari" :value="Fmt::num($c['pasienPerHari'], 1)" :meta="Fmt::num($c['hari']) . ' hari pelayanan'" />
                         <x-dash.stat label="Belanja / pasien" :value="Fmt::rpShort($c['revenuePerPatient'])" :meta="'total ' . Fmt::rpShort($c['revenue'])" />
                         <x-dash.stat label="Usia rata-rata" :value="$c['averageAge'] ? Fmt::num($c['averageAge'], 1) . ' th' : '–'" />
                     </div>

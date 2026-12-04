@@ -49,6 +49,26 @@ class PasienWidget implements Widget
                 COUNT(DISTINCT v.id) as visits, COALESCE(SUM(inv.total_amount), 0) as revenue')
             ->get();
 
+        // Hari pelayanan (days with an examined visit of a real patient: visits without pasien are skipped, like
+        // above) and patients per day (a patient counted once a day)
+        $days = DB::table('erm_visitations as v')->join('erm_pasiens as p', 'p.id', '=', 'v.pasien_id')
+            ->where('v.status_kunjungan', 2)
+            ->whereBetween('v.tanggal_visitation', [$start->toDateString(), $end->toDateString()])
+            ->groupBy('v.klinik_id')
+            ->selectRaw("v.klinik_id, COUNT(DISTINCT DATE(v.tanggal_visitation)) as hari,
+                COUNT(DISTINCT DATE(v.tanggal_visitation), v.pasien_id) as pasien_hari")
+            ->get()
+            ->keyBy('klinik_id');
+        $allDays = DB::table('erm_visitations as v')->join('erm_pasiens as p', 'p.id', '=', 'v.pasien_id')
+            ->where('v.status_kunjungan', 2)
+            ->whereBetween('v.tanggal_visitation', [$start->toDateString(), $end->toDateString()])
+            ->selectRaw('COUNT(DISTINCT DATE(v.tanggal_visitation)) as hari, COUNT(DISTINCT DATE(v.tanggal_visitation), v.pasien_id) as pasien_hari')
+            ->first();
+        $perDay = fn ($d) => [
+            'hari' => (int) ($d->hari ?? 0),
+            'pasienPerHari' => ($d->hari ?? 0) > 0 ? $d->pasien_hari / $d->hari : 0,
+        ];
+
         $wilayah = Wilayah::lookup($rows->pluck('village_id'));
 
         // All clinics: a patient seen at two clinics is one patient (visits and omset added up)
@@ -64,8 +84,11 @@ class PasienWidget implements Widget
 
         return [
             'periodLabel' => $start->translatedFormat('d M Y') . ' – ' . $end->translatedFormat('d M Y'),
-            'all' => $this->stats($all, $end, $wilayah),
-            'clinics' => Clinics::sections($rows, fn ($klinikRows) => $this->stats($klinikRows->values(), $end, $wilayah), true),
+            'all' => $this->stats($all, $end, $wilayah) + $perDay($allDays),
+            'clinics' => array_map(
+                fn ($c) => $c + $perDay($days[$c['klinik']->id] ?? null),
+                Clinics::sections($rows, fn ($klinikRows) => $this->stats($klinikRows->values(), $end, $wilayah), true)
+            ),
         ];
     }
 

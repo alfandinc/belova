@@ -207,9 +207,9 @@ class Summary
                 ->reject(fn ($s) => in_array($s['label'], ['Tanpa dokter', 'Spesialisasi belum diisi', 'Lainnya'], true))
                 ->sortByDesc('amount')->first();
 
-            return self::info(self::b($c['klinik']->nama) . ': omset terbesar dari ' . self::b($top['label']) . ' (' . Fmt::pct($top['pct']) . ' dari ' . Fmt::rp($c['total']) . ')'
-                . ($spesialis ? ', spesialisasi terbesar ' . self::b($spesialis['label']) . ' (' . Fmt::pct($spesialis['pct']) . ')' : '')
-                . ($asuransi > 0 ? ', pasien asuransi ' . Fmt::pct($asuransi) : '') . '.');
+            return self::info(self::b($c['klinik']->nama) . ': omset terbesar dari ' . self::b($top['label']) . ' (' . Fmt::pct($top['pct'], 2) . ' dari ' . Fmt::rp($c['total']) . ')'
+                . ($spesialis ? ', spesialisasi terbesar ' . self::b($spesialis['label']) . ' (' . Fmt::pct($spesialis['pct'], 2) . ')' : '')
+                . ($asuransi > 0 ? ', pasien asuransi ' . Fmt::pct($asuransi, 2) : '') . '.');
         })->all();
     }
 
@@ -368,7 +368,9 @@ class Summary
                 $age = collect($c['ages'])->sortByDesc('count')->first();
                 $area = $c['areas'][Wilayah::DEFAULT_LEVEL][0] ?? null;
 
-                return self::info(self::b($c['klinik']->nama) . ': ' . Fmt::num($c['patients']) . ' pasien, belanja ' . Fmt::rpShort($c['revenuePerPatient']) . '/pasien'
+                return self::info(self::b($c['klinik']->nama) . ': ' . Fmt::num($c['patients']) . ' pasien'
+                    . (($c['hari'] ?? 0) > 0 ? ' (rata-rata ' . Fmt::num($c['pasienPerHari'], 1) . '/hari dari ' . Fmt::num($c['hari']) . ' hari pelayanan)' : '')
+                    . ', belanja ' . Fmt::rpShort($c['revenuePerPatient']) . '/pasien'
                     . ($age && $age['count'] > 0 ? ', terbanyak usia ' . self::b($age['label']) . ' (' . Fmt::pct($age['pct']) . ')' : '')
                     . ($area ? ', terbanyak dari ' . self::b($area['label']) . ' (' . Fmt::pct($area['pct'], $area['pct'] < 1 ? 1 : 0) . ')' : '') . '.');
             })

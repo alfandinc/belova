@@ -71,6 +71,7 @@ class SumberOmsetWidget implements Widget
                 'total' => $sum,
                 'visits' => (int) ($counts->visits ?? 0),
                 'pasien' => (int) ($counts->pasien ?? 0),
+                'hari' => (int) ($counts->hari ?? 0),
                 'categories' => $slices,
                 'chart' => self::pie($slices),
                 'metodeBayar' => $klinikMetode->isNotEmpty() ? Revenue::metodeBayarSplit($klinikMetode, (float) $klinikMetode->sum('total')) : null,
