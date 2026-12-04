@@ -66,8 +66,6 @@ class RingkasanKosWidget implements Widget
         $inventory = DB::query()->fromSub(app(InventoriesController::class)->statusQuery(), 's')
             ->selectRaw("SUM(status = 'overdue') as overdue, SUM(status = 'soon') as soon")->first();
 
-        $pct = fn ($n) => Fmt::share($n, $totalRooms);
-
         [$byDuration, $byCategory, $trxCount, $trxValue] = $this->transactions($start, $end, $activeRooms);
 
         $year = (int) $filter['period_end']->year;
@@ -79,21 +77,26 @@ class RingkasanKosWidget implements Widget
             'accrual' => $accrual,
             'income' => $this->incomeByType($start, $end),
             'year' => $year,
-            'occupancyChart' => $this->occupancyChart($year, $totalRooms, $nights),
+            'occupancy12' => $this->occupancyChart($year, $totalRooms, $nights),
             'occupancyYears' => $this->occupancyYears($totalRooms, $nights),
             'trxCount' => $trxCount,
             'trxValue' => $trxValue,
-            'byDuration' => $byDuration,
-            'byCategory' => $byCategory,
+            'durationPie' => self::pie(array_map(fn ($r) => array_filter([
+                'label' => $r['label'], 'amount' => $r['value'], 'sub' => Fmt::num($r['count']) . ' transaksi', 'color' => $r['color'] ?? null,
+            ], fn ($v) => $v !== null), $byDuration)),
+            'categoryPie' => self::pie(array_map(fn ($r) => [
+                'label' => $r['label'], 'amount' => $r['value'],
+                'sub' => Fmt::num($r['count']) . ' transaksi · terisi hari ini ' . $r['occupied'] . '/' . $r['rooms'] . ' kamar',
+            ], $byCategory)),
+            'statusPie' => self::pie([
+                ['label' => 'Dihuni', 'amount' => $occupied, 'value' => $occupied . ' kamar', 'color' => 'var(--dw-series-1)'],
+                ['label' => 'Lewat masa sewa', 'amount' => $overdue, 'value' => $overdue . ' kamar', 'color' => 'var(--dw-critical)'],
+                ['label' => 'Kosong, ada booking', 'amount' => $booked, 'value' => $booked . ' kamar', 'color' => 'var(--dw-warning)'],
+                ['label' => 'Kosong', 'amount' => $vacant, 'value' => $vacant . ' kamar', 'color' => 'var(--dw-other)'],
+            ], 'number'),
             'totalRooms' => $totalRooms,
             'filled' => $occupied + $overdue,
             'occupancy' => $totalRooms > 0 ? (int) round(($occupied + $overdue) / $totalRooms * 100) : 0,
-            'segments' => [
-                ['label' => 'Dihuni', 'value' => $occupied . ' kamar', 'pct' => $pct($occupied), 'color' => 'var(--dw-series-1)'],
-                ['label' => 'Lewat masa sewa', 'value' => $overdue . ' kamar', 'pct' => $pct($overdue), 'color' => 'var(--dw-critical)'],
-                ['label' => 'Kosong, ada booking', 'value' => $booked . ' kamar', 'pct' => $pct($booked), 'color' => 'var(--dw-warning)'],
-                ['label' => 'Kosong', 'value' => $vacant . ' kamar', 'pct' => $pct($vacant), 'color' => 'var(--dw-other)'],
-            ],
             'cashIn' => (float) $now->masuk,
             'cashOut' => (float) $now->keluar,
             'net' => (float) $now->masuk - (float) $now->keluar,
@@ -270,7 +273,7 @@ class RingkasanKosWidget implements Widget
     }
 
     /**
-     * Tingkat hunian per month of $year (bars) with the year before (dashed line): occupied room-nights /
+     * Tingkat hunian per month of $year (line with values) with the year before (dashed): occupied room-nights /
      * (rooms × days of the month, up to today). Uses today's room count (rooms have no history).
      */
     private function occupancyChart(int $year, int $rooms, array $nights): array
@@ -286,16 +289,41 @@ class RingkasanKosWidget implements Widget
             return round(($nights[$first->format('Y-m')] ?? 0) / ($rooms * $days) * 100, 1);
         };
         $months = range(1, 12);
+        $current = array_map(fn ($m) => $rate($year, $m), $months);
+        $previous = array_map(fn ($m) => $rate($year - 1, $m), $months);
+        $prevDecember = $rate($year - 1, 12);
+
+        // Per month: rate, change vs the month before (percentage points; January vs December of last year)
+        // and vs the same month last year
+        $rows = [];
+        foreach ($months as $i => $m) {
+            if ($current[$i] === null) {
+                continue;
+            }
+            $before = $i === 0 ? $prevDecember : $current[$i - 1];
+            $rows[] = [
+                'label' => Carbon::create($year, $m, 1)->translatedFormat('F'),
+                'pct' => $current[$i],
+                'vsPrevMonth' => $before === null ? null : round($current[$i] - $before, 1),
+                'lastYear' => $previous[$i],
+                'vsLastYear' => $previous[$i] === null ? null : round($current[$i] - $previous[$i], 1),
+                'partial' => Carbon::create($year, $m, 1)->isSameMonth($today),
+            ];
+        }
 
         return [
-            'type' => 'bar',
-            'format' => 'percent',
-            'height' => 230,
-            'categories' => array_map(fn ($m) => Carbon::create($year, $m, 1)->translatedFormat('M'), $months),
-            'series' => [
-                ['name' => (string) $year, 'values' => array_map(fn ($m) => $rate($year, $m), $months), 'color' => '--dw-series-1'],
-                ['name' => (string) ($year - 1), 'values' => array_map(fn ($m) => $rate($year - 1, $m), $months), 'color' => '--dw-other'],
+            'chart' => [
+                'type' => 'line',
+                'format' => 'percent',
+                'height' => 250,
+                'labels' => [0],
+                'categories' => array_map(fn ($m) => Carbon::create($year, $m, 1)->translatedFormat('M'), $months),
+                'series' => [
+                    ['name' => (string) $year, 'values' => $current, 'color' => '--dw-series-1'],
+                    ['name' => (string) ($year - 1), 'values' => $previous, 'color' => '--dw-other', 'dashed' => true],
+                ],
             ],
+            'rows' => $rows,
         ];
     }
 
@@ -329,7 +357,7 @@ class RingkasanKosWidget implements Widget
 
     /**
      * Rental transactions made in the period (by transaction date, cancelled ones left out), split by rental
-     * term (harian / mingguan / bulanan / tahunan) and by room category. The category rows also show how many
+     * term and length (harian, 1 / 2 minggu, 1 / 3 / 6 bulan, 1 tahun, …) and by room category. The category rows also show how many
      * rooms of that category are occupied today.
      */
     private function transactions(Carbon $start, Carbon $end, $activeRooms): array
@@ -339,17 +367,29 @@ class RingkasanKosWidget implements Widget
             ->leftJoin('bcl_room_category as c', 'c.id_category', '=', 'r.room_category')
             ->whereNull('t.cancelled_at')
             ->whereBetween('t.tanggal', [$start->format('Y-m-d'), $end->format('Y-m-d')])
-            ->get(['t.jangka_sewa', 't.harga', 'r.room_category', 'c.category_name']);
+            ->get(['t.jangka_sewa', 't.lama_sewa', 't.harga', 'r.room_category', 'c.category_name']);
 
-        $terms = ['Hari' => 'Harian', 'Minggu' => 'Mingguan', 'Bulan' => 'Bulanan', 'Tahun' => 'Tahunan'];
-        $byDuration = collect($terms)->map(function ($label, $key) use ($trx) {
-            $rows = $trx->filter(fn ($row) => strcasecmp((string) $row->jangka_sewa, $key) === 0);
+        // Per term and length (1 bulan, 3 bulan, 6 bulan, 2 minggu, …); daily rentals together as "Harian".
+        // Only terms rented in the period; past 6 slices the smallest go to "Lainnya" (gray).
+        $units = ['hari' => [1, 'hari'], 'minggu' => [2, 'minggu'], 'bulan' => [3, 'bulan'], 'tahun' => [4, 'tahun']];
+        $byDuration = $trx->groupBy(function ($row) use ($units) {
+            $unit = strtolower(trim((string) $row->jangka_sewa));
+            if (!isset($units[$unit])) {
+                return '9|0|Lainnya';
+            }
+            if ($unit === 'hari') {
+                return '1|0|Harian';
+            }
 
-            return ['label' => $label, 'count' => $rows->count(), 'value' => (float) $rows->sum('harga')];
-        });
-        $other = $trx->reject(fn ($row) => collect(array_keys($terms))->contains(fn ($k) => strcasecmp((string) $row->jangka_sewa, $k) === 0));
-        if ($other->isNotEmpty()) {
-            $byDuration->put('_', ['label' => 'Lainnya', 'count' => $other->count(), 'value' => (float) $other->sum('harga')]);
+            return $units[$unit][0] . '|' . sprintf('%03d', max(1, (int) $row->lama_sewa)) . '|' . max(1, (int) $row->lama_sewa) . ' ' . $units[$unit][1];
+        })->sortKeys()->map(fn ($rows, $key) => [
+            'label' => explode('|', $key, 3)[2], 'count' => $rows->count(), 'value' => (float) $rows->sum('harga'),
+        ])->values();
+        if ($byDuration->count() > 6) {
+            $keep = $byDuration->sortByDesc('value')->take(5)->keys();
+            $rest = $byDuration->except($keep->all());
+            $byDuration = $byDuration->only($keep->all())->values()
+                ->push(['label' => 'Lainnya (' . $rest->pluck('label')->implode(', ') . ')', 'count' => $rest->sum('count'), 'value' => $rest->sum('value'), 'color' => 'var(--dw-other)']);
         }
 
         // Every category that has rooms, plus any category only seen in this period's transactions.
@@ -370,5 +410,32 @@ class RingkasanKosWidget implements Widget
         })->sortByDesc(fn ($row) => $row['count'] * 100000 + $row['rooms'])->values();
 
         return [$byDuration->values()->all(), $byCategory->all(), $trx->count(), (float) $trx->sum('harga')];
+    }
+
+    /**
+     * Pie (x-dash.pie) of rows ['label', 'amount', 'sub', optional 'value' text, optional 'color']: slices with
+     * colors (series tokens unless given) and the chart config; $format 'rupiah' or 'number' for the tooltip.
+     */
+    private static function pie(array $rows, string $format = 'rupiah'): array
+    {
+        $total = array_sum(array_column($rows, 'amount'));
+        $slices = array_map(fn ($row, $i) => $row + [
+            'pct' => Fmt::share($row['amount'], $total),
+            'color' => $row['color'] ?? 'var(--dw-series-' . min($i + 1, 6) . ')',
+        ], $rows, array_keys($rows));
+        $shown = array_values(array_filter($slices, fn ($s) => $s['amount'] > 0));
+
+        return [
+            'slices' => $slices,
+            'chart' => [
+                'type' => 'pie',
+                'format' => $format,
+                'height' => 180,
+                'labels' => array_column($shown, 'label'),
+                'values' => array_map(fn ($s) => round($s['amount']), $shown),
+                'colors' => array_map(fn ($s) => preg_replace('/^var\((--[\w-]+)\)$/', '$1', $s['color']), $shown),
+                'hasData' => $shown !== [],
+            ],
+        ];
     }
 }

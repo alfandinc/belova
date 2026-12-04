@@ -1822,6 +1822,36 @@
         margin: 0;
     }
 
+    /* Side-by-side sections inside a full-width widget (e.g. Ringkasan Kos); one column on narrow screens */
+    .dw-cols {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0 28px;
+    }
+
+    .dw-cols.dw-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px 28px;
+    }
+
+    .dw-col {
+        min-width: 0;
+    }
+
+    .dw-col-title {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--dsh-ink-2);
+        margin-bottom: 6px;
+    }
+
+    @media (max-width: 991.98px) {
+        .dw-cols,
+        .dw-cols.dw-cols-3 {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
     /* Best sellers: "top N of M" note under a table and "Lihat selengkapnya" at the bottom of a list */
     .dw-top-note {
         margin: 6px 0 0;

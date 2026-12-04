@@ -865,8 +865,17 @@
                             ? { type: 'gradient', gradient: { shadeIntensity: 0, opacityFrom: series.map(function (s) { return s.dashed ? 0 : 0.18; }), opacityTo: 0.02 } }
                             : { opacity: 1 },
                         plotOptions: { bar: { columnWidth: '58%', borderRadius: 4, borderRadiusApplication: 'end' } },
-                        dataLabels: { enabled: false },
-                        markers: { size: 0, hover: { size: 5 } },
+                        // cfg.labels: indexes of the series whose values are written on the chart (e.g. [0])
+                        dataLabels: cfg.labels ? {
+                            enabled: true,
+                            enabledOnSeries: cfg.labels,
+                            formatter: function (v) { return v === null || v === undefined ? '' : valueText(v); },
+                            offsetY: -6,
+                            style: { fontSize: '11px', fontWeight: 600, colors: [token('--dsh-ink', '#1e293b')] },
+                            background: { enabled: false },
+                            dropShadow: { enabled: false }
+                        } : { enabled: false },
+                        markers: { size: cfg.labels && type === 'line' ? series.map(function (s, i) { return cfg.labels.indexOf(i) >= 0 ? 4 : 0; }) : 0, hover: { size: 5 } },
                         legend: { show: series.length > 1, position: 'top', horizontalAlign: 'left', fontSize: '12px', labels: { colors: ink }, markers: { width: 10, height: 10, radius: 3 } },
                         grid: { borderColor: token('--dw-grid', '#eef0f3'), xaxis: { lines: { show: false } }, padding: { left: 8, right: 8 } },
                         xaxis: {
