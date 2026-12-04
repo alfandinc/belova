@@ -35,6 +35,56 @@ class RevenueTargets
         return ['total' => (float) $rows->sum(), 'byKlinik' => $rows, 'label' => $label];
     }
 
+    /** month number (1–12) => [klinik_id => target] of one year */
+    public static function monthsOfYear(int $year): \Illuminate\Support\Collection
+    {
+        return DB::table('finance_revenue_target')
+            ->where('periode_tahun', $year)
+            ->groupBy('periode_bulan', 'klinik_id')
+            ->selectRaw('periode_bulan, klinik_id, SUM(target_amount) as total')
+            ->get()
+            ->groupBy(fn ($r) => (int) $r->periode_bulan)
+            ->map(fn ($rows) => $rows->mapWithKeys(fn ($r) => [(string) $r->klinik_id => (float) $r->total]));
+    }
+
+    /**
+     * Carry-over model: what a month's target falls short of (or exceeds) moves to the next month, from
+     * January (reset every year). Both ways: a month above target lowers the next one. Months without a
+     * target do not count. $targets / $actuals: month number => amount, for months 1..$month.
+     *
+     * @return array{carry: float, effective: float, ledger: list<array>} carry = saldo before $month
+     *   (negative = kekurangan dibawa), effective = this month's target minus carry (never below 0),
+     *   ledger rows: month, target, actual, selisih, saldo (after that month), running (month in progress)
+     */
+    public static function carryOver(int $year, int $month, array $targets, array $actuals): array
+    {
+        $saldo = 0.0;
+        $carry = 0.0;
+        $ledger = [];
+        for ($m = 1; $m <= $month; $m++) {
+            $target = (float) ($targets[$m] ?? 0);
+            if ($target <= 0) {
+                continue;
+            }
+            if ($m === $month) {
+                $carry = $saldo;
+            }
+            $actual = (float) ($actuals[$m] ?? 0);
+            $saldo += $actual - $target;
+            $ledger[] = [
+                'label' => Carbon::create($year, $m, 1)->translatedFormat('M'),
+                'target' => $target,
+                'actual' => $actual,
+                'selisih' => $actual - $target,
+                'saldo' => $saldo,
+                'running' => $m === $month,
+            ];
+        }
+        $target = (float) ($targets[$month] ?? 0);
+
+        return ['carry' => $carry, 'effective' => $target > 0 ? max(0.0, $target - $carry) : 0.0, 'ledger' => $ledger];
+    }
+
     /**
      * What is still needed to reach a target whose months run from $start to $end (month bounds are
      * taken from them): the shortfall, and that shortfall spread over the calendar days left from today

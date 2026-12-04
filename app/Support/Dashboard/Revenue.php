@@ -193,6 +193,21 @@ class Revenue
         return self::subtract($gross, $retur);
     }
 
+    /** 'Y-m' => [klinik_id => net omset] ('' = invoice without a visit), returs on their approval month */
+    public static function monthlyByKlinik(Carbon $from, Carbon $to): Collection
+    {
+        $rows = fn (Builder $query, string $dateSql, string $sum) => $query
+            ->leftJoin('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
+            ->selectRaw("DATE_FORMAT({$dateSql}, '%Y-%m') as ym, v.klinik_id, {$sum} as total")
+            ->groupBy('ym', 'v.klinik_id')
+            ->get();
+
+        return $rows(self::between($from, $to), self::reportDateSql(), 'SUM(fi.total_amount)')
+            ->concat($rows(self::returBetween($from, $to), self::returDateSql(), '-SUM(r.total_amount)'))
+            ->groupBy('ym')
+            ->map(fn ($month) => $month->groupBy(fn ($r) => (string) $r->klinik_id)->map(fn ($r) => (float) $r->sum('total')));
+    }
+
     /** Y-m-d => net omset */
     public static function daily(Carbon $from, Carbon $to): Collection
     {
@@ -261,6 +276,15 @@ class Revenue
             ->groupBy('v.klinik_id')
             ->get()
             ->keyBy('klinik_id');
+    }
+
+    /** (object) [visits, pasien, hari] of all clinics together (a patient seen at two clinics counted once) */
+    public static function visitTotals(Carbon $from, Carbon $to): object
+    {
+        return self::between($from, $to)
+            ->join('erm_visitations as v', 'v.id', '=', 'fi.visitation_id')
+            ->selectRaw('0 as total, ' . self::COUNT_SQL . ', COUNT(DISTINCT ' . self::reportDateSql() . ') as hari')
+            ->first();
     }
 
     /**

@@ -324,6 +324,60 @@
     }
 
     /* x-dash.target-gap: what a target still needs (total + per day) */
+    /* Target with carry-over (partials/carry_over) */
+    .dw-carry-tag {
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--dsh-faint);
+    }
+
+    .dw-carry {
+        width: 100%;
+        font-size: 0.8rem;
+        margin-bottom: 6px;
+    }
+
+    .dw-carry td {
+        padding: 2px 0;
+        color: var(--dsh-ink-2);
+    }
+
+    .dw-carry .dw-num {
+        text-align: right;
+        font-weight: 600;
+        color: var(--dsh-ink);
+    }
+
+    .dw-carry-total td {
+        border-top: 1px solid var(--dsh-line);
+        padding-top: 4px;
+        font-weight: 700;
+        color: var(--dsh-ink);
+    }
+
+    .dw-carry .is-minus td,
+    .dw-rank .is-minus {
+        color: var(--dw-critical-ink);
+    }
+
+    .dw-carry .is-plus td,
+    .dw-rank .is-plus {
+        color: var(--dw-good-ink);
+    }
+
+    .dw-carry-ledger {
+        margin-top: 8px;
+    }
+
+    .dw-carry-ledger summary {
+        cursor: pointer;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--dsh-accent);
+        margin-bottom: 4px;
+    }
+
     .dw-gap {
         display: flex;
         align-items: flex-start;
