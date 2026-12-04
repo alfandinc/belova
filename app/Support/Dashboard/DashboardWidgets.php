@@ -21,7 +21,7 @@ class DashboardWidgets
      */
     public const GROUPS = [
         'operasional' => ['label' => 'Operasional Hari Ini', 'icon' => 'activity', 'sub' => 'Antrian, dokter praktik, resep, lab, stok, kasir, dan buku menu'],
-        'keuangan' => ['label' => 'Keuangan', 'icon' => 'dollar-sign', 'sub' => 'Omset, target, dan sumber omset'],
+        'keuangan' => ['label' => 'Omset', 'icon' => 'trending-up', 'sub' => 'Omset, target, dan sumber omset'],
         'penjualan' => ['label' => 'Penjualan', 'icon' => 'shopping-bag', 'sub' => 'Tindakan, obat & produk, dan lab terlaris'],
         'pasien' => ['label' => 'Pasien', 'icon' => 'users', 'sub' => 'Statistik, retensi, dan kepuasan pasien'],
         'marketing' => ['label' => 'Marketing', 'icon' => 'share-2', 'sub' => 'Pasien baru, referral, dan omset marketing'],
@@ -44,6 +44,9 @@ class DashboardWidgets
     public static function all(): Collection
     {
         return collect(config('dashboard_widgets', []))
+            // A widget removed from the code but still in a stale config cache (production before
+            // config:cache) is skipped instead of showing "Data widget gagal dimuat"
+            ->filter(fn (array $config) => empty($config['class']) || class_exists($config['class']))
             ->map(function (array $config, string $key) {
                 $view = $config['view'] ?? null;
 
