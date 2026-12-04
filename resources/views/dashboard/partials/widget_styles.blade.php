@@ -323,72 +323,176 @@
         margin-top: 2px;
     }
 
-    /* x-dash.target-gap: what a target still needs (total + per day) */
-    /* Target with carry-over (partials/carry_over) */
-    .dw-carry-tag {
-        font-weight: 500;
-        text-transform: none;
-        letter-spacing: 0;
-        color: var(--dsh-faint);
+    /* Omset dan Target (partials/omset_target_body): same order in every card so they line up */
+    .ot {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
     }
 
-    .dw-carry {
-        width: 100%;
+    .ot-kpis {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        border: 1px solid var(--dsh-line);
+        border-radius: 8px;
+        background: var(--dsh-surface);
+        overflow: hidden;
+    }
+
+    .ot.is-wide .ot-kpis {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .ot-kpi {
+        padding: 10px 12px;
+        min-width: 0;
+        border-right: 1px solid var(--dsh-line-soft);
+        border-bottom: 1px solid var(--dsh-line-soft);
+    }
+
+    .ot-kpi:nth-child(2n) { border-right: 0; }
+    .ot-kpi:nth-last-child(-n + 2) { border-bottom: 0; }
+    .ot.is-wide .ot-kpi { border-bottom: 0; border-right: 1px solid var(--dsh-line-soft); }
+    .ot.is-wide .ot-kpi:last-child { border-right: 0; }
+
+    .ot-kpi-label {
+        font-size: 0.72rem;
+        color: var(--dsh-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ot-kpi-value {
+        font-size: 1.15rem;
+        font-weight: 700;
+        color: var(--dsh-ink);
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ot-kpi-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        font-size: 0.72rem;
+        color: var(--dsh-muted);
+        line-height: 1.5;
+    }
+
+    .ot-kpi-meta .dw-trend { margin-top: 0; font-size: 0.72rem; }
+
+    .ot-targets {
+        display: grid;
+        gap: 14px;
+    }
+
+    .ot.is-wide .ot-targets {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ot-target-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
         font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--dsh-ink);
         margin-bottom: 6px;
     }
 
-    .dw-carry td {
-        padding: 2px 0;
+    .ot-target-head strong { font-size: 0.9rem; }
+    .ot-target-head strong.is-done { color: var(--dw-good-ink); }
+    .ot-target-head strong.is-behind { color: var(--dw-warning-ink); }
+
+    .ot-bar {
+        position: relative;
+        height: 8px;
+        border-radius: 4px;
+        background: var(--dsh-line-soft);
+    }
+
+    .ot-bar-fill {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--dw-bar);
+    }
+
+    .ot-bar.is-done .ot-bar-fill { background: var(--dw-good); }
+    .ot-bar.is-behind .ot-bar-fill { background: var(--dw-warning); }
+
+    .ot-bar-pace {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        margin-left: -1px;
+        background: var(--dsh-ink);
+        border-radius: 1px;
+    }
+
+    .ot-line {
+        margin-top: 6px;
+        font-size: 0.76rem;
         color: var(--dsh-ink-2);
     }
 
-    .dw-carry .dw-num {
-        text-align: right;
+    .ot-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 6px;
+    }
+
+    .ot-chip {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.72rem;
         font-weight: 600;
-        color: var(--dsh-ink);
+        background: var(--dsh-surface-2);
+        border: 1px solid var(--dsh-line);
+        color: var(--dsh-ink-2);
     }
 
-    .dw-carry-total td {
-        border-top: 1px solid var(--dsh-line);
-        padding-top: 4px;
-        font-weight: 700;
-        color: var(--dsh-ink);
-    }
+    .ot-chip.is-minus { background: var(--dw-critical-soft); border-color: var(--dw-critical-line); color: var(--dw-critical-ink); }
+    .ot-chip.is-plus { background: var(--dw-good-soft); border-color: var(--dw-good-line); color: var(--dw-good-ink); }
 
-    /* Minus = kekurangan (red), plus = kelebihan (green): text and a soft cell tint, so they stand apart */
-    .dsh .dw-carry tr.is-minus td,
-    .dsh .dw-carry-ledger .dw-rank td.is-minus,
-    .dsh .dw-carry-ledger .dw-rank td.is-minus strong {
-        color: var(--dw-critical-ink) !important;
-    }
+    .ot .dw-gap { margin-top: 6px; }
 
-    .dsh .dw-carry tr.is-plus td,
-    .dsh .dw-carry-ledger .dw-rank td.is-plus,
-    .dsh .dw-carry-ledger .dw-rank td.is-plus strong {
-        color: var(--dw-good-ink) !important;
-    }
-
-    .dsh .dw-carry-ledger .dw-rank td.is-minus {
-        background: var(--dw-critical-soft) !important;
-    }
-
-    .dsh .dw-carry-ledger .dw-rank td.is-plus {
-        background: var(--dw-good-soft) !important;
-    }
-
-    .dw-carry-ledger {
-        margin-top: 8px;
-    }
-
-    .dw-carry-ledger summary {
+    .ot-ledger summary {
         cursor: pointer;
         font-size: 0.78rem;
         font-weight: 600;
         color: var(--dsh-accent);
-        margin-bottom: 4px;
+        margin-bottom: 6px;
     }
 
+    /* Saldo table: minus = kekurangan (red), plus = kelebihan (green), text and a soft cell tint */
+    .dsh .ot-ledger .dw-rank td.is-minus,
+    .dsh .ot-ledger .dw-rank td.is-minus strong {
+        color: var(--dw-critical-ink) !important;
+        background: var(--dw-critical-soft) !important;
+    }
+
+    .dsh .ot-ledger .dw-rank td.is-plus,
+    .dsh .ot-ledger .dw-rank td.is-plus strong {
+        color: var(--dw-good-ink) !important;
+        background: var(--dw-good-soft) !important;
+    }
+
+    .dsh .ot-ledger .dw-rank td strong { background: transparent !important; }
+
+    @media (max-width: 767.98px) {
+        .ot.is-wide .ot-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .ot.is-wide .ot-targets { grid-template-columns: 1fr; }
+    }
+
+    /* x-dash.target-gap: what a target still needs (total + per day) */
     .dw-gap {
         display: flex;
         align-items: flex-start;
