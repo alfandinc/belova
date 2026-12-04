@@ -167,57 +167,6 @@
         min-width: 0;
     }
 
-    /* "Kesimpulan" (App\Support\Dashboard\Summary): after the body, so it lines up at the bottom of the row */
-    .dw-summary {
-        margin: 0 20px 16px;
-        padding: 12px 14px;
-        border-radius: 8px;
-        background: var(--dsh-surface-2);
-        border: 1px solid var(--dsh-line-soft);
-    }
-
-    .dw-summary-title {
-        font-size: 0.78rem;
-        font-weight: 600;
-        color: var(--dsh-ink);
-        margin-bottom: 6px;
-    }
-
-    .dw-summary-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-    }
-
-    .dw-summary-list li {
-        display: flex;
-        align-items: flex-start;
-        gap: 8px;
-        font-size: 0.82rem;
-        line-height: 1.5;
-        color: var(--dsh-ink-2);
-    }
-
-    .dw-summary-list strong {
-        font-weight: 600;
-        color: var(--dsh-ink);
-    }
-
-    .dw-summary-list .feather {
-        flex: 0 0 14px;
-        width: 14px;
-        height: 14px;
-        margin-top: 3px;
-        color: var(--dsh-muted);
-    }
-
-    .dw-summary-list li.is-good .feather { color: var(--dw-good-ink); }
-    .dw-summary-list li.is-warning .feather { color: var(--dw-warning-ink); }
-    .dw-summary-list li.is-critical .feather { color: var(--dw-critical-ink); }
-
     .dw-foot {
         display: flex;
         align-items: center;
@@ -1872,6 +1821,34 @@
     .dw-section-row .dw-section-label {
         margin: 0;
     }
+
+    /* Best sellers: "top N of M" note under a table and "Lihat selengkapnya" at the bottom of a list */
+    .dw-top-note {
+        margin: 6px 0 0;
+        font-size: 0.72rem;
+        color: var(--dsh-muted);
+    }
+
+    .dw-more-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        width: 100%;
+        margin-top: 10px;
+        padding: 7px 10px;
+        border: 1px solid var(--dsh-line);
+        border-radius: 6px;
+        background: var(--dsh-surface);
+        color: var(--dsh-accent);
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .dw-more-bottom:hover { background: var(--dsh-accent-soft); }
+    .dw-more-bottom .feather { width: 14px; height: 14px; }
+    .dw-more-bottom.is-all { margin-top: 14px; }
 
     .dw-more-btn {
         display: inline-flex;

@@ -55,18 +55,21 @@ abstract class BestSellerWidget implements Widget
                     ->all();
             };
 
-            $tables = collect($sections)->map(function ($s) use ($items, $top) {
+            // How many different items of a list this clinic sold (the table shows only the top ones)
+            $soldCount = fn ($list) => collect($list)->filter(fn ($item) => ($item->byKlinik[$key] ?? 0) > 0)->count();
+
+            $tables = collect($sections)->map(function ($s) use ($items, $top, $soldCount) {
                 $list = $items[$s['category']];
 
                 // Split by item jenis (Revenue::items): the first group is always listed (empty text when none),
                 // the others only when this clinic sold them
                 $groups = empty($s['jenis'])
-                    ? [['label' => null, 'limit' => $s['limit'], 'items' => $top($list, $s['limit'])]]
+                    ? [['label' => null, 'limit' => $s['limit'], 'items' => $top($list, $s['limit']), 'sold' => $soldCount($list)]]
                     : collect($s['jenis'])
-                        ->map(function ($group, $jenis) use ($list, $top, $s) {
+                        ->map(function ($group, $jenis) use ($list, $top, $s, $soldCount) {
                             $limit = $group['limit'] ?? $s['limit'];
 
-                            return ['jenis' => $jenis, 'label' => $group['label'], 'limit' => $limit, 'items' => $top($list->where('jenis', $jenis), $limit)];
+                            return ['jenis' => $jenis, 'label' => $group['label'], 'limit' => $limit, 'items' => $top($list->where('jenis', $jenis), $limit), 'sold' => $soldCount($list->where('jenis', $jenis))];
                         })
                         ->values()
                         ->filter(fn ($g, $i) => $i === 0 || $g['items'])

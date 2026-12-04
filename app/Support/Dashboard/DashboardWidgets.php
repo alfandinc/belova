@@ -66,7 +66,6 @@ class DashboardWidgets
                     'uses_period' => (bool) ($config['uses_period'] ?? false),
                     'permission' => self::permissionName($key),
                     'data' => [],
-                    'summary' => [],
                     'error' => null,
                 ];
             })
@@ -118,15 +117,6 @@ class DashboardWidgets
             } catch (\Throwable $e) {
                 report($e);
                 $widget->error = 'Data widget gagal dimuat.';
-
-                return;
-            }
-
-            // The conclusion is extra: if a rule trips over unexpected data, the widget still shows
-            try {
-                $widget->summary = Summary::for($widget->key, $widget->data);
-            } catch (\Throwable $e) {
-                report($e);
             }
         });
     }

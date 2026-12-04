@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Cache;
 class DashboardCache
 {
     /** Bump to drop every cached value after a change in how the numbers are computed */
-    private const VERSION = 3;
+    private const VERSION = 4;
 
     public static function remember(string $name, array $parts, Carbon $periodEnd, callable $compute): mixed
     {
