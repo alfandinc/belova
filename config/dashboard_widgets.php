@@ -255,7 +255,7 @@ return [
         'icon' => 'key',
         'class' => Widgets\SewaKosWidget::class,
         'view' => 'dashboard.custom_widgets.sewa_kos_widget',
-        'span' => 6,
+        'span' => 12,
         'order' => 135,
     ],
     'ringkasan_kos' => [
@@ -265,7 +265,7 @@ return [
         'icon' => 'home',
         'class' => Widgets\RingkasanKosWidget::class,
         'view' => 'dashboard.custom_widgets.ringkasan_kos_widget',
-        'span' => 6,
+        'span' => 12,
         'order' => 134,
         'uses_period' => true,
     ],
