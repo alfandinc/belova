@@ -76,16 +76,6 @@
 .rt-bar:not(.rt-out):not(.rt-out-left) .rt-lbl > .rt-blogo { margin-right: 4px; }
 .rt-track { position: relative; flex: 1 1 auto; min-width: 0; }
 .rt-pick { cursor: pointer; }
-/* hovered day column (all rows) + its date in the year view */
-.rt-hover { position: absolute; top: 0; bottom: 0; min-width: 3px; background: rgba(13,110,253,.08); pointer-events: none; z-index: 1; display: none; }
-.rt-hover.is-cell { background: rgba(13,110,253,.16); box-shadow: inset 0 0 0 1px rgba(13,110,253,.5); }
-:root.theme-dark .rt-hover.is-cell { background: rgba(110,168,254,.22); box-shadow: inset 0 0 0 1px rgba(110,168,254,.6); }
-.rt-hover.is-cell[data-hint]:not([data-hint=""])::after { content: attr(data-hint); position: absolute; top: 3px; left: 50%; transform: translateX(-50%); white-space: nowrap;
-    font-size: .68rem; font-weight: 700; color: #fff; background: rgba(13,110,253,.9); padding: 1px 6px; border-radius: 4px; z-index: 6; }
-.rt-head .rt-hover { background: rgba(13,110,253,.16); }
-:root.theme-dark .rt-hover { background: rgba(110,168,254,.12); }
-.rt-hover-label { position: absolute; bottom: 3px; transform: translateX(-50%); background: var(--wf-text); color: var(--wf-surface-solid); font-size: .68rem; font-weight: 700;
-    padding: 1px 6px; border-radius: 4px; white-space: nowrap; z-index: 6; pointer-events: none; display: none; }
 .rt-tick.is-red b, .rt-tick.is-red small { color: var(--wf-danger); }
 /* day menu */
 .rt-menu { position: absolute; z-index: 1060; width: 250px; background: var(--wf-surface-solid); border: 1px solid var(--wf-border); border-radius: 8px;
@@ -676,7 +666,6 @@ $(function () {
     var HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
     function renderTimeline() {
-        hoverKey = ''; // the hover blocks are drawn again
         var R = range(), N = R.to.diff(R.from, 'days') + 1;
         function pct(d) { return moment(d).diff(R.from, 'days') / N * 100; }
         var ticks = [];
@@ -709,12 +698,11 @@ $(function () {
                     : '<button type="button" class="' + cls + '" style="' + style + '" data-date="' + tk.date + '" title="' + esc(fmt(tk.date) + (tk.liburName ? ' · ' + tk.liburName : '')) + '">' + inner + '</button>';
             }).join('')
             + (todayIn ? '<span class="rt-today-badge" style="left:' + todayLeft + '%">Hari ini</span>' : '')
-            + '<div class="rt-hover"></div><span class="rt-hover-label"></span>'
             + '</div></div>';
 
         var bg = ticks.map(function (tk) {
             return '<div class="rt-bg' + (tk.qStart ? ' q-start' : '') + (tk.qAlt ? ' q-alt' : '') + (tk.weekend ? ' is-weekend' : '') + '" style="left:' + tk.left + '%;width:' + tk.width + '%"></div>';
-        }).join('') + (todayIn ? '<div class="rt-today" style="left:' + todayLeft + '%"></div>' : '') + '<div class="rt-hover"></div>';
+        }).join('') + (todayIn ? '<div class="rt-today" style="left:' + todayLeft + '%"></div>' : '');
 
         // musim hatched behind every other row, so it shows which promo / event falls in which season
         var shade = '';
@@ -939,7 +927,7 @@ $(function () {
         openLaneMenu(String($(this).data('lane')), cellAt(this, e.pageX), e);
     });
 
-    // ---------- hover: the column under the cursor is blocked as a whole — a month in the year view, a day otherwise
+    // ---------- clicking a row: the column under the cursor (a month in the year view, a day otherwise)
     function dateAt(track, pageX) {
         var R = range(), N = R.to.diff(R.from, 'days') + 1;
         var idx = Math.floor((pageX - $(track).offset().left) / $(track).width() * N);
@@ -954,24 +942,6 @@ $(function () {
         }
         return { start: d, end: d.clone(), date: d.clone(), title: W.dayTitle(d) };
     }
-    var hoverKey = '';
-    $('#rtTimeline').on('mousemove', '.rt-track', function (e) {
-        var c = cellAt(this, e.pageX), lane = $(this).data('lane') || '';
-        var key = c.start.format('YYYY-MM-DD') + '|' + lane;
-        if (key === hoverKey) return;  // still in the same block: nothing moves
-        hoverKey = key;
-        var R = range(), N = R.to.diff(R.from, 'days') + 1;
-        var left = c.start.diff(R.from, 'days') / N * 100, width = (c.end.diff(c.start, 'days') + 1) / N * 100;
-        $('#rtTimeline .rt-hover').css({ left: left + '%', width: width + '%' }).removeClass('is-cell').removeAttr('data-hint').show();
-        // the row under the cursor: its cell stands out, with what a click there adds
-        if (lane) {
-            var a = laneAdd(String(lane), c.date.format('YYYY-MM-DD'));
-            // what the block is (the month in the year view, else the date) + what a click there adds
-            var when = state.mode === 'year' ? W.BULAN[c.start.month()] + ' ' + c.start.year() : c.start.date() + ' ' + W.BULAN[c.start.month()];
-            $(this).children('.rt-hover').addClass('is-cell').attr('data-hint', (a ? '+ ' + a[2].replace(/^(Tambah|Buat) /, '') + ' · ' : '') + when);
-        }
-    });
-    $('#rtTimeline').on('mouseleave', function () { hoverKey = ''; $('#rtTimeline .rt-hover, #rtTimeline .rt-hover-label').hide(); });
 
     // ---------- day menu: what is on that date + add buttons (each only for the roles that may do it)
     var $menu = $('<div class="rt-menu" role="dialog" aria-label="Tanggal" style="display:none"></div>').appendTo('body');
