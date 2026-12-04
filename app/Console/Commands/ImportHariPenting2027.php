@@ -12,10 +12,12 @@ use Illuminate\Console\Command;
  *
  *   php artisan hari-penting:import-2027 --dry-run
  *   php artisan hari-penting:import-2027
+ *   php artisan hari-penting:import-2027 --perbarui-keterangan   (musim lama ikut dapat keterangan "Baik untuk")
  */
 class ImportHariPenting2027 extends Command
 {
-    protected $signature = 'hari-penting:import-2027 {--dry-run : Tampilkan saja, tidak menyimpan}';
+    protected $signature = 'hari-penting:import-2027 {--dry-run : Tampilkan saja, tidak menyimpan}'
+        . ' {--perbarui-keterangan : Musim yang sudah ada: ganti keterangannya dengan versi preset ("Baik untuk")}';
 
     protected $description = 'Input hari penting 2027 (hari kesehatan, libur nasional & cuti bersama, momen promo, musim)';
 
@@ -129,28 +131,48 @@ class ImportHariPenting2027 extends Command
             ['2027-11-11', null, 'Promo Tanggal Kembar 11.11', $promo, true, 7, null, null],
             ['2027-12-12', null, 'Promo Tanggal Kembar 12.12 (Harbolnas)', $promo, true, 14, null, null],
 
-            // ---- Musim (Rencana Tahunan, added 2026-12-03). Hijriah & school dates are estimates:
-            //      the team adjusts them once Kemenag / Dinas Pendidikan Jateng publish the official dates.
-            ['2026-12-20', '2027-01-05', 'Musim Natal & Tahun Baru (Nataru)', $musim, true, 14, null, 'Libur akhir tahun: banyak acara keluarga & pesta, sebagian pasien pergi liburan.'],
-            ['2026-12-19', '2027-01-03', 'Libur sekolah semester ganjil', $musim, false, 21, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027.'],
-            ['2027-02-08', '2027-03-09', 'Ramadan 1448 H', $musim, false, 30, null, 'Perkiraan — awal puasa menunggu sidang isbat. Jam kunjungan pasien bergeser; siapkan promo Ramadan & paket glowing menjelang Lebaran.'],
-            ['2027-03-01', '2027-03-09', 'Musim THR', $musim, false, 21, null, 'Perkiraan — THR cair paling lambat H-7 Lebaran. Daya beli naik: momen paket perawatan sebelum Lebaran.'],
-            ['2027-03-03', '2027-03-17', 'Musim Lebaran & mudik', $musim, false, 30, null, 'Perkiraan H-7 s.d. H+7 Idul Fitri (10–11 Mar). Banyak pasien & karyawan mudik: atur jadwal operasional dan konten.'],
-            ['2027-03-12', '2027-06-05', 'Musim nikah (Syawal – Dzulhijjah)', $musim, false, 30, null, 'Perkiraan Syawal s.d. Dzulhijjah 1448 H. Momen paket perawatan pra-nikah untuk pengantin & keluarga.'],
-            ['2027-04-12', '2027-06-25', 'Musim haji', $musim, false, 30, null, 'Perkiraan keberangkatan s.d. kepulangan jamaah (Idul Adha 17 Mei). Cek jadwal resmi Kemenag. Momen pemeriksaan kesehatan pra-haji.'],
-            ['2027-06-26', '2027-07-11', 'Libur sekolah semester genap', $musim, false, 30, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027. Anak & pelajar punya waktu luang (perawatan gigi anak, kulit remaja).'],
-            ['2027-07-01', '2027-07-31', 'Tahun ajaran baru', $musim, true, 14, null, 'Masuk sekolah / kuliah. Momen cek gigi anak & promo pelajar.'],
-            ['2027-09-09', '2027-12-12', 'Musim belanja online (9.9 – 12.12)', $musim, true, 14, null, 'Rangkaian promo tanggal kembar e-commerce: 9.9, 10.10, 11.11, 12.12.'],
-            ['2027-12-18', '2028-01-02', 'Libur sekolah semester ganjil', $musim, false, 21, null, 'Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2027/2028.'],
+            // ---- Musim (Rencana Tahunan, added 2026-12-03; health seasons + "Baik untuk" added 2026-12-04).
+            //      Description = why it matters, then a "Baik untuk:" line (items split by ";"): the page lists
+            //      them under the timeline. Hijriah, school and BMKG season dates are estimates: the team
+            //      adjusts them once Kemenag / Dinas Pendidikan Jateng / BMKG publish the official dates.
+            ['2026-12-20', '2027-01-05', 'Musim Natal & Tahun Baru (Nataru)', $musim, true, 14, null, "Libur akhir tahun: banyak acara keluarga & pesta, sebagian pasien pergi liburan.\nBaik untuk: promo akhir tahun & paket glowing sebelum pesta; voucher hadiah; konten resolusi sehat tahun baru; atur jadwal libur & jaga dokter"],
+            ['2026-12-19', '2027-01-03', 'Libur sekolah semester ganjil', $musim, false, 21, null, "Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027. Anak & pelajar punya waktu luang.\nBaik untuk: cek & perawatan gigi anak; perawatan jerawat remaja; imunisasi kejar anak; khitan (jika klinik melayani)"],
+            ['2027-02-08', '2027-03-09', 'Ramadan 1448 H', $musim, false, 30, null, "Perkiraan — awal puasa menunggu sidang isbat. Jam kunjungan pasien bergeser ke sore / setelah tarawih.\nBaik untuk: konsultasi puasa aman (diabetes, hipertensi, maag); edukasi bau mulut & scaling gigi; paket glowing menjelang Lebaran; atur jam praktik"],
+            ['2027-03-01', '2027-03-09', 'Musim THR', $musim, false, 21, null, "Perkiraan — THR cair paling lambat H-7 Lebaran. Daya beli naik.\nBaik untuk: paket perawatan kulit & gigi sebelum Lebaran; voucher / hampers kesehatan; promo cicilan atau bundling"],
+            ['2027-03-03', '2027-03-17', 'Musim Lebaran & mudik', $musim, false, 30, null, "Perkiraan H-7 s.d. H+7 Idul Fitri (10–11 Mar). Banyak pasien & karyawan mudik.\nBaik untuk: atur jadwal operasional & jaga; obat perjalanan (mabuk perjalanan, diare, vitamin); konten tips sehat mudik"],
+            ['2027-03-15', '2027-04-04', 'Cek kesehatan pasca-Lebaran', $musim, false, 14, null, "Perkiraan 1–3 minggu setelah Idul Fitri: setelah banyak makan bersantan, manis & berlemak.\nBaik untuk: paket cek gula darah, kolesterol & asam urat; konsultasi gizi / berat badan; konten \"detoks\" pasca-Lebaran"],
+            ['2027-03-12', '2027-06-05', 'Musim nikah (Syawal – Dzulhijjah)', $musim, false, 30, null, "Perkiraan Syawal s.d. Dzulhijjah 1448 H. Banyak calon pengantin & keluarganya.\nBaik untuk: paket perawatan kulit pra-nikah; whitening & scaling gigi; vaksin calon pengantin (TT, HPV); skrining kesehatan pranikah"],
+            ['2027-02-15', '2027-04-10', 'Vaksin meningitis haji & umrah', $musim, false, 30, null, "Perkiraan — vaksin meningitis wajib bagi jamaah haji, paling lambat 10 hari sebelum berangkat. Umrah ramai lagi mulai Muharram.\nBaik untuk: promo vaksin meningitis & influenza; paket pemeriksaan kesehatan jamaah; kerja sama dengan KBIH / travel umrah"],
+            ['2027-04-12', '2027-06-25', 'Musim haji', $musim, false, 30, null, "Perkiraan keberangkatan s.d. kepulangan jamaah (Idul Adha 17 Mei). Cek jadwal resmi Kemenag.\nBaik untuk: pemeriksaan kesehatan pra-haji; obat & vitamin bekal jamaah; cek kesehatan jamaah setelah pulang (batuk, ISPA)"],
+            ['2027-06-26', '2027-07-11', 'Libur sekolah semester genap', $musim, false, 30, null, "Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2026/2027. Libur panjang anak & pelajar.\nBaik untuk: cek & perawatan gigi anak; perawatan jerawat remaja; imunisasi kejar anak; khitan (jika klinik melayani)"],
+            ['2027-07-01', '2027-07-31', 'Tahun ajaran baru', $musim, true, 14, null, "Masuk sekolah / kuliah.\nBaik untuk: cek gigi anak; surat keterangan sehat; promo pelajar & mahasiswa"],
+            ['2027-09-09', '2027-12-12', 'Musim belanja online (9.9 – 12.12)', $musim, true, 14, null, "Rangkaian promo tanggal kembar e-commerce: 9.9, 10.10, 11.11, 12.12.\nBaik untuk: flash sale skincare & produk; voucher perawatan; promo bundling"],
+            ['2027-12-18', '2028-01-02', 'Libur sekolah semester ganjil', $musim, false, 21, null, "Perkiraan — sesuaikan dengan kalender pendidikan Jawa Tengah 2027/2028. Anak & pelajar punya waktu luang.\nBaik untuk: cek & perawatan gigi anak; perawatan jerawat remaja; imunisasi kejar anak; khitan (jika klinik melayani)"],
+
+            // ---- Musim kesehatan (2026-12-04): perkiraan pola tahunan Jawa Tengah; geser sesuai prakiraan musim BMKG
+            //      (rilis ±Februari untuk kemarau, ±Agustus untuk hujan). Vaksin dipromosikan 1–2 bulan sebelum puncak.
+            ['2026-11-16', '2027-02-28', 'Musim hujan', $musim, true, 30, null, "Perkiraan — curah hujan tinggi, genangan & banjir.\nBaik untuk: edukasi & cek leptospirosis, diare, ISPA; perawatan jamur kulit & kutu air; obat batuk pilek & diare; vitamin daya tahan"],
+            ['2027-01-01', '2027-04-30', 'Puncak DBD (demam berdarah)', $musim, true, 60, null, "Kasus demam berdarah biasanya memuncak Januari – April. Mulai promosi vaksin & edukasi sejak Oktober – Desember.\nBaik untuk: vaksin dengue (jika tersedia); cek darah lengkap / trombosit; edukasi 3M Plus; stok cairan infus & obat demam"],
+            ['2027-03-01', '2027-04-30', 'Pancaroba (hujan ke kemarau)', $musim, true, 30, null, "Perkiraan peralihan musim — cuaca berubah-ubah, daya tahan tubuh turun.\nBaik untuk: vaksin influenza; stok obat flu, batuk & ISPA; vitamin & suplemen; konten jaga imun"],
+            ['2027-05-01', '2027-09-14', 'Musim kemarau', $musim, true, 30, null, "Perkiraan — udara kering, panas & berdebu; sinar matahari kuat.\nBaik untuk: sunscreen & treatment flek / kusam; pelembap kulit kering & bibir pecah; edukasi ISPA karena debu & dehidrasi"],
+            ['2027-09-15', '2027-11-15', 'Pancaroba (kemarau ke hujan)', $musim, true, 30, null, "Perkiraan peralihan musim — cuaca berubah-ubah, nyamuk mulai banyak.\nBaik untuk: vaksin influenza; mulai promosi vaksin dengue sebelum puncak DBD; stok obat flu, batuk & ISPA; vitamin & suplemen"],
+            ['2027-01-05', '2027-03-31', 'Musim MCU karyawan', $musim, true, 30, null, "Awal tahun anggaran: perusahaan & instansi menjadwalkan medical check-up.\nBaik untuk: tawarkan paket MCU korporat; kerja sama perusahaan sekitar klinik; paket cek lab & rontgen"],
+            ['2027-02-01', '2027-03-31', 'Musim wisuda (Feb – Mar)', $musim, true, 30, self::SKIN, "Periode wisuda kampus gelombang awal tahun.\nBaik untuk: paket wajah glowing sebelum wisuda; whitening & scaling gigi; promo mahasiswa"],
+            ['2027-08-01', '2027-09-30', 'Musim wisuda (Agu – Sep)', $musim, true, 30, self::SKIN, "Periode wisuda kampus gelombang pertengahan tahun.\nBaik untuk: paket wajah glowing sebelum wisuda; whitening & scaling gigi; promo mahasiswa"],
+            ['2027-06-01', '2027-07-15', 'Persiapan masuk sekolah', $musim, true, 30, null, "Orang tua menyiapkan anak masuk sekolah / kuliah.\nBaik untuk: surat keterangan sehat; cek gigi & mata anak; imunisasi kejar; MCU calon mahasiswa"],
+            ['2027-08-01', '2027-08-31', 'BIAS campak & DT', $musim, true, 30, null, "Bulan Imunisasi Anak Sekolah (Agustus) di sekolah dasar.\nBaik untuk: edukasi imunisasi anak; layanan imunisasi kejar bagi yang terlewat; konten jadwal imunisasi"],
+            ['2027-11-01', '2027-11-30', 'BIAS Td & HPV', $musim, true, 30, null, "Bulan Imunisasi Anak Sekolah (November) di sekolah dasar.\nBaik untuk: promo vaksin HPV mandiri (remaja & dewasa); edukasi kanker serviks; imunisasi kejar Td"],
         ];
     }
 
     public function handle(): int
     {
         $dry = (bool) $this->option('dry-run');
-        $existing = HariPenting::get(['title', 'start_date', 'berulang_tahunan']);
+        $update = (bool) $this->option('perbarui-keterangan');
+        $existing = HariPenting::get(['id', 'title', 'kategori', 'start_date', 'berulang_tahunan', 'description']);
         $titles = $existing->where('berulang_tahunan', true)->map(fn ($r) => mb_strtolower(trim($r->title)))->values()->all();
         $added = 0;
+        $updated = 0;
         $skipped = [];
 
         foreach ($this->rows() as [$start, $end, $title, $kategori, $yearly, $lead, $brand, $desc]) {
@@ -160,6 +182,17 @@ class ImportHariPenting2027 extends Command
                 ? in_array($key, $titles, true)
                 : $existing->contains(fn ($r) => mb_strtolower(trim($r->title)) === $key && $r->start_date->toDateString() === $start);
             if ($dup) {
+                // only musim rows get their description refreshed, and only when asked: the team may have edited it
+                if ($update && $kategori === HariPenting::MUSIM && $desc) {
+                    $rows = $existing->filter(fn ($r) => $r->kategori === HariPenting::MUSIM && mb_strtolower(trim($r->title)) === $key
+                        && ($yearly || $r->start_date->toDateString() === $start) && $r->description !== $desc);
+                    foreach ($rows as $r) {
+                        if (!$dry) {
+                            HariPenting::whereKey($r->id)->update(['description' => $desc]);
+                        }
+                        $updated++;
+                    }
+                }
                 $skipped[] = $title;
                 continue;
             }
@@ -181,6 +214,9 @@ class ImportHariPenting2027 extends Command
         }
 
         $this->info(($dry ? '[dry-run] akan ditambahkan: ' : 'Ditambahkan: ') . $added);
+        if ($update) {
+            $this->info(($dry ? '[dry-run] keterangan musim akan diperbarui: ' : 'Keterangan musim diperbarui: ') . $updated);
+        }
         if ($skipped) {
             $this->line('Dilewati (sudah ada): ' . count($skipped) . ' — ' . implode(', ', $skipped));
         }

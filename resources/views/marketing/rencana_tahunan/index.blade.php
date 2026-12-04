@@ -27,6 +27,27 @@
 .rt-chip.active { background: var(--c) !important; color: #fff; }
 .rt-chip.is-off { background: transparent !important; border-color: var(--wf-border); color: var(--wf-muted); text-decoration: line-through; }
 
+/* rincian musim (under the timeline) */
+.rt-ms { margin-top: 16px; }
+.rt-ms-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.rt-ms-head h6 { margin: 0; font-weight: 700; font-size: .95rem; color: var(--wf-text); }
+.rt-ms-head small { color: var(--wf-muted); }
+.rt-ms-toggle { margin-left: auto; font-size: .8rem; }
+.rt-ms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.rt-ms-card { border: 1px solid; border-left-width: 4px; border-radius: 8px; padding: 9px 12px 10px; font-size: .85rem; color: var(--wf-text); }
+.rt-ms-top { display: flex; align-items: center; gap: 6px; }
+.rt-ms-title { flex: 1 1 auto; min-width: 0; font-weight: 700; border: 0; background: none; padding: 0; text-align: left; color: var(--wf-text); }
+.rt-ms-title:hover { color: var(--wf-accent); text-decoration: underline; }
+.rt-ms-pill { flex: 0 0 auto; font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: rgba(100,116,139,.16); color: var(--wf-muted); }
+.rt-ms-pill.is-now { background: #15803d; color: #fff; }
+.rt-ms-pill.is-soon { background: #b45309; color: #fff; }
+.rt-ms-when { font-size: .76rem; font-weight: 600; color: var(--wf-muted); margin: 1px 0 5px; }
+.rt-ms-why { color: var(--wf-muted); font-size: .8rem; margin-bottom: 5px; }
+.rt-ms-for { margin: 0; padding-left: 17px; }
+.rt-ms-for li { margin: 1px 0; }
+.rt-ms-label { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--wf-muted); }
+.rt-ms-card.is-past { opacity: .6; }
+
 /* perlu perhatian */
 .rt-att { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-top: 14px; }
 .rt-att-card { border: 1px solid; border-radius: 8px; padding: 10px 12px; }
@@ -192,6 +213,9 @@ button.rt-tick.is-weekend { background: var(--wf-surface-2); }
 
     <div class="rt-scroll"><div class="rt-grid" id="rtTimeline"><div class="wf-empty">Memuat…</div></div></div>
 
+    {{-- every musim of the period with what it is good for (from its description: "…\nBaik untuk: a; b") --}}
+    <div class="rt-ms" id="rtMusim" style="display:none"></div>
+
     <p class="rt-hint" id="rtHint"></p>
 
     <div class="rt-att" id="rtAttention"></div>
@@ -291,7 +315,7 @@ button.rt-tick.is-weekend { background: var(--wf-surface-2); }
                     </div>
                     <div class="form-group col-12 mb-0">
                         <label for="rtDesc">Keterangan</label>
-                        <textarea id="rtDesc" name="description" class="form-control" rows="3" maxlength="5000"></textarea>
+                        <textarea id="rtDesc" name="description" class="form-control" rows="3" maxlength="5000" placeholder="Untuk Musim: tulis alasannya, lalu baris baru &quot;Baik untuk: vaksin influenza; stok obat flu&quot; agar tampil di Rincian musim."></textarea>
                     </div>
                 </div>
             </div>
@@ -352,6 +376,9 @@ $(function () {
     }
     // every musim has its own colour so overlapping seasons stay readable (picked by name; others from a spare set)
     var MUSIM_COLORS = [
+        [/pasca/, '#65a30d'], [/vaksin|meningitis/, '#7c3aed'], [/pancaroba/, '#854d0e'], [/hujan/, '#0369a1'],
+        [/dbd|demam berdarah/, '#9f1239'], [/kemarau/, '#d97706'], [/mcu|medical/, '#475569'], [/wisuda/, '#c026d3'],
+        [/persiapan|masuk sekolah/, '#0d9488'], [/bias|imunisasi/, '#16a34a'],
         [/ramadan|puasa/, '#0d9488'], [/thr/, '#b45309'], [/lebaran|mudik|idul fitri/, '#15803d'],
         [/nikah/, '#be185d'], [/haji|umroh/, '#6d28d9'], [/libur sekolah/, '#1d4ed8'],
         [/ajaran/, '#0e7490'], [/belanja|harbolnas/, '#c2410c'], [/natal|nataru|tahun baru/, '#b91c1c']
@@ -369,7 +396,7 @@ $(function () {
         return 'background:' + hexA(c, strong ? .16 : .07) + ';border-color:' + hexA(c, strong ? .6 : .35);
     }
     var LANES = [
-        { key: 'musim', name: 'Musim', color: NEUTRAL, icon: 'fas fa-cloud-sun', sub: 'puasa, lebaran, libur sekolah, haji' },
+        { key: 'musim', name: 'Musim', color: NEUTRAL, icon: 'fas fa-cloud-sun', sub: 'puasa, lebaran, libur sekolah, pancaroba' },
         { key: 'hari', name: 'Hari Penting', color: NEUTRAL, icon: 'fas fa-star', sub: 'libur, hari kesehatan, momen promo' },
         { key: 'promo', name: 'Promo', color: NEUTRAL, icon: 'fas fa-percent', sub: 'dari menu Promo' },
         { key: 'event', name: 'Event', color: NEUTRAL, icon: 'fas fa-flag', sub: 'dari menu Events' },
@@ -396,17 +423,18 @@ $(function () {
     }
 
     var now = moment().startOf('day');
-    var state = { year: now.year(), mode: 'year', month: now.month(), brand: '', hidden: {}, hariAll: false, musimShade: false, week: null };
+    var state = { year: now.year(), mode: 'year', month: now.month(), brand: '', hidden: {}, hariAll: false, musimShade: false, msHide: false, week: null };
     try {
         var saved = JSON.parse(localStorage.getItem('rencanaTahunan') || '{}');
         if (['year', 'month', 'week'].indexOf(saved.mode) !== -1) state.mode = saved.mode;
         state.hariAll = saved.hariAll === true;
         state.musimShade = saved.musimShade === true;
+        state.msHide = saved.msHide === true;
         if (typeof saved.brand === 'string' && (saved.brand === '' || BRAND_COLOR[saved.brand])) state.brand = saved.brand;
         if (saved.hidden && typeof saved.hidden === 'object') state.hidden = saved.hidden;
     } catch (e) {}
     function saveState() {
-        try { localStorage.setItem('rencanaTahunan', JSON.stringify({ mode: state.mode, brand: state.brand, hidden: state.hidden, hariAll: state.hariAll, musimShade: state.musimShade })); } catch (e) {}
+        try { localStorage.setItem('rencanaTahunan', JSON.stringify({ mode: state.mode, brand: state.brand, hidden: state.hidden, hariAll: state.hariAll, musimShade: state.musimShade, msHide: state.msHide })); } catch (e) {}
     }
 
     var data = null, loadedYear = null, today = now.clone(), byKey = {};
@@ -546,7 +574,48 @@ $(function () {
         });
     }
 
-    function render() { renderAttention(); renderTimeline(); }
+    function render() { renderAttention(); renderTimeline(); renderMusim(); }
+
+    // ---------- rincian musim
+    /** "Alasan…\nBaik untuk: a; b; c" → { why, uses[] }; a description without that line is shown as it is. */
+    function musimNote(desc) {
+        var t = String(desc || ''), m = t.match(/(^|\n)\s*baik untuk\s*:\s*([\s\S]*)$/i);
+        if (!m) return { why: t.trim(), uses: [] };
+        return { why: t.slice(0, m.index).trim(), uses: m[2].split(/;|\n/).map(function (x) { return x.trim(); }).filter(Boolean) };
+    }
+    function renderMusim() {
+        var $m = $('#rtMusim');
+        if (!data || state.hidden.musim) { $m.hide(); return; }
+        var R = range();
+        var list = visibleItems().filter(function (it) {
+            return it.lane === 'musim' && moment(it.start).isSameOrBefore(R.to) && moment(it.end).isSameOrAfter(R.from);
+        }).sort(function (a, b) { return a.start === b.start ? (a.end < b.end ? -1 : 1) : (a.start < b.start ? -1 : 1); });
+        if (!list.length) { $m.hide(); return; }
+        var period = state.mode === 'year' ? 'tahun ' + state.year : state.mode === 'month' ? W.BULAN[state.month] + ' ' + state.year : 'minggu ini';
+        var html = '<div class="rt-ms-head"><h6><i class="fas fa-cloud-sun mr-1"></i> Rincian musim</h6><small>' + list.length + ' musim di ' + esc(period) + ' · baik untuk apa</small>'
+            + '<button type="button" class="btn btn-link btn-sm p-0 rt-ms-toggle">' + (state.msHide ? 'Tampilkan' : 'Sembunyikan') + '</button></div>';
+        if (!state.msHide) {
+            html += '<div class="rt-ms-grid">' + list.map(function (it) {
+                var c = musimColor(it), s = moment(it.start), e = moment(it.end), note = musimNote(it.description), pill = '', cls = '';
+                if (s.isSameOrBefore(today) && e.isSameOrAfter(today)) pill = '<span class="rt-ms-pill is-now">Berlangsung</span>';
+                else if (s.isAfter(today) && s.diff(today, 'days') <= 60) pill = '<span class="rt-ms-pill is-soon">H-' + s.diff(today, 'days') + '</span>';
+                else if (e.isBefore(today)) { pill = '<span class="rt-ms-pill">Lewat</span>'; cls = ' is-past'; }
+                return '<div class="rt-ms-card' + cls + '" data-key="' + esc(it.key) + '" style="background:' + hexA(c, .06) + ';border-color:' + hexA(c, .3) + ';border-left-color:' + c + '">'
+                    + '<div class="rt-ms-top">' + (it.brand ? brandMark(it.brand) : '') + '<button type="button" class="rt-ms-title">' + esc(it.title) + '</button>' + pill + '</div>'
+                    + '<div class="rt-ms-when">' + esc(fmtRange(it.start, it.end)) + ' · ' + (e.diff(s, 'days') + 1) + ' hari</div>'
+                    + (note.why ? '<div class="rt-ms-why">' + esc(note.why) + '</div>' : '')
+                    + (note.uses.length ? '<div class="rt-ms-label">Baik untuk</div><ul class="rt-ms-for">' + note.uses.map(function (u) { return '<li>' + esc(u) + '</li>'; }).join('') + '</ul>'
+                        : (note.why ? '' : '<div class="rt-ms-why"><em>Belum ada keterangan.</em></div>'))
+                    + '</div>';
+            }).join('') + '</div>';
+        }
+        $m.html(html).show();
+    }
+    $('#rtMusim').on('click', '.rt-ms-toggle', function () { state.msHide = !state.msHide; saveState(); renderMusim(); });
+    $('#rtMusim').on('click', '.rt-ms-title', function () { openDetail(byKey[$(this).closest('.rt-ms-card').data('key')]); });
+    // pointing at a card shows that season's range on the timeline, like pointing at it in the Musim row
+    $('#rtMusim').on('mouseenter', '.rt-ms-card', function () { showSeasonBand(byKey[$(this).data('key')], true); });
+    $('#rtMusim').on('mouseleave', '.rt-ms-card', function () { $('#rtTimeline .rt-season.is-hover').remove(); });
 
     // ---------- perlu perhatian
     function attCard(color, title, count, rowsHtml) {
@@ -850,14 +919,16 @@ $(function () {
     $('#rtTimeline').on('click', '.rt-hari-toggle', function () { state.hariAll = !state.hariAll; saveState(); renderTimeline(); });
     $('#rtTimeline').on('click', '.rt-shade-toggle', function () { state.musimShade = !state.musimShade; saveState(); renderTimeline(); });
     // pointing at a musim hatches its range across every row (the seasons overlap too much to hatch them all by default)
-    $('#rtTimeline').on('mouseenter', '.rt-track[data-lane="musim"] .rt-item', function () {
-        var it = byKey[$(this).data('key')];
+    $('#rtTimeline').on('mouseenter', '.rt-track[data-lane="musim"] .rt-item', function () { showSeasonBand(byKey[$(this).data('key')], false); });
+    function showSeasonBand(it, withMusimRow) {
         if (!it) return;
+        $('#rtTimeline .rt-season.is-hover').remove();
         var R = range(), N = R.to.diff(R.from, 'days') + 1;
         var s = moment.max(moment(it.start), R.from), e = moment.min(moment(it.end), R.to);
         var css = 'left:' + (s.diff(R.from, 'days') / N * 100) + '%;width:' + ((e.diff(s, 'days') + 1) / N * 100) + '%';
-        $('#rtTimeline .rt-track[data-lane]:not([data-lane="musim"])').append('<div class="rt-season is-hover" style="' + css + ';' + seasonStyle(it, true) + '"></div>');
-    });
+        if (e.isBefore(s)) return; // not in view
+        $('#rtTimeline .rt-track[data-lane]' + (withMusimRow ? '' : ':not([data-lane="musim"])')).append('<div class="rt-season is-hover" style="' + css + ';' + seasonStyle(it, true) + '"></div>');
+    }
     $('#rtTimeline').on('mouseleave', '.rt-track[data-lane="musim"] .rt-item', function () { $('#rtTimeline .rt-season.is-hover').remove(); });
     $('#rtTimeline').on('click', 'button.rt-tick[data-month]', function () { state.mode = 'month'; state.month = +$(this).data('month'); saveState(); refresh(); });
     $('#rtTimeline').on('click', 'button.rt-tick[data-date]', function (e) { e.stopPropagation(); openDayMenu(String($(this).data('date')), e); });
