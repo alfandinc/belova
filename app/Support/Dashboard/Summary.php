@@ -459,6 +459,11 @@ class Summary
     {
         return [
             self::info('Okupansi ' . self::b($d['occupancy'] . '%') . ' (' . $d['filled'] . ' dari ' . $d['totalRooms'] . ' kamar).'),
+            ($d['trxCount'] ?? 0) > 0
+                ? self::info(self::b(Fmt::num($d['trxCount'])) . ' transaksi sewa periode ini: '
+                    . self::list(collect($d['byDuration'])->where('count', '>', 0)->map(fn ($r) => Fmt::num($r['count']) . ' ' . mb_strtolower($r['label']))->all())
+                    . (($top = collect($d['byCategory'])->where('count', '>', 0)->first()) ? '; terbanyak ' . e($top['label']) . ' (' . Fmt::num($top['count']) . ')' : '') . '.')
+                : null,
             $d['net'] < 0
                 ? self::warn('Kas keluar lebih besar dari kas masuk; selisih ' . self::b('−' . Fmt::rp(abs($d['net']))) . '.')
                 : ($d['cashIn'] > 0 ? self::good('Kas bersih periode ini ' . self::b(Fmt::rp($d['net'])) . self::trendText($d['cashInTrend'], 'periode lalu', 'kas masuk') . '.') : null),

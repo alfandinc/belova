@@ -16,6 +16,45 @@
             :meta="$data['unpaidCount'] . ' transaksi belum lunas'" />
     </div>
 
+    <div class="dw-section-label">Transaksi sewa periode ini · {{ Fmt::num($data['trxCount']) }} transaksi, {{ Fmt::rp($data['trxValue']) }}</div>
+    <div class="dw-table-wrap">
+        <table class="dw-grid-table">
+            <thead>
+                <tr><th>Jenis sewa</th><th class="text-right">Transaksi</th><th class="text-right">Nilai sewa</th></tr>
+            </thead>
+            <tbody>
+                @foreach ($data['byDuration'] as $row)
+                    <tr>
+                        <td><span class="dw-cell-title">{{ $row['label'] }}</span></td>
+                        <td class="text-right"><span class="dw-cell-num">{{ Fmt::num($row['count']) }}</span></td>
+                        <td class="text-right"><span class="dw-cell-num">{{ Fmt::rp($row['value']) }}</span></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+
+    <div class="dw-section-label">Per jenis kamar</div>
+    <div class="dw-table-wrap">
+        <table class="dw-grid-table">
+            <thead>
+                <tr><th>Jenis kamar</th><th class="text-right">Transaksi</th><th class="text-right">Nilai sewa</th><th class="text-right">Terisi hari ini</th></tr>
+            </thead>
+            <tbody>
+                @forelse ($data['byCategory'] as $row)
+                    <tr>
+                        <td><span class="dw-cell-title">{{ $row['label'] }}</span></td>
+                        <td class="text-right"><span class="dw-cell-num">{{ Fmt::num($row['count']) }}</span></td>
+                        <td class="text-right"><span class="dw-cell-num">{{ Fmt::rp($row['value']) }}</span></td>
+                        <td class="text-right"><span class="dw-cell-num">{{ $row['occupied'] }} / {{ $row['rooms'] }}</span></td>
+                    </tr>
+                @empty
+                    <tr><td colspan="4" class="text-center">Belum ada kamar</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+
     <div class="dw-section-label">Status kamar hari ini</div>
     <x-dash.stack :segments="$data['segments']" />
 
