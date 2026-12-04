@@ -5,6 +5,7 @@
 
 <x-dash.card :widget="$widget" :subtitle="$data['totalRooms'] . ' kamar · status hari ini, kas sesuai periode'"
     :href="route('bcl.rooms')" href-label="Buka Daftar Kamar">
+    <x-dash.section-head icon="clipboard" title="Ringkasan" sub="Okupansi hari ini; kas dan piutang sesuai periode yang dipilih" />
     <div class="dw-stats">
         <x-dash.stat label="Okupansi" :value="Fmt::pct($data['occupancy'])"
             :meta="$data['filled'] . ' dari ' . $data['totalRooms'] . ' kamar terisi'" />
@@ -20,7 +21,7 @@
     <div class="dw-cols">
         <div class="dw-col">
             {{-- Tingkat hunian: per month of the year of the period (vs the year before) and the average per year --}}
-            <div class="dw-section-label">Tingkat hunian {{ $data['year'] }} <span class="text-muted font-weight-normal">vs {{ $data['year'] - 1 }}</span></div>
+            <x-dash.section-head icon="percent" :title="'Tingkat hunian ' . $data['year']" :sub="'Per bulan, dibanding ' . ($data['year'] - 1) . ' (garis putus-putus) dan bulan sebelumnya'" />
             @php
                 // Change in percentage points, green up / red down
                 $poin = function ($d) {
@@ -63,7 +64,7 @@
         </div>
         <div class="dw-col">
             {{-- Pendapatan diakui (contract value spread over the nights lived) next to the payments received --}}
-            <div class="dw-section-label">Pendapatan diakui (dibagi per malam masa sewa)</div>
+            <x-dash.section-head icon="trending-up" title="Pendapatan diakui" sub="Nilai sewa dibagi rata ke malam masa sewa, dibanding pembayaran diterima" />
             <div class="dw-stats">
                 <x-dash.stat label="Pendapatan diakui periode ini" :value="Fmt::rp($data['accrual']['earned'])"
                     meta="Nilai sewa dibagi rata ke malam-malam masa sewa" />
@@ -76,7 +77,7 @@
             <p class="dw-note mt-1">Per bulan {{ $data['year'] }}. Pendapatan diakui = nilai kontrak sewa kamar (dan tambahan: harga × lama × qty) dibagi rata ke setiap malam masa sewanya, termasuk malam gratis; sewa batal tidak dihitung; bulan mendatang berasal dari sewa yang sudah tercatat. Potongan jaminan diakui di tanggalnya. Belum lunas tetap diakui (kekurangannya ada di Piutang sewa).</p>
 
             {{-- Pendapatan of the period split by type: sewa kamar vs each tambahan (extra bed, extend, LAN, …) --}}
-            <div class="dw-section-label">Pendapatan per jenis periode ini · {{ Fmt::rp($data['income']['total']) }}</div>
+            <x-dash.section-head icon="layers" title="Pendapatan per jenis" sub="Sewa kamar, tambahan, dan pendapatan lain yang dibayar periode ini" :aside="Fmt::rp($data['income']['total'])" />
             @if (empty($data['income']['rows']))
                 <p class="dw-note mt-0">Belum ada pendapatan pada periode ini.</p>
             @else
@@ -89,8 +90,8 @@
             @endif
 
             @if (!empty($data['occupancyYears']))
-                <div class="dw-section-label">Rata-rata hunian per tahun</div>
-                <div class="dw-table-wrap mt-2">
+                <x-dash.section-head icon="calendar" title="Rata-rata hunian per tahun" sub="Malam terisi dibanding kapasitas kamar setahun" />
+                <div class="dw-table-wrap">
                     <table class="dw-grid-table">
                         <thead><tr><th>Tahun</th><th class="text-right">Tingkat hunian</th><th class="text-right">Malam terisi</th><th class="text-right">Kapasitas</th></tr></thead>
                         <tbody>
@@ -111,7 +112,8 @@
     </div>
 
     {{-- Transaksi sewa periode ini (per jenis sewa, per jenis kamar) and room status today, as pies --}}
-    <div class="dw-section-label">Transaksi sewa periode ini · {{ Fmt::num($data['trxCount']) }} transaksi, {{ Fmt::rp($data['trxValue']) }}</div>
+    <x-dash.section-head icon="pie-chart" title="Transaksi sewa & status kamar" sub="Sewa baru periode ini per jenis sewa dan jenis kamar; status kamar per hari ini"
+        :aside="Fmt::num($data['trxCount']) . ' transaksi · ' . Fmt::rp($data['trxValue'])" />
     <div class="dw-cols dw-cols-3">
         <div class="dw-col">
             <div class="dw-col-title">Per jenis sewa <small class="text-muted">(nilai sewa)</small></div>
@@ -135,7 +137,7 @@
         </div>
     </div>
 
-    <div class="dw-section-label">Perlu tindakan</div>
+    <x-dash.section-head icon="alert-circle" title="Perlu tindakan" sub="Sewa lewat, habis dalam 7 hari, belum lunas, dan inventaris yang telat dirawat" />
     @if (empty($data['attention']))
         <x-dash.empty icon="check-circle" title="Semua beres: tidak ada sewa lewat, tagihan, atau perawatan tertunda" />
     @else
