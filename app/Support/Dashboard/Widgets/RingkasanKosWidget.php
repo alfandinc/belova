@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BCL\RentalService;
 use App\Support\Dashboard\Fmt;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -73,7 +74,11 @@ class RingkasanKosWidget implements Widget
 
         $accrual = $this->accrual($year, $start, $end);
 
+        $overdueRenters = $rental->overstaysByRoom()->only($overdueRooms->all())->pluck('id_renter');
+        $residents = $this->residents($start, $end, $prevStart, $prevEnd, $active->pluck('id_renter')->merge($overdueRenters)->unique(), $overdueRenters);
+
         return [
+            'residents' => $residents,
             'accrual' => $accrual,
             'income' => $this->incomeByType($start, $end),
             'year' => $year,
@@ -410,6 +415,173 @@ class RingkasanKosWidget implements Widget
         })->sortByDesc(fn ($row) => $row['count'] * 100000 + $row['rooms'])->values();
 
         return [$byDuration->values()->all(), $byCategory->all(), $trx->count(), (float) $trx->sum('harga')];
+    }
+
+    /** Districts/regencies whose single-word name is also an everyday address word: never read as a place. */
+    private const PLACE_STOPWORDS = ['KOTA', 'BARAT', 'TIMUR', 'UTARA', 'SELATAN', 'TENGAH', 'BARU', 'LAMA', 'JAYA', 'INDAH',
+        'DALAM', 'KULON', 'WETAN', 'LOR', 'KIDUL', 'PASAR', 'KAMPUNG', 'DESA', 'PERUM', 'BLOK', 'GANG', 'JALAN', 'RAYA'];
+
+    /** Solo Raya regencies (bare names as in self::placeLookup()). */
+    private const SOLO_RAYA = ['SURAKARTA', 'SUKOHARJO', 'KARANGANYAR', 'BOYOLALI', 'KLATEN', 'SRAGEN', 'WONOGIRI'];
+
+    /**
+     * Penghuni: who stayed at least one night in the period (rental not cancelled, [tgl_mulai, tgl_selesai)
+     * overlapping it), split into baru (first rental ever starts in the period) and lama; who left (last rental
+     * ends in the period, up to today, not still staying past it); and their profile: age (from birthday, 15–80
+     * counted), length of stay since the first rental, asal daerah (read from the address) and vehicles.
+     */
+    private function residents(Carbon $start, Carbon $end, Carbon $prevStart, Carbon $prevEnd, $activeIds, $overdueIds): array
+    {
+        $today = Carbon::today();
+        $rentals = DB::table('bcl_tr_renter')->whereNull('cancelled_at')->whereNotNull('id_renter')
+            ->get(['id_renter', 'tgl_mulai', 'tgl_selesai']);
+        $first = $rentals->groupBy('id_renter')->map(fn ($rows) => $rows->min('tgl_mulai'));
+        $last = $rentals->groupBy('id_renter')->map(fn ($rows) => $rows->max('tgl_selesai'));
+
+        $stayed = fn (Carbon $from, Carbon $to) => $rentals
+            ->filter(fn ($r) => $r->tgl_mulai <= $to->format('Y-m-d') && $r->tgl_selesai > $from->format('Y-m-d'))
+            ->pluck('id_renter')->unique()->values();
+        $newIn = fn ($ids, Carbon $from) => $ids->filter(fn ($id) => ($first[$id] ?? '') >= $from->format('Y-m-d'));
+
+        $ids = $stayed($start, $end);
+        $new = $newIn($ids, $start);
+        $prevNew = $newIn($stayed($prevStart, $prevEnd), $prevStart);
+        $leftTo = $end->copy()->min($today)->format('Y-m-d');
+        $left = $last->filter(fn ($date, $id) => $date >= $start->format('Y-m-d') && $date <= $leftTo
+            && !$activeIds->contains($id) && !$overdueIds->contains($id))->count();
+
+        $people = DB::table('bcl_renter')->whereIn('id', $ids->all())->get(['id', 'alamat', 'birthday', 'kendaraan']);
+        $asOf = $end->copy()->min($today);
+
+        // ---- age
+        $ages = $people->map(fn ($p) => $p->birthday ? (int) floor(Carbon::parse($p->birthday)->diffInYears($asOf)) : null)
+            ->filter(fn ($age) => $age !== null && $age >= 15 && $age <= 80)->values();
+        $ageGroups = ['< 20 th' => [0, 19], '20–24 th' => [20, 24], '25–29 th' => [25, 29], '30–39 th' => [30, 39], '40+ th' => [40, 200]];
+        $ageRows = collect($ageGroups)->map(fn ($range, $label) => ['label' => $label, 'n' => $ages->filter(fn ($a) => $a >= $range[0] && $a <= $range[1])->count()])->values()->all();
+        $ageRows[] = ['label' => 'Tgl lahir kosong / tidak wajar', 'n' => $people->count() - $ages->count(), 'color' => 'var(--dw-other)'];
+
+        // ---- length of stay since the first rental
+        $months = $ids->map(fn ($id) => isset($first[$id]) ? (int) floor(Carbon::parse($first[$id])->diffInMonths($asOf)) : 0);
+        $stayGroups = ['< 1 bulan' => [0, 0], '1–3 bulan' => [1, 2], '3–6 bulan' => [3, 5], '6–12 bulan' => [6, 11], '> 1 tahun' => [12, 10000]];
+        $stayRows = collect($stayGroups)->map(fn ($range, $label) => ['label' => $label, 'n' => $months->filter(fn ($m) => $m >= $range[0] && $m <= $range[1])->count()])->values()->all();
+
+        // ---- asal daerah per area (Solo Raya apart from the rest of Jawa Tengah; Jabodetabek-ish provinces as
+        // they are): top 5 areas, the rest together, unreadable addresses apart; each with its top 3 cities
+        $title = fn ($name) => preg_replace(['/^Dki /', '/^Di /'], ['DKI ', 'DI '], ucwords(strtolower($name)));
+        $places = $people->map(fn ($p) => $this->placeOf((string) $p->alamat));
+        $read = $places->filter()->map(fn ($p) => $p + ['area' => in_array($p['regency'], self::SOLO_RAYA, true)
+            ? 'Solo Raya'
+            : ($p['province'] === 'JAWA TENGAH' ? 'Jawa Tengah (luar Solo Raya)' : ($p['province'] === 'DI YOGYAKARTA' ? 'DI Yogyakarta' : $title($p['province'] ?: 'Lainnya')))]);
+        $cities = fn ($rows) => $rows->countBy('regency')->sortDesc()->take(3)
+            ->map(fn ($n, $c) => $title($c) . ($c === 'SURAKARTA' ? ' (Solo)' : '') . ' ' . $n)->implode(', ');
+        $byArea = $read->groupBy('area')->sortByDesc(fn ($rows) => $rows->count());
+        $placeRows = $byArea->take(5)->map(fn ($rows, $area) => ['label' => $area, 'n' => $rows->count(), 'sub' => $cities($rows)])->values()->all();
+        if ($byArea->count() > 5) {
+            $rest = $byArea->slice(5);
+            $placeRows[] = ['label' => 'Daerah lain', 'n' => $rest->sum(fn ($rows) => $rows->count()), 'sub' => $rest->keys()->take(4)->implode(', ') . ($rest->count() > 4 ? ', +' . ($rest->count() - 4) . ' lainnya' : ''), 'color' => 'var(--dw-series-6)'];
+        }
+        $placeRows[] = ['label' => 'Alamat tidak terbaca', 'n' => $places->count() - $read->count(), 'color' => 'var(--dw-other)'];
+        $soloRaya = $byArea->get('Solo Raya', collect())->count();
+
+        $vehicle = $people->filter(fn ($p) => !in_array(strtolower(trim((string) $p->kendaraan)), ['', '-', 'tidak', 'tidak ada', 'tdk ada', 'none', '0'], true))->count();
+
+        $toPie = fn (array $rows) => self::pie(array_map(fn ($r) => array_filter([
+            'label' => $r['label'], 'amount' => $r['n'], 'value' => Fmt::num($r['n']) . ' orang', 'sub' => $r['sub'] ?? null, 'color' => $r['color'] ?? null,
+        ], fn ($v) => $v !== null), $rows), 'number');
+
+        return [
+            'total' => $ids->count(),
+            'active' => $activeIds->count(),
+            'overdue' => $overdueIds->count(),
+            'new' => $new->count(),
+            'old' => $ids->count() - $new->count(),
+            'newTrend' => Fmt::trend($new->count(), $prevNew->count()),
+            'left' => $left,
+            'avgAge' => $ages->isEmpty() ? null : round($ages->avg(), 1),
+            'minAge' => $ages->min(),
+            'maxAge' => $ages->max(),
+            'agesKnown' => $ages->count(),
+            'avgStay' => $months->isEmpty() ? null : round($months->avg(), 1),
+            'vehicle' => $vehicle,
+            'soloRaya' => $soloRaya,
+            'placesRead' => $read->count(),
+            'agePie' => $toPie($ageRows),
+            'stayPie' => $toPie($stayRows),
+            'placePie' => $toPie($placeRows),
+        ];
+    }
+
+    /**
+     * ['regency' => bare name e.g. "SURAKARTA", 'province' => name] read from a free-text address: the kabupaten/kota or kecamatan
+     * name that ends last in the text wins (addresses end with the place), a regency over a kecamatan on a tie.
+     * An ambiguous kecamatan name goes to Jawa Tengah / DIY when one of them has it, else it is not read.
+     */
+    private function placeOf(string $address): ?array
+    {
+        [$regencies, $districts] = self::placeLookup();
+        $words = preg_split('/\s+/', trim(preg_replace('/[^A-Z0-9]+/', ' ', strtoupper($address))), -1, PREG_SPLIT_NO_EMPTY);
+        $best = null;   // [end, isRegency, length, regency]
+        foreach ($words as $i => $_) {
+            for ($n = 4; $n >= 1; $n--) {
+                if ($i + $n > count($words)) {
+                    continue;
+                }
+                $gram = implode(' ', array_slice($words, $i, $n));
+                if ($n === 1 && (strlen($gram) < 4 || in_array($gram, self::PLACE_STOPWORDS, true))) {
+                    continue;
+                }
+                $hit = isset($regencies[$gram]) ? [$i + $n, 1, $n, $gram] : (isset($districts[$gram]) && $districts[$gram] !== '' ? [$i + $n, 0, $n, $districts[$gram]] : null);
+                if ($hit && ($best === null || $hit <=> $best) > 0) {
+                    $best = $hit;
+                }
+            }
+        }
+
+        if ($best === null) {
+            return null;
+        }
+        $alias = ['SOLO' => 'SURAKARTA', 'JOGJA' => 'YOGYAKARTA', 'JOGJAKARTA' => 'YOGYAKARTA', 'YOGYA' => 'YOGYAKARTA'];
+        $regency = $alias[$best[3]] ?? $best[3];
+
+        return ['regency' => $regency, 'province' => $regencies[$regency] ?? ''];
+    }
+
+    /**
+     * [regency bare name => province name, kecamatan name => regency bare name ('' when ambiguous)], from the area_*
+     * tables, cached for a day. Bare name = without "KABUPATEN " / "KOTA " (Kab. and Kota Magelang are one).
+     */
+    private static function placeLookup(): array
+    {
+        static $lookup = null;
+
+        return $lookup ??= Cache::remember('dashboard.bcl.place_lookup.v2', 86400, function () {
+            $bare = fn ($name) => trim(preg_replace('/[^A-Z0-9]+/', ' ', preg_replace('/^(KABUPATEN|KOTA)\s+/', '', strtoupper($name))));
+            $regencyRows = DB::table('area_regencies')->get(['id', 'name', 'province_id']);
+            $regencyName = $regencyRows->mapWithKeys(fn ($r) => [$r->id => $bare($r->name)]);
+            $province = $regencyRows->pluck('province_id', 'id');
+            $provinces = DB::table('area_provinces')->pluck('name', 'id');
+            // bare regency name => province name (Kab. and Kota of one name share a province but for a few
+            // like Banjar: the first one wins)
+            $regencies = [];
+            foreach ($regencyRows as $r) {
+                $regencies[$regencyName[$r->id]] ??= (string) ($provinces[$r->province_id] ?? '');
+            }
+            $regencies['SOLO'] = 'JAWA TENGAH';   // read as Surakarta below
+            $regencies['JOGJA'] = $regencies['YOGYA'] = $regencies['JOGJAKARTA'] = 'DI YOGYAKARTA';
+
+            $districts = [];
+            foreach (DB::table('area_districts')->get(['name', 'regency_id'])->groupBy(fn ($d) => $bare($d->name)) as $name => $rows) {
+                $targets = $rows->pluck('regency_id')->unique();
+                if ($targets->count() > 1) {
+                    // Prefer Jawa Tengah (33) / DIY (34) when exactly one of the candidates is there
+                    $local = $targets->filter(fn ($id) => in_array((int) ($province[$id] ?? 0), [33, 34], true));
+                    $targets = $local->count() === 1 ? $local : collect();
+                }
+                $districts[$name] = $targets->count() === 1 ? $regencyName[$targets->first()] : '';
+            }
+
+            return [$regencies, $districts];
+        });
     }
 
     /**

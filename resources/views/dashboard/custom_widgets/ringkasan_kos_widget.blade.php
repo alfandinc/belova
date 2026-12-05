@@ -137,6 +137,50 @@
         </div>
     </div>
 
+    {{-- Penghuni: who stayed in the period (baru vs lama), who left, and their profile --}}
+    @php($res = $data['residents'])
+    <x-dash.section-head icon="users" title="Penghuni" sub="Semua yang menginap minimal 1 malam pada periode ini; aktif = per hari ini"
+        :aside="Fmt::num($res['total']) . ' penghuni'" />
+    <div class="dw-stats">
+        <x-dash.stat label="Penghuni aktif hari ini" :value="Fmt::num($res['active'])"
+            :meta="$res['overdue'] > 0 ? 'termasuk ' . $res['overdue'] . ' lewat masa sewa' : 'sedang menyewa kamar'" />
+        <x-dash.stat label="Penghuni baru" :value="Fmt::num($res['new'])" :trend="$res['newTrend']" trend-label="vs periode lalu"
+            meta="Sewa pertama kali pada periode ini" />
+        <x-dash.stat label="Penghuni lama" :value="Fmt::num($res['old'])"
+            meta="Sudah pernah sewa sebelum periode ini" />
+        <x-dash.stat label="Penghuni keluar" :value="Fmt::num($res['left'])"
+            meta="Sewa terakhir berakhir pada periode ini, tidak lanjut" />
+    </div>
+    <div class="dw-stats">
+        <x-dash.stat label="Rata-rata usia" :value="$res['avgAge'] === null ? '–' : Fmt::num($res['avgAge'], 1) . ' th'"
+            :meta="$res['avgAge'] === null ? 'Tanggal lahir belum diisi' : 'Termuda ' . $res['minAge'] . ' th, tertua ' . $res['maxAge'] . ' th · dari ' . $res['agesKnown'] . ' orang'" />
+        <x-dash.stat label="Rata-rata lama tinggal" :value="$res['avgStay'] === null ? '–' : Fmt::num($res['avgStay'], 1) . ' bln'"
+            meta="Sejak sewa pertama" />
+        <x-dash.stat label="Dari Solo Raya" :value="Fmt::num($res['soloRaya'])"
+            :meta="Fmt::num($res['placesRead'] - $res['soloRaya']) . ' dari luar Solo Raya'" />
+        <x-dash.stat label="Membawa kendaraan" :value="Fmt::num($res['vehicle'])"
+            :meta="'dari ' . Fmt::num($res['total']) . ' penghuni (data kendaraan terisi)'" />
+    </div>
+    @if ($res['total'] > 0)
+        <div class="dw-cols dw-cols-3">
+            <div class="dw-col">
+                <div class="dw-col-title">Kelompok usia</div>
+                <x-dash.pie class="is-stacked" :chart="$res['agePie']['chart']" :slices="$res['agePie']['slices']" label="Penghuni per kelompok usia" :decimals="1" />
+            </div>
+            <div class="dw-col">
+                <div class="dw-col-title">Lama tinggal <small class="text-muted">(sejak sewa pertama)</small></div>
+                <x-dash.pie class="is-stacked" :chart="$res['stayPie']['chart']" :slices="$res['stayPie']['slices']" label="Penghuni per lama tinggal" :decimals="1" />
+            </div>
+            <div class="dw-col">
+                <div class="dw-col-title">Asal daerah</div>
+                <x-dash.pie class="is-stacked" :chart="$res['placePie']['chart']" :slices="$res['placePie']['slices']" label="Penghuni per asal daerah" :decimals="1" />
+            </div>
+        </div>
+        <p class="dw-note mt-1">Usia dari tanggal lahir data penyewa (di bawah 15 / di atas 80 tahun dianggap tidak wajar). Asal daerah dibaca otomatis dari teks alamat (nama kabupaten/kota atau kecamatan), jadi bisa meleset untuk alamat yang tidak lengkap.</p>
+    @else
+        <p class="dw-note mt-0">Belum ada penghuni pada periode ini.</p>
+    @endif
+
     <x-dash.section-head icon="alert-circle" title="Perlu tindakan" sub="Sewa lewat, habis dalam 7 hari, belum lunas, dan inventaris yang telat dirawat" />
     @if (empty($data['attention']))
         <x-dash.empty icon="check-circle" title="Semua beres: tidak ada sewa lewat, tagihan, atau perawatan tertunda" />
