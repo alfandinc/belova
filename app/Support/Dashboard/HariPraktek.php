@@ -9,11 +9,10 @@ use Illuminate\Support\Facades\DB;
 /**
  * Hari praktek / hari libur in a period, counted up to today (later days have not happened yet):
  * - klinik: a day with a transacted invoice of that clinic is a praktek day (same basis as Kunjungan "/hari");
- * - dokter: a day in the doctor's HRD jadwal (hrd_dokter_schedules) is a praktek day.
+ * - dokter: a day with an examined visit of the doctor (erm_visitations status 2, by visit date) is a praktek day.
  * Praktek days split into "dengan asesmen" (a visit whose asesmen perawat / CPPT was filled, status_dokumen
  * asesmen or cppt) and "tanpa asesmen" (only visits without one: beli obat / produk, marketplace, …).
- * Every other day is libur; the libur list notes Sunday, national holiday (hrd_libur_nasional) and, for a
- * doctor, days with examined patients although there was no jadwal.
+ * Every other day is libur; the libur list notes Sunday and national holidays (hrd_libur_nasional).
  */
 class HariPraktek
 {
@@ -38,33 +37,28 @@ class HariPraktek
             ]);
     }
 
-    /** Summary for one doctor: praktek = jadwal days; days with examined patients are marked on libur days */
+    /** Summary for one doctor: praktek = days with an examined visit of the doctor (status 2, by visit date) */
     public static function dokter(int $dokterId, Carbon $start, Carbon $end): array
     {
-        $range = [$start->toDateString(), $end->toDateString()];
-        $jadwal = DB::table('hrd_dokter_schedules')->where('dokter_id', $dokterId)->whereBetween('date', $range)
-            ->distinct()->pluck('date')->all();
         $visits = DB::table('erm_visitations as v')->where('v.dokter_id', $dokterId)->where('v.status_kunjungan', 2)
-            ->whereBetween('v.tanggal_visitation', $range);
+            ->whereBetween('v.tanggal_visitation', [$start->toDateString(), $end->toDateString()]);
         $visitDays = (clone $visits)->distinct()->pluck('v.tanggal_visitation')->all();
         $asesmenDays = (clone $visits)->whereRaw(self::ASESMEN_SQL)->distinct()->pluck('v.tanggal_visitation')->all();
 
-        return self::summary($jadwal, $start, $end, $visitDays, $asesmenDays) + ['visitDays' => count(self::upToToday($visitDays, $start, $end))];
+        return self::summary($visitDays, $start, $end, $asesmenDays);
     }
 
     /**
      * @param  iterable  $praktekDates  dates (Y-m-d…) that count as praktek
-     * @param  iterable  $markDates  dates to note on a libur day ("ada pasien")
      * @param  iterable|null  $asesmenDates  dates with an asesmen; given = praktek split into dengan / tanpa asesmen
      * @return array{days:int, praktek:int, libur:int, asesmen:?int, tanpaAsesmen:?int, untilLabel:string,
      *   months:list<array{label:string, dates:list<array>}>, tanpaAsesmenMonths:list<array>}
      */
-    public static function summary(iterable $praktekDates, Carbon $start, Carbon $end, iterable $markDates = [], ?iterable $asesmenDates = null): array
+    public static function summary(iterable $praktekDates, Carbon $start, Carbon $end, ?iterable $asesmenDates = null): array
     {
         $from = $start->copy()->startOfDay();
         $to = $end->copy()->startOfDay()->min(Carbon::today());
         $praktek = array_flip(self::upToToday($praktekDates, $start, $end));
-        $marked = array_flip(self::upToToday($markDates, $start, $end));
         $asesmen = $asesmenDates === null ? null : array_flip(self::upToToday($asesmenDates, $start, $end));
 
         $result = [
@@ -106,7 +100,7 @@ class HariPraktek
             }
             $result['libur']++;
             $months[$ym]['label'] = $day->translatedFormat('F Y');
-            $months[$ym]['dates'][] = $entry($day, [$holidays[$key] ?? null, isset($marked[$key]) ? 'ada pasien tanpa jadwal' : null]);
+            $months[$ym]['dates'][] = $entry($day, [$holidays[$key] ?? null]);
         }
         $result['months'] = array_values($months);
         $result['tanpaAsesmenMonths'] = array_values($tanpa);

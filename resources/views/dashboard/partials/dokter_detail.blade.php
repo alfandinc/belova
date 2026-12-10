@@ -27,9 +27,8 @@
             :meta="Fmt::pct(Fmt::share($detail['returning'], $detail['patients'])) . ' pasien > 1 kunjungan'" />
     </div>
 
-    {{-- Hari praktek (jadwal HRD) / libur in the period; a click lists the libur dates --}}
-    <x-dash.hari-praktek :hari="$detail['hari']" class="mb-3"
-        :empty="'Jadwal praktek belum diisi · ' . $detail['hari']['visitDays'] . ' hari ada pasien'" />
+    {{-- Hari praktek (days with examined visits) / libur in the period; a click lists the dates --}}
+    <x-dash.hari-praktek :hari="$detail['hari']" class="mb-3" />
 
     {{-- Per periode: 12 months --}}
     <div class="dw-section-label">Kunjungan & omset per bulan · {{ $detail['monthsLabel'] }}</div>

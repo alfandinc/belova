@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Cache;
 class DashboardCache
 {
     /** Bump to drop every cached value after a change in how the numbers are computed */
-    private const VERSION = 6;
+    private const VERSION = 7;
 
     /** Counter in every key: flush() raises it, so nothing cached before is read again */
     private const GEN_KEY = 'dash:gen';

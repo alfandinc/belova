@@ -85,8 +85,8 @@ class RevenueKlinikWidget implements Widget
         $klinikDays = HariPraktek::klinikDays($yearStart, $ref);
         // $days: ['all' => praktek days, 'asesmen' => days with a visit with asesmen]
         $hari = fn (array $days) => [
-            'mtd' => HariPraktek::summary($days['all'] ?? [], $monthStart, $ref, [], $days['asesmen'] ?? []),
-            'ytd' => HariPraktek::summary($days['all'] ?? [], $yearStart, $ref, [], $days['asesmen'] ?? []),
+            'mtd' => HariPraktek::summary($days['all'] ?? [], $monthStart, $ref, $days['asesmen'] ?? []),
+            'ytd' => HariPraktek::summary($days['all'] ?? [], $yearStart, $ref, $days['asesmen'] ?? []),
         ];
 
         // Fixed clinic order (Premiere, Skin, Dental) so each clinic's card keeps its place
