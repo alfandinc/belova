@@ -122,6 +122,8 @@ class DokterDetail
             'patients' => $patientCount,
             'perVisit' => $visitCount > 0 ? $omset / $visitCount : 0,
             'returning' => $returning,
+            // jadwal days vs libur days of the period (up to today); a click lists the libur dates
+            'hari' => HariPraktek::dokter($dokterId, $start, $end),
             'months' => $months->all(),
             'monthsLabel' => $months->first()['label'] . ' – ' . $months->last()['label'],
             'chart' => [

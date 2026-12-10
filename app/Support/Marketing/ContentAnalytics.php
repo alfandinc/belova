@@ -26,6 +26,31 @@ class ContentAnalytics
 
     public static function build(Carbon $start, Carbon $end, array $filters = []): array
     {
+        $summary = self::summary($start, $end, $filters);
+        [$start, $end] = [Carbon::parse($summary['period']['start']), Carbon::parse($summary['period']['end'])];
+        [$prevStart, $prevEnd] = [Carbon::parse($summary['period']['prev_start']), Carbon::parse($summary['period']['prev_end'])];
+        $items = $summary['items'];
+
+        return collect($summary)->except(['plans', 'series'])->all() + [
+            'trend' => self::trend($summary['plans'], $summary['series'], $start, $end),
+            'breakdown' => [
+                'pilar' => self::breakdown($items, fn ($i) => [$i['pilar'] ?: 'Tanpa pilar']),
+                'jenis' => self::breakdown($items, fn ($i) => $i['jenis'] ?: ['Lainnya']),
+                'brand' => self::breakdown($items, fn ($i) => $i['brand'] ?: ['Tanpa klinik']),
+            ],
+            'posting_time' => PostingTimeAnalytics::build($filters),
+            'team' => TeamAnalytics::build($start, $end, $prevStart, $prevEnd),
+            'followers' => FollowerAnalytics::overview($start, $end, $prevStart, !empty($filters['account']) ? (int) $filters['account'] : null),
+            'last_update' => optional(ContentInsight::max('fetched_at') ? Carbon::parse(ContentInsight::max('fetched_at')) : null)->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Period, KPIs (vs the previous period) and per-content rows only: what the dashboard widget needs.
+     * 'plans' / 'series' are the raw rows for build(), removed before the JSON goes out.
+     */
+    public static function summary(Carbon $start, Carbon $end, array $filters = []): array
+    {
         $start = $start->copy()->startOfDay();
         $end = $end->copy()->startOfDay();
         $days = (int) round(abs($start->diffInDays($end))) + 1;
@@ -77,18 +102,10 @@ class ContentAnalytics
             'period' => ['start' => $start->toDateString(), 'end' => $end->toDateString(), 'days' => $days,
                 'prev_start' => $prevStart->toDateString(), 'prev_end' => $prevEnd->toDateString()],
             'kpi' => self::kpis($current, $previous),
-            'trend' => self::trend($plans, $series, $start, $end),
             'items' => $items,
-            'breakdown' => [
-                'pilar' => self::breakdown($items, fn ($i) => [$i['pilar'] ?: 'Tanpa pilar']),
-                'jenis' => self::breakdown($items, fn ($i) => $i['jenis'] ?: ['Lainnya']),
-                'brand' => self::breakdown($items, fn ($i) => $i['brand'] ?: ['Tanpa klinik']),
-            ],
-            'posting_time' => PostingTimeAnalytics::build($filters),
-            'team' => TeamAnalytics::build($start, $end, $prevStart, $prevEnd),
-            'followers' => FollowerAnalytics::overview($start, $end, $prevStart, !empty($filters['account']) ? (int) $filters['account'] : null),
-            'last_update' => optional(ContentInsight::max('fetched_at') ? Carbon::parse(ContentInsight::max('fetched_at')) : null)->toIso8601String(),
             'tracked' => $series->count(),
+            'plans' => $plans,
+            'series' => $series,
         ];
     }
 

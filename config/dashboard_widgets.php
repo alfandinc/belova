@@ -181,6 +181,17 @@ return [
         'order' => 96,
         'uses_period' => true,
     ],
+    'sosial_media' => [
+        'group' => 'marketing',
+        'name' => 'Sosial Media',
+        'description' => 'Laporan Instagram (angka sama dengan Analisa Konten): followers & pertumbuhannya, views, interaksi, konten terbit, engagement rate dibanding periode lalu, per klinik, dan konten dengan views terbanyak. Saran: Ceo, Head Manager, Marketing.',
+        'icon' => 'instagram',
+        'class' => Widgets\SosialMediaWidget::class,
+        'view' => 'dashboard.custom_widgets.sosial_media_widget',
+        'span' => 12,
+        'order' => 97,
+        'uses_period' => true,
+    ],
     'kepuasan_pasien' => [
         'group' => 'pasien',
         'name' => 'Kepuasan Pasien',

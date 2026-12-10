@@ -24,7 +24,7 @@ class DashboardWidgets
         'keuangan' => ['label' => 'Omset', 'icon' => 'trending-up', 'sub' => 'Omset, target, dan sumber omset'],
         'penjualan' => ['label' => 'Penjualan', 'icon' => 'shopping-bag', 'sub' => 'Tindakan, obat & produk, dan lab terlaris'],
         'pasien' => ['label' => 'Pasien', 'icon' => 'users', 'sub' => 'Statistik, retensi, dan kepuasan pasien'],
-        'marketing' => ['label' => 'Marketing', 'icon' => 'share-2', 'sub' => 'Pasien baru, referral, dan omset marketing'],
+        'marketing' => ['label' => 'Marketing', 'icon' => 'share-2', 'sub' => 'Pasien baru, referral, omset marketing, dan sosial media'],
         'sdm' => ['label' => 'SDM & Tim', 'icon' => 'briefcase', 'sub' => 'Karyawan, dokter, daily journal, dan ulang tahun'],
         'kos' => ['label' => 'Kos BCL', 'icon' => 'home', 'sub' => 'Kamar, sewa, dan kas kos'],
         'lainnya' => ['label' => 'Alat Bantu', 'icon' => 'tool', 'sub' => 'Pencarian harga dan lainnya'],
@@ -98,6 +98,7 @@ class DashboardWidgets
     private const CACHED = [
         'revenue_klinik', 'sumber_omset', 'retensi_pasien', 'pasien',
         'tindakan_terlaris', 'obat_terlaris', 'lab_terlaris', 'akuisisi_pasien', 'omset_marketing', 'kinerja_dokter',
+        'sosial_media',
     ];
 
     /** Fills ->data from the widget's class; a failing widget gets ->error instead of breaking the page. */

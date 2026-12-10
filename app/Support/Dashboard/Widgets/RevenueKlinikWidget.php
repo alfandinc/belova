@@ -5,6 +5,7 @@ namespace App\Support\Dashboard\Widgets;
 use App\Models\User;
 use App\Support\Dashboard\Clinics;
 use App\Support\Dashboard\Fmt;
+use App\Support\Dashboard\HariPraktek;
 use App\Support\Dashboard\Revenue;
 use App\Support\Dashboard\RevenueTargets;
 use Carbon\Carbon;
@@ -80,9 +81,17 @@ class RevenueKlinikWidget implements Widget
             ];
         };
 
+        // Hari praktek (a day with a transacted invoice, same basis as Kunjungan "/hari") / libur, MTD and YTD
+        $klinikDays = HariPraktek::klinikDays($yearStart, $ref);
+        // $days: ['all' => praktek days, 'asesmen' => days with a visit with asesmen]
+        $hari = fn (array $days) => [
+            'mtd' => HariPraktek::summary($days['all'] ?? [], $monthStart, $ref, [], $days['asesmen'] ?? []),
+            'ytd' => HariPraktek::summary($days['all'] ?? [], $yearStart, $ref, [], $days['asesmen'] ?? []),
+        ];
+
         // Fixed clinic order (Premiere, Skin, Dental) so each clinic's card keeps its place
         $rows = Clinics::all()
-            ->map(function ($klinik) use ($mtd, $mtdPrev, $ytd, $ytdPrev, $monthTargets, $ytdTargets, $totalMtd, $monthStart, $yearStart, $ref, $carryOver, $visits, $visitStats) {
+            ->map(function ($klinik) use ($mtd, $mtdPrev, $ytd, $ytdPrev, $monthTargets, $ytdTargets, $totalMtd, $monthStart, $yearStart, $ref, $carryOver, $visits, $visitStats, $klinikDays, $hari) {
                 $m = (float) ($mtd[$klinik->id] ?? 0);
                 $y = (float) ($ytd[$klinik->id] ?? 0);
                 $mt = (float) ($monthTargets[$klinik->id] ?? 0);
@@ -91,6 +100,7 @@ class RevenueKlinikWidget implements Widget
                 return (object) [
                     'carry' => $carryOver((string) $klinik->id, $m),
                     'kunjungan' => $visitStats(fn ($period) => $visits[$period][$klinik->id] ?? null),
+                    'hari' => $hari($klinikDays->get((string) $klinik->id, [])),
                     'klinik' => $klinik,
                     'mtd' => $m,
                     'share' => Fmt::share($m, $totalMtd),
@@ -118,6 +128,11 @@ class RevenueKlinikWidget implements Widget
             'total' => (object) [
                 'carry' => $carryOver(null, $totalMtd),
                 'kunjungan' => $visitStats(fn ($period) => $visitTotals[$period]),
+                // any clinic open that day
+                'hari' => $hari([
+                    'all' => $klinikDays->pluck('all')->flatten()->unique()->values()->all(),
+                    'asesmen' => $klinikDays->pluck('asesmen')->flatten()->unique()->values()->all(),
+                ]),
                 'mtd' => $totalMtd,
                 'mom' => Fmt::trend($totalMtd, (float) $mtdPrev->sum()),
                 'monthTarget' => $sumMonthTarget,

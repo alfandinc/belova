@@ -452,6 +452,55 @@
         .ot.is-wide .ot-targets { grid-template-columns: 1fr; }
     }
 
+    /* x-dash.hari-praktek: praktek / libur days, click opens the libur dates */
+    .dw-hari { margin-top: 8px; font-size: 0.78rem; color: var(--dsh-ink); }
+    .ot-hari { margin-bottom: 10px; }
+    .ot.is-wide .ot-hari { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; align-items: start; }
+    @media (max-width: 767.98px) { .ot.is-wide .ot-hari { grid-template-columns: 1fr; } }
+    .dw-hari > summary {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        cursor: pointer;
+        list-style: none;
+        padding: 6px 8px;
+        border: 1px solid var(--dsh-line);
+        border-radius: 6px;
+        background: var(--dsh-surface);
+    }
+    .dw-hari > summary::-webkit-details-marker { display: none; }
+    .dw-hari > summary:hover { border-color: var(--dsh-accent); }
+    .dw-hari > summary .feather { width: 13px; height: 13px; color: var(--dsh-muted); }
+    .dw-hari-title { color: var(--dsh-muted); margin-right: 2px; }
+    .dw-hari strong.is-libur { color: var(--dw-critical-ink); }
+    .dw-hari-more { margin-left: auto; color: var(--dsh-accent); font-size: 0.72rem; }
+    .dw-hari[open] .dw-hari-more { display: none; }
+    .dw-hari-body { padding: 8px 2px 2px; }
+    .dw-hari-split { color: var(--dsh-muted); }
+    .dw-hari-split .is-tanpa { color: var(--dw-warning-ink); }
+    .dw-hari-section { font-weight: 700; margin: 10px 0 2px; }
+    .dw-hari-section:first-child { margin-top: 0; }
+    .dw-hari-section span { font-weight: normal; color: var(--dsh-muted); }
+    .dw-hari .dw-hari-date.is-tanpa { color: var(--dw-warning-ink); background: var(--dw-warning-soft); border-color: var(--dw-warning-line); }
+    .dw-hari-month { font-weight: 600; margin: 6px 0 4px; }
+    .dw-hari-month:first-child { margin-top: 0; }
+    .dw-hari-month span { font-weight: normal; color: var(--dsh-muted); }
+    .dw-hari-dates { display: flex; flex-wrap: wrap; gap: 4px; }
+    .dw-hari-date {
+        display: inline-flex;
+        flex-direction: column;
+        padding: 2px 7px;
+        border: 1px solid var(--dsh-line);
+        border-radius: 4px;
+        background: var(--dsh-surface);
+        font-size: 0.72rem;
+        white-space: nowrap;
+    }
+    .dw-hari-date small { color: var(--dsh-muted); font-size: 0.66rem; white-space: normal; }
+    .dw-hari-date.is-sunday,
+    .dw-hari-date.is-holiday { color: var(--dw-critical-ink); background: var(--dw-critical-soft); border-color: var(--dw-critical-line); }
+
     /* x-dash.target-gap: what a target still needs (total + per day) */
     .dw-gap {
         display: flex;

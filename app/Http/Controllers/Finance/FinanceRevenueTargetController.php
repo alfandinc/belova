@@ -72,6 +72,9 @@ class FinanceRevenueTargetController extends Controller
             }
         });
 
+        // Dashboard (Omset dan Target) shows the new target right away instead of after its cache expires
+        \App\Support\Dashboard\DashboardCache::flush();
+
         return response()->json($this->payload($period) + [
             'message' => 'Target ' . $period->translatedFormat('F Y') . ' berhasil disimpan.',
         ]);

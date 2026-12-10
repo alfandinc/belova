@@ -44,6 +44,12 @@
         @endforeach
     </div>
 
+    {{-- Hari praktek / libur (day with a transacted invoice = praktek); a click lists the libur dates --}}
+    <div class="ot-hari">
+        <x-dash.hari-praktek :hari="$r->hari['mtd']" :title="'Bulan ' . $monthLabel" />
+        <x-dash.hari-praktek :hari="$r->hari['ytd']" title="Tahun ini" />
+    </div>
+
     <div class="ot-targets">
         {{-- Month target with carry-over --}}
         <div class="ot-target">
