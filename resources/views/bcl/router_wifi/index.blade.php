@@ -467,7 +467,18 @@ $(function () {
     function announcement(r, forPrint) {
         var ssid = KOS_SSID || 'BCL Premium Hostel';
         var lines = [];
-        if (!forPrint) lines.push((r.tenant ? 'Halo ' + r.tenant + ',' : 'Halo,'), '');
+        var room = String(r.room_name || r.name).toUpperCase();
+        if (forPrint) {
+            lines.push('Yth. Penghuni Kamar ' + room + ',', 'Mohon maaf mengganggu waktunya.', '');
+        } else {
+            var h = new Date().getHours();
+            var waktu = h < 11 ? 'pagi' : (h < 15 ? 'siang' : (h < 18 ? 'sore' : 'malam'));
+            lines.push(
+                r.tenant ? 'Yth. Bapak/Ibu ' + r.tenant + ',' : 'Yth. Penghuni Kamar ' + room + ',',
+                'Selamat ' + waktu + '. Mohon maaf mengganggu waktunya.',
+                ''
+            );
+        }
         lines.push(
             'INFO WIFI KAMAR ' + String(r.room_name || r.name).toUpperCase(),
             '',
