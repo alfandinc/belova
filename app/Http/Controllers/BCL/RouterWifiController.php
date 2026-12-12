@@ -290,6 +290,9 @@ class RouterWifiController extends Controller
             if (! $queue) {
                 throw new MikrotikException('Queue tidak ditemukan di router.');
             }
+            if ($queue['dynamic']) {
+                throw new MikrotikException('Queue ' . $queue['name'] . ' dibuat otomatis oleh router (misal dari DHCP), tidak bisa diubah dari sini.');
+            }
             $limit = MikrotikService::rateLimit((float) $data['upload'], (float) $data['download']);
             $this->router->setSimpleQueue($queue['id'], $limit, (bool) $data['disabled']);
             $this->router->log('queue_update', 'queue:' . $queue['name'], 'Ubah batas kecepatan ' . $queue['name'] . ': ' . $queue['max_limit'] . ' → ' . $limit . ($data['disabled'] ? ' (dinonaktifkan)' : ''));

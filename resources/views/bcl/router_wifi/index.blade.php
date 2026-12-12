@@ -106,12 +106,18 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
             {{-- ===================================================== queues --}}
             <div class="tab-pane fade" id="tab_queues">
                 <div class="rw-toolbar">
-                    <span class="rw-muted">Simple Queue di router: batas kecepatan per jaringan/perangkat (misal WiFi Staff, umum, premium). Queue otomatis dari hotspot tidak ditampilkan.</span>
+                    <input type="search" class="form-control form-control-sm" id="queues_search" placeholder="Cari nama / IP / MAC">
+                    <div class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input" id="queues_hide_single" checked>
+                        <label class="form-check-label" for="queues_hide_single">Sembunyikan queue per perangkat</label>
+                    </div>
+                    <span class="rw-muted" id="queues_count"></span>
                     <button class="btn btn-sm btn-outline-secondary ml-auto" data-reload="queues"><i data-feather="refresh-cw" class="icon-xs"></i> Muat ulang</button>
                 </div>
+                <p class="rw-muted">Simple Queue dibaca router dari atas ke bawah. Tipe <b>PCQ</b> membagi rata kecepatan ke setiap perangkat di jaringan itu. Queue otomatis dari hotspot tidak ditampilkan.</p>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover rw-table mb-0">
-                        <thead><tr><th>Nama</th><th>Target</th><th>Upload</th><th>Download</th><th>Status</th><th>Komentar</th><th class="text-right">Aksi</th></tr></thead>
+                        <thead><tr><th>Nama</th><th>Target</th><th>Parent</th><th>Upload</th><th>Download</th><th>Tipe</th><th>Asal</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
                         <tbody id="queues_body"></tbody>
                     </table>
                 </div>
@@ -127,7 +133,7 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
                 <h6>SSID (Configuration)</h6>
                 <div class="table-responsive mb-3">
                     <table class="table table-sm table-hover rw-table mb-0">
-                        <thead><tr><th>Konfigurasi</th><th>SSID</th><th>VLAN</th><th>Keamanan</th><th>Komentar</th><th class="text-right">Aksi</th></tr></thead>
+                        <thead><tr><th>Konfigurasi</th><th>SSID</th><th>VLAN / Datapath</th><th>Keamanan</th><th>Komentar</th><th class="text-right">Aksi</th></tr></thead>
                         <tbody id="ssid_config_body"></tbody>
                     </table>
                 </div>
@@ -715,22 +721,41 @@ $(function () {
 
     // ------------------------------------------------------------ queues
     function loadQueues() {
-        $('#queues_body').html(emptyRow(7, 'Memuat...'));
+        $('#queues_body').html(emptyRow(9, 'Memuat...'));
         return $.getJSON(URL.queues).done(function (res) {
             state.queues = res.queues || [];
-            if (!state.queues.length) { $('#queues_body').html(emptyRow(7, 'Tidak ada Simple Queue di router.')); return; }
-            var html = '';
-            state.queues.forEach(function (q) {
-                var r = splitRate(q.max_limit);
-                html += '<tr data-id="' + esc(q.id) + '"><td><strong>' + esc(q.name) + '</strong></td><td class="rw-muted">' + esc(q.target) + '</td>' +
-                    '<td>' + (r.up ? r.up + ' Mbps' : '∞') + '</td><td>' + (r.down ? r.down + ' Mbps' : '∞') + '</td>' +
-                    '<td>' + (q.disabled ? '<span class="bcl-pill is-bad">Nonaktif</span>' : '<span class="bcl-pill is-good">Aktif</span>') + '</td>' +
-                    '<td>' + esc(q.comment) + '</td>' +
-                    '<td class="text-right"><button class="btn btn-sm btn-primary js-queue-edit">Ubah</button></td></tr>';
-            });
-            $('#queues_body').html(html);
-        }).fail(function (xhr) { $('#queues_body').html(emptyRow(7, errMsg(xhr))); });
+            renderQueues();
+        }).fail(function (xhr) { $('#queues_body').html(emptyRow(9, errMsg(xhr))); });
     }
+    function queueType(t) {
+        if (!t) return '<span class="rw-muted">-</span>';
+        return /pcq/i.test(t) ? '<span class="bcl-pill is-good" title="' + esc(t) + '">PCQ (bagi rata)</span>' : '<span class="rw-muted" title="' + esc(t) + '">' + esc(t.split('/')[0]) + '</span>';
+    }
+    function renderQueues() {
+        var q = ($('#queues_search').val() || '').toLowerCase(), hide = $('#queues_hide_single').is(':checked');
+        var singles = state.queues.filter(function (x) { return x.single; }).length;
+        var rows = state.queues.filter(function (x) {
+            if (hide && x.single && !q) return false;
+            return !q || (x.name + ' ' + x.target + ' ' + x.comment).toLowerCase().indexOf(q) !== -1;
+        });
+        $('#queues_count').text(state.queues.length + ' queue, ' + singles + ' di antaranya per perangkat');
+        if (!rows.length) { $('#queues_body').html(emptyRow(9, 'Tidak ada queue.')); return; }
+        var html = '';
+        rows.forEach(function (x) {
+            var r = splitRate(x.max_limit);
+            html += '<tr data-id="' + esc(x.id) + '"><td><strong>' + esc(x.name) + '</strong>' + (x.comment ? '<div class="rw-muted">' + esc(x.comment) + '</div>' : '') + '</td>' +
+                '<td class="rw-muted">' + esc(x.target).replace(/,/g, ', ') + '</td>' +
+                '<td>' + (x.parent && x.parent !== 'none' ? esc(x.parent) : '<span class="rw-muted">-</span>') + '</td>' +
+                '<td>' + (r.up ? r.up + ' Mbps' : '∞') + '</td><td>' + (r.down ? r.down + ' Mbps' : '∞') + '</td>' +
+                '<td>' + queueType(x.queue) + '</td>' +
+                '<td>' + (x.dynamic ? '<span class="bcl-pill is-info" title="Dibuat router (misal DHCP lease rate limit)">Otomatis</span>' : '<span class="rw-muted">Manual</span>') + '</td>' +
+                '<td>' + (x.disabled ? '<span class="bcl-pill is-bad">Nonaktif</span>' : '<span class="bcl-pill is-good">Aktif</span>') + '</td>' +
+                '<td class="text-right">' + (x.dynamic ? '' : '<button class="btn btn-sm btn-primary js-queue-edit">Ubah</button>') + '</td></tr>';
+        });
+        $('#queues_body').html(html);
+    }
+    $('#queues_search').on('input', renderQueues);
+    $('#queues_hide_single').on('change', renderQueues);
     $('#queues_body').on('click', '.js-queue-edit', function () {
         var id = $(this).closest('tr').data('id');
         var q = state.queues.find(function (x) { return x.id === id; }), r = splitRate(q.max_limit);
@@ -753,7 +778,7 @@ $(function () {
             $('#ssid_unavailable').toggleClass('d-none', !!res.available).text(res.available ? '' : 'CAPsMAN tidak tersedia di router ini (' + (res.message || '') + '). SSID dan password WiFi diatur langsung di access point.');
             var c = '';
             (res.configurations || []).forEach(function (x) {
-                c += '<tr data-id="' + esc(x.id) + '"><td><strong>' + esc(x.name) + '</strong></td><td>' + esc(x.ssid) + '</td><td>' + esc(x.vlan || '-') + '</td>' +
+                c += '<tr data-id="' + esc(x.id) + '"><td><strong>' + esc(x.name) + '</strong></td><td>' + esc(x.ssid) + '</td><td>' + esc(x.vlan || x.datapath || '-') + '</td>' +
                     '<td>' + (x.security ? esc(x.security) : (x.passphrase !== null ? '<span class="rw-muted">password di konfigurasi ini</span>' : '<span class="rw-muted">terbuka</span>')) + '</td>' +
                     '<td>' + esc(x.comment) + '</td><td class="text-right"><button class="btn btn-sm btn-primary js-ssid-config">Ubah</button></td></tr>';
             });

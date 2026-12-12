@@ -273,14 +273,21 @@ class MikrotikService
     {
         $rows = [];
         foreach ($this->client()->query('/queue/simple/print') as $r) {
-            if (($r['dynamic'] ?? 'false') === 'true') {
+            if (str_starts_with($r['name'] ?? '', '<hotspot-')) {
                 continue; // created by hotspot for each logged-in user; follows the user profile
             }
+            $target = $r['target'] ?? '';
             $rows[] = [
                 'id' => $r['.id'] ?? '',
                 'name' => $r['name'] ?? '',
-                'target' => $r['target'] ?? '',
+                'target' => $target,
                 'max_limit' => $r['max-limit'] ?? '0/0',
+                'parent' => $r['parent'] ?? 'none',
+                'queue' => $r['queue'] ?? '', // queue type "upload/download", e.g. pcq-upload-default/pcq-download-default
+                // created by the router itself (DHCP lease rate limit etc.): read-only, comes back if removed
+                'dynamic' => ($r['dynamic'] ?? 'false') === 'true',
+                // one device (x.x.x.x/32) rather than a whole network
+                'single' => (bool) preg_match('#^[\d.]+(/32)?$#', $target),
                 'comment' => $r['comment'] ?? '',
                 'disabled' => ($r['disabled'] ?? 'false') === 'true',
             ];
