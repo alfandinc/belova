@@ -637,7 +637,8 @@ Route::prefix('bcl')->middleware(['auth', 'role:Kos|Admin'])->group(function () 
     Route::post('/images/store', [RoomCategoryImageController::class, 'store'])->name('bcl.images.store');
     Route::post('/images/delete/{id}', [RoomCategoryImageController::class, 'destroy'])->name('bcl.images.delete')->middleware('can:bcl-supervise');
 
-    Route::get('/pengaturan/wifi', [RoomWifiController::class, 'index'])->name('bcl.roomwifi.index');
+    // WiFi Kamar is managed from Router WiFi now (passwords there are written to bcl_room_wifi too)
+    Route::redirect('/pengaturan/wifi', '/bcl/pengaturan/router-wifi')->name('bcl.roomwifi.index');
     Route::get('/wifi/data', [RoomWifiController::class, 'data'])->name('bcl.roomwifi.data');
     Route::post('/wifi/store', [RoomWifiController::class, 'store'])->name('bcl.roomwifi.store');
     Route::get('/wifi/edit/{id}', [RoomWifiController::class, 'edit'])->name('bcl.roomwifi.edit');
@@ -666,7 +667,8 @@ Route::prefix('bcl')->middleware(['auth', 'role:Kos|Admin'])->group(function () 
         Route::get('/logs', 'logs')->name('logs');
     });
 
-    Route::get('/pengaturan/template-chat', [ChatTemplateController::class, 'index'])->name('bcl.chat_template.index');
+    // Template Chat hidden for now (2026-12-12): nothing used the templates. Data and endpoints are kept.
+    Route::redirect('/pengaturan/template-chat', '/bcl/pengaturan')->name('bcl.chat_template.index');
     Route::get('/chat-template/data', [ChatTemplateController::class, 'data'])->name('bcl.chat_template.data');
     Route::post('/chat-template/store', [ChatTemplateController::class, 'store'])->name('bcl.chat_template.store');
     Route::get('/chat-template/edit/{id}', [ChatTemplateController::class, 'edit'])->name('bcl.chat_template.edit');

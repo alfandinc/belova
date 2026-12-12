@@ -57,7 +57,9 @@ return [
         'password' => env('MIKROTIK_PASSWORD'),
         'timeout' => (int) env('MIKROTIK_TIMEOUT', 5),
         // SSID shown to kos tenants next to their hotspot username/password.
-        'kos_ssid' => env('MIKROTIK_KOS_SSID'),
+        'kos_ssid' => env('MIKROTIK_KOS_SSID', 'BCL Premium Hostel'),
+        // WiFi the room TVs use (named in the tenant announcement; its password is not shared with tenants)
+        'tv_ssid' => env('MIKROTIK_TV_SSID', 'BCLSquare'),
         // On "Proses Keluar": give the room's hotspot user a new password and disconnect its devices.
         'reset_on_checkout' => (bool) env('MIKROTIK_RESET_ON_CHECKOUT', true),
     ],

@@ -710,6 +710,7 @@
             edit: @json(route('bcl.rooms.edit', ':id')),
             remove: @json(route('bcl.rooms.delete', ':id')),
             wifi: @json(route('bcl.rooms.wifi', ':id')),
+            routerWifi: @json(route('bcl.router.index')),
             wifiStore: @json(route('bcl.roomwifi.store')),
             wifiUpdate: @json(route('bcl.roomwifi.update', ':id')),
             history: @json(route('bcl.rooms.history', ':id')),

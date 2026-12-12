@@ -279,7 +279,8 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary btn-sm" id="bulk_copy">Salin Semua</button>
-                <button type="button" class="btn btn-outline-secondary btn-sm" id="bulk_print">Cetak</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="bulk_print">Cetak Daftar</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" id="bulk_cards">Cetak Kartu per Kamar</button>
                 <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal">Selesai</button>
             </div>
         </div>
@@ -439,6 +440,38 @@ $(function () {
         logs: @json(route('bcl.router.logs'))
     };
     var KOS_SSID = @json($kosSsid);
+    var TV_SSID = @json($tvSsid);
+
+    // Tenant announcement for a room's WiFi (WhatsApp and printed card share the same text)
+    function announcement(r, forPrint) {
+        var ssid = KOS_SSID || 'BCL Premium Hostel';
+        var lines = [];
+        if (!forPrint) lines.push((r.tenant ? 'Halo ' + r.tenant + ',' : 'Halo,'), '');
+        lines.push(
+            'INFO WIFI KAMAR ' + String(r.room_name || r.name).toUpperCase(),
+            '',
+            'Password WiFi kamar Anda telah diganti. Silakan login kembali dengan data berikut:',
+            '',
+            'WiFi     : ' + ssid,
+            'Username : ' + r.name,
+            'Password : ' + r.password,
+            '',
+            'Cara login:',
+            '1. Sambungkan HP/laptop ke WiFi "' + ssid + '".',
+            '2. Halaman login akan muncul otomatis (jika tidak muncul, buka browser).',
+            '3. Masukkan username dan password di atas.',
+            '',
+            'Catatan:',
+            '- Untuk HP, laptop, dan perangkat pribadi, kami rekomendasikan menggunakan WiFi ' + ssid + ' agar kecepatan internet lebih optimal.',
+            '- Maksimal 3 perangkat per kamar.',
+            '- TV di kamar memakai WiFi ' + (TV_SSID || 'BCLSquare') + ' dan disambungkan oleh pengelola. Jika TV tidak tersambung, silakan hubungi pengelola.',
+            '- Mohon tidak membagikan password ke orang lain. Untuk teman yang berkunjung, hubungi pengelola untuk akses tamu.',
+            '',
+            'Terima kasih.',
+            'Pengelola BCL'
+        );
+        return lines.join('\n');
+    }
     var state = { servers: [], profiles: [], users: [], sessions: [], loaded: {} };
 
     $.ajaxSetup({ headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') } });
@@ -674,7 +707,11 @@ $(function () {
     function shareWa(text) { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
     $('#users_body').on('click', '.js-user-share', function () {
         var u = userById($(this).closest('tr').data('id'));
-        shareWa(wifiText(u.name, u.password, u.room_name, u.guest_of ? 'Akses tamu, berlaku ' + (u.remaining ? duration(u.remaining) : '-') + ' online.' : ''));
+        if (u.guest_of) {
+            shareWa(wifiText(u.name, u.password, u.room_name, 'Akses tamu, berlaku ' + (u.remaining ? duration(u.remaining) : '-') + ' online.'));
+        } else {
+            shareWa(announcement({ name: u.name, password: u.password, room_name: u.room_name }));
+        }
     });
 
     // ------------------------------------------------------------ bulk password
@@ -743,10 +780,7 @@ $(function () {
     }
     $('#bulk_result_body').on('click', '.js-bulk-wa', function () {
         var r = bulkResults[$(this).data('i')];
-        var text = (r.tenant ? 'Halo ' + r.tenant + ', ' : '') + 'password WiFi kamar ' + (r.room_name || r.name) + ' sudah diganti.\n' +
-            (KOS_SSID ? 'WiFi: ' + KOS_SSID + '\n' : '') + 'Username: ' + r.name + '\nPassword: ' + r.password;
-        var phone = waPhone(r.phone);
-        window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank');
+        window.open('https://wa.me/' + waPhone(r.phone) + '?text=' + encodeURIComponent(announcement(r)), '_blank');
         $(this).removeClass('btn-outline-success').addClass('btn-success').text('Terkirim ✓');
     });
     $('#bulk_copy').on('click', function () {
@@ -767,6 +801,22 @@ $(function () {
         w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Password WiFi Kamar</title><style>body{font-family:sans-serif;padding:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:6px 8px;text-align:left}</style></head><body>' +
             '<h3>Password WiFi Kamar' + (KOS_SSID ? ' – ' + esc(KOS_SSID) : '') + '</h3><p>' + new Date().toLocaleString('id-ID') + '</p>' +
             '<table><thead><tr><th>Kamar</th><th>Username</th><th>Password</th><th>Penghuni</th></tr></thead><tbody>' + rows + '</tbody></table></body></html>');
+        w.document.close(); w.focus(); w.print();
+    });
+
+    // one announcement card per room, two per A4 page, to cut and slip under each door
+    $('#bulk_cards').on('click', function () {
+        var cards = bulkResults.map(function (r) {
+            return '<div class="card"><pre>' + esc(announcement(r, true)) + '</pre></div>';
+        }).join('');
+        var w = window.open('', '_blank');
+        if (!w) { bclToast('Popup diblokir browser.', 'error'); return; }
+        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Kartu WiFi Kamar</title><style>' +
+            '@page{size:A4;margin:10mm}body{font-family:sans-serif;margin:0}' +
+            '.card{border:1px dashed #888;padding:10mm;margin-bottom:8mm;height:126mm;box-sizing:border-box;page-break-inside:avoid}' +
+            '.card:nth-child(2n){page-break-after:always}' +
+            'pre{font-family:inherit;font-size:13px;line-height:1.5;white-space:pre-wrap;margin:0}' +
+            '</style></head><body>' + cards + '</body></html>');
         w.document.close(); w.focus(); w.print();
     });
 
@@ -1013,6 +1063,8 @@ $(function () {
     });
     $('[data-reload]').on('click', function () { loaders[$(this).data('reload')](); });
 
+    // ?q=a1 (from Daftar Kamar > WiFi > Atur) opens the list filtered on that room
+    try { $('#users_search').val(new URLSearchParams(window.location.search).get('q') || ''); } catch (e) {}
     loadStatus().always(function () { state.loaded.users = true; loadUsers(); });
 });
 </script>

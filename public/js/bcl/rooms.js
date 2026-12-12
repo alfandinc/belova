@@ -321,7 +321,7 @@
         }
 
         side += '<div class="bcl-section"><div class="bcl-section__title">Harga paket ' + esc(room.category_name || '') + '</div><ul class="bcl-list" id="room_prices"><li class="muted">Memuat...</li></ul></div>';
-        side += '<div class="bcl-section"><div class="bcl-section__title">WiFi <a class="bcl-link" data-act="wifi">Ubah</a></div><div class="bcl-hint" id="room_wifi">Memuat...</div></div>';
+        side += '<div class="bcl-section"><div class="bcl-section__title">WiFi <a class="bcl-link" data-act="wifi" title="Ganti password / reset perangkat di Router WiFi">Atur</a></div><div class="bcl-hint" id="room_wifi">Memuat...</div></div>';
         if (room.notes) side += '<div class="bcl-section"><div class="bcl-section__title">Catatan kamar</div><div class="bcl-hint">' + esc(room.notes) + '</div></div>';
         side += '<div class="bcl-section"><div class="bcl-section__title">Riwayat transaksi <a class="bcl-link" data-act="history" id="room_history_toggle">' + (state.historyOpen ? 'Sembunyikan' : 'Tampilkan') + '</a></div>' +
             '<div class="bcl-hint">Daftar sewa kamar ini, terbuka di kolom samping.</div></div>';
@@ -339,7 +339,11 @@
         });
         $.getJSON(url('wifi', room.id)).done(function (res) {
             var wifi = res.wifi;
-            $('#room_wifi').html(wifi ? 'SSID <strong>' + esc(wifi.ssid) + '</strong>' + (wifi.hotspot_user ? ' · User <strong>' + esc(wifi.hotspot_user) + '</strong>' : '') + ' · Password <strong>' + esc(wifi.password || '-') + '</strong>' : 'Belum ada WiFi aktif.');
+            // older records keep the hotspot username in "ssid" (a1); the network name comes from the router settings
+            var user = wifi ? (wifi.hotspot_user || wifi.ssid) : '';
+            $('#room_wifi').html(wifi
+                ? (res.kos_ssid ? 'WiFi <strong>' + esc(res.kos_ssid) + '</strong> · ' : '') + 'User <strong>' + esc(user) + '</strong> · Password <strong>' + esc(wifi.password || '-') + '</strong>'
+                : 'Belum ada WiFi aktif.');
         });
     }
 
@@ -388,7 +392,8 @@
             case 'checkin': openCheckin(room); break;
             case 'guarantee': openGuarantee(room.id_renter, room.nama, room.jaminan); break;
             case 'renter': openRenter(room.id_renter); break;
-            case 'wifi': openWifi(room); break;
+            // WiFi is changed on the router (Router WiFi page), opened on this room's hotspot user
+            case 'wifi': window.location.href = cfg.urls.routerWifi + '?q=' + encodeURIComponent(String(room.room_name || '').toLowerCase()); break;
             case 'history':
                 setHistoryOpen(!state.historyOpen);
                 if (state.historyOpen) loadHistory(room);

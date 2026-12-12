@@ -31,6 +31,7 @@ class RouterWifiController extends Controller
             'host' => config('services.mikrotik.host'),
             'port' => config('services.mikrotik.port'),
             'kosSsid' => config('services.mikrotik.kos_ssid'),
+            'tvSsid' => config('services.mikrotik.tv_ssid'),
         ]);
     }
 

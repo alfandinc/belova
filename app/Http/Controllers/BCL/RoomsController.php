@@ -132,6 +132,7 @@ class RoomsController extends Controller
         return response()->json([
             'room' => ['id' => $room->id, 'name' => $room->room_name],
             'wifi' => $wifi,
+            'kos_ssid' => config('services.mikrotik.kos_ssid'),
         ]);
     }
 
