@@ -51,18 +51,24 @@ class RouterWifiController extends Controller
             foreach ($this->router->activeSessions() as $s) {
                 $online[$s['user']] = ($online[$s['user']] ?? 0) + 1;
             }
-            $rates = collect($this->router->hotspotProfiles())->pluck('rate_limit', 'name');
+            $profiles = collect($this->router->hotspotProfiles())->keyBy('name');
             $rooms = $this->router->roomsByHotspotUser();
 
-            $users = array_map(function ($u) use ($online, $rates, $rooms) {
-                $room = $rooms[mb_strtolower($u['name'])] ?? null;
+            $users = array_map(function ($u) use ($online, $profiles, $rooms) {
+                $guestOf = MikrotikService::guestBase($u['name']);
+                $room = $rooms[mb_strtolower($guestOf ?? $u['name'])] ?? null;
+                $limit = MikrotikService::seconds($u['limit_uptime']);
 
                 return $u + [
                     'online' => $online[$u['name']] ?? 0,
-                    'rate_limit' => $rates[$u['profile']] ?? '',
-                    'room_id' => $room['id'] ?? null,
+                    'rate_limit' => $profiles[$u['profile']]['rate_limit'] ?? '',
+                    'shared_users' => (int) ($profiles[$u['profile']]['shared_users'] ?? 0),
+                    'room_id' => $guestOf ? null : ($room['id'] ?? null),
                     'room_name' => $room['name'] ?? null,
                     'room_linked' => $room['linked'] ?? false,
+                    'guest_of' => $guestOf,
+                    // online time left for a guest access (router counts limit-uptime against uptime)
+                    'remaining' => $limit ? max(0, $limit - MikrotikService::seconds($u['uptime'])) : null,
                 ];
             }, $this->router->hotspotUsers());
 
@@ -107,6 +113,10 @@ class RouterWifiController extends Controller
                     $user['comment'] !== (string) ($data['comment'] ?? '') ? 'komentar diubah' : null,
                 ]);
                 $kicked = $password && ! empty($data['kick']) ? $this->router->kickHotspotUser($name) : 0;
+                if ($password && empty($data['kick'])) {
+                    // devices stay online now, but must log in with the new password next time
+                    $this->router->clearCookies($name);
+                }
                 if ($kicked) {
                     $notes[] = $kicked . ' perangkat diputus';
                 }
@@ -158,9 +168,49 @@ class RouterWifiController extends Controller
 
         return $this->run(function () use ($data) {
             $kicked = $this->router->kickHotspotUser($data['name']);
-            $this->router->log('user_kick', 'hotspot:' . $data['name'], 'Putuskan ' . $kicked . ' perangkat user ' . $data['name']);
+            $this->router->log('user_reset', 'hotspot:' . $data['name'], 'Reset perangkat ' . $data['name'] . ': ' . $kicked . ' perangkat diputus, login otomatis dihapus');
 
-            return ['message' => $kicked . ' perangkat ' . $data['name'] . ' diputus.'];
+            return ['message' => 'Perangkat ' . $data['name'] . ' direset (' . $kicked . ' diputus). Jatah perangkat kosong lagi.'];
+        });
+    }
+
+    /** Temporary access for a visitor: own device quota, stopped by the router after N days online. */
+    public function addGuest(Request $request)
+    {
+        $data = $request->validate(['id' => 'required|string|max:20', 'days' => 'required|integer|min:1|max:30', 'note' => 'nullable|string|max:60']);
+
+        return $this->run(function () use ($data) {
+            $base = $this->router->hotspotUserById($data['id']);
+            if (! $base || MikrotikService::guestBase($base['name']) !== null) {
+                throw new MikrotikException('User hotspot tidak ditemukan.');
+            }
+            $room = $this->router->roomsByHotspotUser()[mb_strtolower($base['name'])] ?? null;
+            $comment = trim('Tamu ' . ($room ? 'kamar ' . $room['name'] : $base['name']) . ' ' . ($data['note'] ?? '')) . ' | dibuat ' . now()->format('d/m/Y') . ' oleh ' . (auth()->user()->name ?? '-');
+            $guest = $this->router->addGuestUser($base, (int) $data['days'], mb_substr($comment, 0, 120));
+            $this->router->log('guest_add', 'hotspot:' . $guest['name'], 'Akses tamu ' . $guest['name'] . ' untuk ' . ($room ? 'kamar ' . $room['name'] : $base['name']) . ', ' . $data['days'] . ' hari online');
+
+            return $guest + [
+                'message' => 'Akses tamu ' . $guest['name'] . ' dibuat.',
+                'days' => (int) $data['days'],
+                'room_name' => $room['name'] ?? null,
+            ];
+        });
+    }
+
+    /** Only guest users ("a1-tamu1") can be removed here; room/staff users stay managed in WinBox. */
+    public function removeGuest(Request $request)
+    {
+        $data = $request->validate(['id' => 'required|string|max:20']);
+
+        return $this->run(function () use ($data) {
+            $user = $this->router->hotspotUserById($data['id']);
+            if (! $user || MikrotikService::guestBase($user['name']) === null) {
+                throw new MikrotikException('Hanya akses tamu yang bisa dihapus dari sini.');
+            }
+            $this->router->removeHotspotUser($user);
+            $this->router->log('guest_remove', 'hotspot:' . $user['name'], 'Hapus akses tamu ' . $user['name']);
+
+            return ['message' => 'Akses tamu ' . $user['name'] . ' dihapus.'];
         });
     }
 
@@ -212,6 +262,9 @@ class RouterWifiController extends Controller
 
         return $this->run(function () use ($data) {
             $this->router->removeActive($data['id']);
+            if (! empty($data['user']) && ! empty($data['mac'])) {
+                $this->router->clearCookies($data['user'], $data['mac']); // or the device logs straight back in
+            }
             $this->router->log('session_kick', 'hotspot:' . ($data['user'] ?? '-'), 'Putuskan perangkat ' . ($data['mac'] ?? '') . ' (user ' . ($data['user'] ?? '-') . ')');
 
             return ['message' => 'Perangkat diputus.'];

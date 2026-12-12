@@ -652,6 +652,8 @@ Route::prefix('bcl')->middleware(['auth', 'role:Kos|Admin'])->group(function () 
         Route::post('/users/save', 'saveUser')->name('users.save');
         Route::post('/users/toggle', 'toggleUser')->name('users.toggle');
         Route::post('/users/kick', 'kickUser')->name('users.kick');
+        Route::post('/users/guest', 'addGuest')->name('users.guest');
+        Route::post('/users/guest/remove', 'removeGuest')->name('users.guest.remove');
         Route::get('/profiles', 'profiles')->name('profiles');
         Route::post('/profiles/save', 'saveProfile')->name('profiles.save');
         Route::get('/active', 'active')->name('active');

@@ -84,12 +84,67 @@ class MikrotikService
                 'comment' => $r['comment'] ?? '',
                 'disabled' => ($r['disabled'] ?? 'false') === 'true',
                 'uptime' => $r['uptime'] ?? '',
+                'limit_uptime' => $r['limit-uptime'] ?? '',
                 'bytes_in' => (int) ($r['bytes-in'] ?? 0),
                 'bytes_out' => (int) ($r['bytes-out'] ?? 0),
             ];
         }
 
         return $rows;
+    }
+
+    /** Temporary guest users are named "<room user>-tamu<N>" (a1-tamu1). Returns the room user, or null. */
+    public static function guestBase(string $name): ?string
+    {
+        return preg_match('/^(.+)-tamu\d+$/i', $name, $m) ? $m[1] : null;
+    }
+
+    /** RouterOS duration ("1w2d3h4m5s", "00:30:00") to seconds. */
+    public static function seconds(string $duration): int
+    {
+        $duration = trim($duration);
+        if ($duration === '') {
+            return 0;
+        }
+        if (preg_match('/^(\d+):(\d+):(\d+)$/', $duration, $m)) {
+            return $m[1] * 3600 + $m[2] * 60 + $m[3];
+        }
+        $total = 0;
+        preg_match_all('/(\d+)(w|d|h|m|s)/', $duration, $parts, PREG_SET_ORDER);
+        foreach ($parts as [, $n, $unit]) {
+            $total += (int) $n * ['w' => 604800, 'd' => 86400, 'h' => 3600, 'm' => 60, 's' => 1][$unit];
+        }
+
+        return $total;
+    }
+
+    /** Create the next free "<base>-tamuN" user; the router itself stops it after $days of online time. */
+    public function addGuestUser(array $base, int $days, string $comment): array
+    {
+        $taken = collect($this->hotspotUsers())->pluck('name')->map(fn ($n) => mb_strtolower($n))->all();
+        $n = 1;
+        while (in_array(mb_strtolower($base['name'] . '-tamu' . $n), $taken, true)) {
+            $n++;
+        }
+        $name = $base['name'] . '-tamu' . $n;
+        $password = self::generatePassword();
+        $this->client()->query('/ip/hotspot/user/add', [
+            'server' => $base['server'] ?: 'all',
+            'name' => $name,
+            'password' => $password,
+            'profile' => $base['profile'],
+            'limit-uptime' => $days . 'd',
+            'comment' => $comment,
+        ]);
+
+        return ['name' => $name, 'password' => $password];
+    }
+
+    /** Remove a hotspot user together with its sessions and saved logins. */
+    public function removeHotspotUser(array $user): void
+    {
+        $this->kickHotspotUser($user['name']);
+        $this->client()->query('/ip/hotspot/user/remove', ['.id' => $user['id']]);
     }
 
     public function findHotspotUser(string $name): ?array
@@ -172,12 +227,40 @@ class MikrotikService
         $this->client()->query('/ip/hotspot/active/remove', ['.id' => $id]);
     }
 
-    /** Disconnect every device logged in as this hotspot user. Returns how many were disconnected. */
+    /**
+     * Disconnect every device logged in as this hotspot user and drop its login cookies, otherwise the
+     * devices log straight back in (cookie / mac-cookie login). Returns how many devices were disconnected.
+     */
     public function kickHotspotUser(string $name): int
     {
         $count = 0;
         foreach ($this->client()->query('/ip/hotspot/active/print', [], ['user' => $name]) as $r) {
             $this->removeActive($r['.id']);
+            $count++;
+        }
+        $this->clearCookies($name);
+
+        return $count;
+    }
+
+    /**
+     * Remove the hotspot's saved logins (IP > Hotspot > Cookies) for a user, optionally for one device only.
+     * Without this a device that logged in before keeps getting in automatically until the cookie expires,
+     * even after the password changed.
+     */
+    public function clearCookies(string $user, ?string $mac = null): int
+    {
+        try {
+            $rows = $this->client()->query('/ip/hotspot/cookie/print', [], ['user' => $user]);
+        } catch (MikrotikException $e) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($rows as $r) {
+            if ($mac && strcasecmp($r['mac-address'] ?? '', $mac) !== 0) {
+                continue;
+            }
+            $this->client()->query('/ip/hotspot/cookie/remove', ['.id' => $r['.id']]);
             $count++;
         }
 
@@ -387,10 +470,18 @@ class MikrotikService
             $password = self::generatePassword();
             $this->setHotspotUser($user['id'], ['password' => $password, 'disabled' => false]);
             $kicked = $this->kickHotspotUser($name);
+            // the leaving tenant's guest accesses go too
+            $guests = 0;
+            foreach ($this->hotspotUsers() as $u) {
+                if (self::guestBase($u['name']) !== null && strcasecmp(self::guestBase($u['name']), $name) === 0) {
+                    $this->removeHotspotUser($u);
+                    $guests++;
+                }
+            }
             $this->syncRoomWifi($room->id, $name, $password);
-            $this->log('checkout_reset', 'hotspot:' . $name, 'Penyewa keluar dari kamar ' . $room->room_name . ': password WiFi diganti, ' . $kicked . ' perangkat diputus', ['trans_id' => $trx->trans_id, 'kicked' => $kicked]);
+            $this->log('checkout_reset', 'hotspot:' . $name, 'Penyewa keluar dari kamar ' . $room->room_name . ': password WiFi diganti, ' . $kicked . ' perangkat diputus' . ($guests ? ', ' . $guests . ' akses tamu dihapus' : ''), ['trans_id' => $trx->trans_id, 'kicked' => $kicked, 'guests' => $guests]);
 
-            return 'password WiFi ' . $name . ' diganti' . ($kicked ? ', ' . $kicked . ' perangkat diputus' : '');
+            return 'password WiFi ' . $name . ' diganti' . ($kicked ? ', ' . $kicked . ' perangkat diputus' : '') . ($guests ? ', ' . $guests . ' akses tamu dihapus' : '');
         } catch (\Throwable $e) {
             $this->log('checkout_reset', 'hotspot:' . $name, 'Gagal mengganti password WiFi kamar ' . $room->room_name . ': ' . $e->getMessage(), ['trans_id' => $trx->trans_id], false);
 

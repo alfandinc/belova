@@ -217,6 +217,41 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
     </div>
 </div>
 
+{{-- ===================================================== modal: guest access --}}
+<div class="modal fade" id="md_guest" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm" role="document">
+        <form class="modal-content" id="form_guest">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title m-0" id="guest_title">Akses Tamu</h6>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="guest_base_id">
+                <p class="rw-muted" id="guest_info"></p>
+                <div class="form-group">
+                    <label>Berlaku</label>
+                    <select class="form-control" id="guest_days">
+                        <option value="1">1 hari</option>
+                        <option value="2">2 hari</option>
+                        <option value="3">3 hari</option>
+                        <option value="7">7 hari</option>
+                        <option value="14">14 hari</option>
+                    </select>
+                    <small class="rw-muted">Dihitung dari lama online. Setelah habis, router menolak login.</small>
+                </div>
+                <div class="form-group mb-0">
+                    <label>Nama tamu (opsional)</label>
+                    <input type="text" class="form-control" id="guest_note" maxlength="60">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary btn-sm">Buat Akses</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {{-- ===================================================== modal: profile --}}
 <div class="modal fade" id="md_profile" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-sm" role="document">
@@ -321,6 +356,8 @@ $(function () {
         userSave: @json(route('bcl.router.users.save')),
         userToggle: @json(route('bcl.router.users.toggle')),
         userKick: @json(route('bcl.router.users.kick')),
+        guest: @json(route('bcl.router.users.guest')),
+        guestRemove: @json(route('bcl.router.users.guest.remove')),
         profiles: @json(route('bcl.router.profiles')),
         profileSave: @json(route('bcl.router.profiles.save')),
         active: @json(route('bcl.router.active')),
@@ -374,6 +411,11 @@ $(function () {
         var r = splitRate(rate);
         var f = function (x) { return x ? (x < 1 ? Math.round(x * 1000) + ' kbps' : x + ' Mbps') : '∞'; };
         return '↑ ' + f(r.up) + ' · ↓ ' + f(r.down);
+    }
+    function duration(sec) {
+        sec = Math.max(0, Math.round(sec));
+        var d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
+        return d ? d + ' hari' + (h ? ' ' + h + ' jam' : '') : (h ? h + ' jam' + (m ? ' ' + m + ' mnt' : '') : m + ' mnt');
     }
     function genPass(len) {
         var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = '';
@@ -447,12 +489,17 @@ $(function () {
         if (!rows.length) { $('#users_body').html(emptyRow(9, 'Tidak ada user.')); return; }
         var html = '';
         rows.forEach(function (u) {
-            var status = u.disabled ? '<span class="bcl-pill is-bad">Nonaktif</span>'
-                : (u.online ? '<span class="bcl-pill is-good">Online ' + u.online + '</span>' : '<span class="bcl-pill">Aktif</span>');
+            var full = u.shared_users > 0 && u.online >= u.shared_users;
+            var devices = '<a href="#" class="bcl-pill js-devices ' + (full ? 'is-warn' : (u.online ? 'is-good' : '')) + '" title="Lihat perangkat yang terhubung">' +
+                u.online + (u.shared_users ? '/' + u.shared_users : '') + ' perangkat' + (full ? ' · penuh' : '') + '</a>';
+            var status = u.disabled ? '<span class="bcl-pill is-bad">Nonaktif</span>' : devices;
+            if (u.guest_of && u.remaining !== null) {
+                status += '<div class="rw-muted mt-1">' + (u.remaining > 0 ? 'sisa ' + duration(u.remaining) + ' online' : '<span class="text-danger">waktu habis</span>') + '</div>';
+            }
             html += '<tr data-id="' + esc(u.id) + '">' +
-                '<td><strong>' + esc(u.name) + '</strong></td>' +
+                '<td><strong>' + esc(u.name) + '</strong>' + (u.guest_of ? ' <span class="bcl-pill is-accent">Tamu</span>' : '') + '</td>' +
                 '<td>' + esc(u.server) + '</td>' +
-                '<td>' + (u.room_name ? esc(u.room_name) + (u.room_linked ? '' : ' <span class="rw-muted" title="Cocok dari nama">(otomatis)</span>') : '<span class="rw-muted">-</span>') + '</td>' +
+                '<td>' + (u.room_name ? esc(u.room_name) + (u.guest_of ? ' <span class="rw-muted">(tamu)</span>' : (u.room_linked ? '' : ' <span class="rw-muted" title="Cocok dari nama">(otomatis)</span>')) : '<span class="rw-muted">-</span>') + '</td>' +
                 '<td><span class="rw-pass" data-pass="' + esc(u.password) + '">••••••</span> <a href="#" class="rw-muted js-show-pass">lihat</a></td>' +
                 '<td>' + esc(u.profile) + '<div class="rw-muted">' + esc(speedLabel(u.rate_limit)) + '</div></td>' +
                 '<td>' + status + '</td>' +
@@ -460,9 +507,11 @@ $(function () {
                 '<td>' + esc(u.comment) + '</td>' +
                 '<td class="text-right rw-actions">' +
                     '<button class="btn btn-sm btn-primary js-user-edit">Ubah</button> ' +
+                    '<button class="btn btn-sm btn-outline-warning js-user-kick" title="Putus semua perangkat dan hapus login otomatis, jatah perangkat kosong lagi">Reset Perangkat</button> ' +
+                    (u.guest_of ? '<button class="btn btn-sm btn-outline-danger js-guest-remove">Hapus</button> '
+                                : '<button class="btn btn-sm btn-outline-info js-guest-add">Akses Tamu</button> ') +
                     (u.disabled ? '<button class="btn btn-sm btn-success js-user-toggle" data-disabled="0">Aktifkan</button> '
                                 : '<button class="btn btn-sm btn-outline-danger js-user-toggle" data-disabled="1">Nonaktifkan</button> ') +
-                    (u.online ? '<button class="btn btn-sm btn-outline-warning js-user-kick">Putuskan</button> ' : '') +
                     '<button class="btn btn-sm btn-outline-success js-user-share">Kirim WA</button>' +
                 '</td></tr>';
         });
@@ -535,15 +584,57 @@ $(function () {
     });
     $('#users_body').on('click', '.js-user-kick', function () {
         var u = userById($(this).closest('tr').data('id')), $btn = $(this);
-        confirmBox('Putuskan perangkat ' + u.name + '?', u.online + ' perangkat akan diputus. Mereka bisa login lagi dengan password yang sama.',
+        confirmBox('Reset perangkat ' + u.name + '?', 'Semua perangkat (' + u.online + ' online) diputus dan login otomatisnya dihapus, jadi jatah perangkat kosong lagi. Password tidak berubah; setiap perangkat harus memasukkan username/password lagi.',
             function () { post(URL.userKick, { name: u.name }, $btn, loadUsers); }, true);
     });
+    // "2/3 perangkat": open Sedang Online filtered on this user, to disconnect one device only
+    $('#users_body').on('click', '.js-devices', function (e) {
+        e.preventDefault();
+        var u = userById($(this).closest('tr').data('id'));
+        $('#active_search').val(u.name);
+        state.loaded.active = true;
+        $('a[href="#tab_active"]').tab('show');
+        loadActive();
+    });
+    function wifiText(name, password, roomName, extra) {
+        return 'Info WiFi' + (roomName ? ' kamar ' + roomName : '') + '\n' +
+            (KOS_SSID ? 'WiFi: ' + KOS_SSID + '\n' : '') +
+            'Username: ' + name + '\nPassword: ' + (password || '-') + (extra ? '\n' + extra : '');
+    }
+    function shareWa(text) { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
     $('#users_body').on('click', '.js-user-share', function () {
         var u = userById($(this).closest('tr').data('id'));
-        var text = 'Info WiFi' + (u.room_name ? ' kamar ' + u.room_name : '') + '\n' +
-            (KOS_SSID ? 'WiFi: ' + KOS_SSID + '\n' : '') +
-            'Username: ' + u.name + '\nPassword: ' + (u.password || '-');
-        window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+        shareWa(wifiText(u.name, u.password, u.room_name, u.guest_of ? 'Akses tamu, berlaku ' + (u.remaining ? duration(u.remaining) : '-') + ' online.' : ''));
+    });
+
+    // ------------------------------------------------------------ guest access
+    $('#users_body').on('click', '.js-guest-add', function () {
+        var u = userById($(this).closest('tr').data('id'));
+        $('#form_guest')[0].reset();
+        $('#guest_base_id').val(u.id);
+        $('#guest_title').text('Akses Tamu ' + (u.room_name ? 'kamar ' + u.room_name : u.name));
+        $('#guest_info').text('Dibuat user baru ' + u.name + '-tamuN dengan profil ' + u.profile + (u.shared_users ? ' (' + u.shared_users + ' perangkat)' : '') + ', terpisah dari jatah penghuni.');
+        $('#md_guest').modal('show');
+    });
+    $('#form_guest').on('submit', function (e) {
+        e.preventDefault();
+        var days = $('#guest_days').val();
+        post(URL.guest, { id: $('#guest_base_id').val(), days: days, note: $('#guest_note').val() }, $(this).find('[type=submit]'), function (res) {
+            $('#md_guest').modal('hide');
+            loadUsers();
+            var text = wifiText(res.name, res.password, res.room_name, 'Akses tamu, berlaku ' + res.days + ' hari online.');
+            $.confirm({
+                title: 'Akses tamu dibuat',
+                content: 'Username <b>' + esc(res.name) + '</b><br>Password <b class="rw-pass">' + esc(res.password) + '</b><br><span class="rw-muted">Berhenti otomatis setelah ' + res.days + ' hari online.</span>',
+                theme: document.documentElement.classList.contains('theme-dark') ? 'dark' : 'light',
+                buttons: { wa: { text: 'Kirim WA', btnClass: 'btn-green', action: function () { shareWa(text); } }, close: { text: 'Tutup' } }
+            });
+        });
+    });
+    $('#users_body').on('click', '.js-guest-remove', function () {
+        var u = userById($(this).closest('tr').data('id')), $btn = $(this);
+        confirmBox('Hapus akses tamu ' + u.name + '?', 'Perangkat tamu langsung diputus dan user dihapus dari router.',
+            function () { post(URL.guestRemove, { id: u.id }, $btn, loadUsers); }, true);
     });
 
     // ------------------------------------------------------------ profiles
