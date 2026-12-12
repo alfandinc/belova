@@ -48,4 +48,18 @@ return [
         'cacert_path' => env('INSTAGRAM_CACERT_PATH', env('SATUSEHAT_CACERT_PATH')),
     ],
 
+    // MikroTik router (RouterOS API) for the WiFi page in Kos BCL > Pengaturan.
+    // The router only accepts API logins from the server's IP (IP > Services > api > Available From).
+    'mikrotik' => [
+        'host' => env('MIKROTIK_HOST'),
+        'port' => (int) env('MIKROTIK_PORT', 8728),
+        'user' => env('MIKROTIK_USER'),
+        'password' => env('MIKROTIK_PASSWORD'),
+        'timeout' => (int) env('MIKROTIK_TIMEOUT', 5),
+        // SSID shown to kos tenants next to their hotspot username/password.
+        'kos_ssid' => env('MIKROTIK_KOS_SSID'),
+        // On "Proses Keluar": give the room's hotspot user a new password and disconnect its devices.
+        'reset_on_checkout' => (bool) env('MIKROTIK_RESET_ON_CHECKOUT', true),
+    ],
+
 ];

@@ -16,6 +16,7 @@ class RoomWifi extends Model
     protected $fillable = [
         'room_id',
         'ssid',
+        'hotspot_user',
         'password',
         'notes',
         'active',

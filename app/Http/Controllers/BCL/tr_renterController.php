@@ -709,6 +709,11 @@ class tr_renterController extends Controller
             return $this->respondJson($request, $th->getMessage(), 422);
         }
 
+        // After the checkout is saved: new hotspot password for the room so the tenant who left is cut off.
+        if ($wifiNote = app(\App\Services\Mikrotik\MikrotikService::class)->resetRoomAfterCheckout($trx, $keluar)) {
+            $summary[] = $wifiNote;
+        }
+
         return $this->respondJson($request, optional($trx->renter)->nama . ' keluar dari kamar ' . optional($trx->room)->room_name . ($summary ? ' (' . implode(', ', $summary) . ')' : '') . '.');
     }
 

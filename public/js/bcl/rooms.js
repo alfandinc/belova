@@ -339,7 +339,7 @@
         });
         $.getJSON(url('wifi', room.id)).done(function (res) {
             var wifi = res.wifi;
-            $('#room_wifi').html(wifi ? 'SSID <strong>' + esc(wifi.ssid) + '</strong> · Password <strong>' + esc(wifi.password || '-') + '</strong>' : 'Belum ada WiFi aktif.');
+            $('#room_wifi').html(wifi ? 'SSID <strong>' + esc(wifi.ssid) + '</strong>' + (wifi.hotspot_user ? ' · User <strong>' + esc(wifi.hotspot_user) + '</strong>' : '') + ' · Password <strong>' + esc(wifi.password || '-') + '</strong>' : 'Belum ada WiFi aktif.');
         });
     }
 

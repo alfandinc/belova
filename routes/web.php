@@ -644,6 +644,25 @@ Route::prefix('bcl')->middleware(['auth', 'role:Kos|Admin'])->group(function () 
     Route::post('/wifi/update/{id}', [RoomWifiController::class, 'update'])->name('bcl.roomwifi.update');
     Route::post('/wifi/delete/{id}', [RoomWifiController::class, 'destroy'])->name('bcl.roomwifi.delete');
 
+    // Router WiFi (MikroTik): hotspot users, speed profiles, online devices, queues, SSID, log
+    Route::get('/pengaturan/router-wifi', [\App\Http\Controllers\BCL\RouterWifiController::class, 'index'])->name('bcl.router.index');
+    Route::prefix('router-wifi')->name('bcl.router.')->controller(\App\Http\Controllers\BCL\RouterWifiController::class)->group(function () {
+        Route::get('/status', 'status')->name('status');
+        Route::get('/users', 'users')->name('users');
+        Route::post('/users/save', 'saveUser')->name('users.save');
+        Route::post('/users/toggle', 'toggleUser')->name('users.toggle');
+        Route::post('/users/kick', 'kickUser')->name('users.kick');
+        Route::get('/profiles', 'profiles')->name('profiles');
+        Route::post('/profiles/save', 'saveProfile')->name('profiles.save');
+        Route::get('/active', 'active')->name('active');
+        Route::post('/active/remove', 'removeActive')->name('active.remove');
+        Route::get('/queues', 'queues')->name('queues');
+        Route::post('/queues/save', 'saveQueue')->name('queues.save');
+        Route::get('/ssid', 'ssid')->name('ssid');
+        Route::post('/ssid/save', 'saveSsid')->name('ssid.save');
+        Route::get('/logs', 'logs')->name('logs');
+    });
+
     Route::get('/pengaturan/template-chat', [ChatTemplateController::class, 'index'])->name('bcl.chat_template.index');
     Route::get('/chat-template/data', [ChatTemplateController::class, 'data'])->name('bcl.chat_template.data');
     Route::post('/chat-template/store', [ChatTemplateController::class, 'store'])->name('bcl.chat_template.store');

@@ -10,6 +10,7 @@
             ['label' => 'Daftar Harga', 'icon' => 'dollar-sign', 'route' => 'bcl.pricelist.index'],
             ['label' => 'Kategori & Foto', 'icon' => 'folder', 'route' => 'bcl.category.index'],
             ['label' => 'WiFi Kamar', 'icon' => 'wifi', 'route' => 'bcl.roomwifi.index'],
+            ['label' => 'Router WiFi', 'icon' => 'radio', 'route' => 'bcl.router.index'],
             ['label' => 'Template Chat', 'icon' => 'message-circle', 'route' => 'bcl.chat_template.index'],
             ['label' => 'Log Aktivitas', 'icon' => 'shield', 'route' => 'bcl.audit', 'can' => 'bcl-supervise'],
         ],
