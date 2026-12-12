@@ -224,6 +224,27 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
     </div>
 </div>
 
+{{-- ===================================================== modal: WhatsApp preview --}}
+<div class="modal fade" id="md_wa" tabindex="-1" role="dialog" aria-hidden="true" style="z-index: 1060;">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title m-0">Preview Pesan WhatsApp</h6>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="rw-muted mb-2">Kepada: <strong id="wa_to"></strong>. Pesan bisa diedit sebelum dikirim.</p>
+                <textarea class="form-control" id="wa_text" rows="18" style="font-size: 13px;"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="wa_copy">Salin</button>
+                <button type="button" class="btn btn-success btn-sm" id="wa_send">Kirim WA</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- ===================================================== modal: bulk password --}}
 <div class="modal fade" id="md_bulk" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
@@ -465,6 +486,7 @@ $(function () {
             '- Untuk HP, laptop, dan perangkat pribadi, kami rekomendasikan menggunakan WiFi ' + ssid + ' agar kecepatan internet lebih optimal.',
             '- Maksimal 3 perangkat per kamar.',
             '- TV di kamar memakai WiFi ' + (TV_SSID || 'BCLSquare') + ' dan disambungkan oleh pengelola. Jika TV tidak tersambung, silakan hubungi pengelola.',
+            '- Untuk koneksi internet yang lebih stabil, tersedia pemasangan jaringan kabel LAN dengan biaya Rp 50.000/bulan (belum termasuk jasa pemasangan). Info lebih lanjut silakan hubungi admin.',
             '- Mohon tidak membagikan password ke orang lain. Untuk teman yang berkunjung, hubungi pengelola untuk akses tamu.',
             '',
             'Terima kasih.',
@@ -704,7 +726,26 @@ $(function () {
             (KOS_SSID ? 'WiFi: ' + KOS_SSID + '\n' : '') +
             'Username: ' + name + '\nPassword: ' + (password || '-') + (extra ? '\n' + extra : '');
     }
-    function shareWa(text) { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank'); }
+    // Every WhatsApp message is shown (and can be edited) in a preview first
+    var waPending = null;
+    function shareWa(text, phone, onSent) {
+        waPending = { phone: waPhone(phone), onSent: onSent };
+        $('#wa_text').val(text);
+        $('#wa_to').text(waPending.phone ? '+' + waPending.phone : 'pilih kontak di WhatsApp');
+        $('#md_wa').modal('show');
+    }
+    $('#wa_send').on('click', function () {
+        if (!waPending) return;
+        window.open('https://wa.me/' + waPending.phone + '?text=' + encodeURIComponent($('#wa_text').val()), '_blank');
+        if (waPending.onSent) waPending.onSent();
+        $('#md_wa').modal('hide');
+    });
+    $('#wa_copy').on('click', function () {
+        var text = $('#wa_text').val();
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(function () { bclToast('Pesan disalin.'); }, function () { fallbackCopy(text); bclToast('Pesan disalin.'); });
+        } else { fallbackCopy(text); bclToast('Pesan disalin.'); }
+    });
     $('#users_body').on('click', '.js-user-share', function () {
         var u = userById($(this).closest('tr').data('id'));
         if (u.guest_of) {
@@ -779,9 +820,10 @@ $(function () {
         $('#md_bulk_result').modal('show');
     }
     $('#bulk_result_body').on('click', '.js-bulk-wa', function () {
-        var r = bulkResults[$(this).data('i')];
-        window.open('https://wa.me/' + waPhone(r.phone) + '?text=' + encodeURIComponent(announcement(r)), '_blank');
-        $(this).removeClass('btn-outline-success').addClass('btn-success').text('Terkirim ✓');
+        var r = bulkResults[$(this).data('i')], $btn = $(this);
+        shareWa(announcement(r), r.phone, function () {
+            $btn.removeClass('btn-outline-success').addClass('btn-success').text('Terkirim ✓');
+        });
     });
     $('#bulk_copy').on('click', function () {
         var text = bulkResults.map(function (r) { return (r.room_name || '-') + '\t' + r.name + '\t' + r.password + '\t' + (r.tenant || ''); }).join('\n');
