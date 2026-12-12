@@ -174,6 +174,71 @@ class RouterWifiController extends Controller
         });
     }
 
+    /**
+     * New random password for many hotspot users at once (e.g. every kos room), optionally disconnecting all
+     * their devices and saved logins so each user starts again at 0/N devices. Returns the new passwords with
+     * the current tenant of each room, to hand out by WhatsApp.
+     */
+    public function bulkPassword(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:300',
+            'ids.*' => 'string|max:20',
+            'kick' => 'nullable|boolean',
+        ]);
+
+        return $this->run(function () use ($data) {
+            $users = collect($this->router->hotspotUsers())->keyBy('id');
+            $rooms = $this->router->roomsByHotspotUser();
+            $tenants = $this->router->currentTenants();
+            $kick = ! empty($data['kick']);
+            $results = [];
+            $failed = [];
+
+            foreach (array_unique($data['ids']) as $id) {
+                $user = $users[$id] ?? null;
+                if (! $user || MikrotikService::guestBase($user['name']) !== null) {
+                    continue; // guest accesses keep their own password
+                }
+                $room = $rooms[mb_strtolower($user['name'])] ?? null;
+                try {
+                    $password = MikrotikService::generatePassword();
+                    $this->router->setHotspotUser($user['id'], ['password' => $password]);
+                    $kicked = $kick ? $this->router->kickHotspotUser($user['name']) : 0;
+                    if (! $kick) {
+                        $this->router->clearCookies($user['name']);
+                    }
+                    if ($room) {
+                        $this->router->syncRoomWifi((int) $room['id'], $user['name'], $password, $user['server']);
+                    }
+                    $tenant = $room ? ($tenants[$room['id']] ?? null) : null;
+                    $results[] = [
+                        'name' => $user['name'],
+                        'password' => $password,
+                        'room_name' => $room['name'] ?? null,
+                        'tenant' => $tenant['nama'] ?? null,
+                        'phone' => $tenant['phone'] ?? null,
+                        'kicked' => $kicked,
+                    ];
+                } catch (MikrotikException $e) {
+                    $failed[] = $user['name'] . ' (' . $e->getMessage() . ')';
+                }
+            }
+
+            usort($results, fn ($a, $b) => strnatcasecmp($a['room_name'] ?? $a['name'], $b['room_name'] ?? $b['name']));
+            $this->router->log('bulk_password', 'hotspot:massal',
+                'Ganti password massal ' . count($results) . ' user' . ($kick ? ' + reset perangkat (' . array_sum(array_column($results, 'kicked')) . ' diputus)' : '')
+                . ($failed ? '; gagal: ' . implode(', ', $failed) : ''),
+                ['users' => array_column($results, 'name'), 'failed' => $failed], ! $failed);
+
+            return [
+                'message' => count($results) . ' password diganti' . ($failed ? ', ' . count($failed) . ' gagal' : '') . '.',
+                'results' => $results,
+                'failed' => $failed,
+            ];
+        });
+    }
+
     /** Temporary access for a visitor: own device quota, stopped by the router after N days online. */
     public function addGuest(Request $request)
     {

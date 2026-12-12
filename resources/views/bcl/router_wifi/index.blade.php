@@ -63,7 +63,8 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
                     <select class="form-control form-control-sm" id="users_server"><option value="">Semua server</option></select>
                     <input type="search" class="form-control form-control-sm" id="users_search" placeholder="Cari user / kamar / komentar">
                     <button class="btn btn-sm btn-outline-secondary" data-reload="users"><i data-feather="refresh-cw" class="icon-xs"></i> Muat ulang</button>
-                    <button class="btn btn-sm btn-primary ml-auto" id="btn_user_add"><i data-feather="plus" class="icon-xs"></i> Tambah User</button>
+                    <button class="btn btn-sm btn-outline-danger ml-auto" id="btn_bulk"><i data-feather="key" class="icon-xs"></i> Ganti Password Massal</button>
+                    <button class="btn btn-sm btn-primary" id="btn_user_add"><i data-feather="plus" class="icon-xs"></i> Tambah User</button>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-sm table-hover rw-table mb-0">
@@ -223,6 +224,68 @@ MIKROTIK_KOS_SSID=   (nama WiFi kos, opsional)</pre>
     </div>
 </div>
 
+{{-- ===================================================== modal: bulk password --}}
+<div class="modal fade" id="md_bulk" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <form class="modal-content" id="form_bulk">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title m-0">Ganti Password Massal</h6>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="rw-toolbar">
+                    <select class="form-control form-control-sm" id="bulk_server"></select>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bulk_all">Pilih semua</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bulk_rooms">Hanya kamar kos</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="bulk_none">Kosongkan</button>
+                    <span class="rw-muted ml-auto" id="bulk_count"></span>
+                </div>
+                <div class="table-responsive" style="max-height: 50vh; overflow-y: auto;">
+                    <table class="table table-sm table-hover rw-table mb-0">
+                        <thead><tr><th style="width:30px"></th><th>User</th><th>Kamar</th><th>Profil</th><th>Perangkat</th><th>Komentar</th></tr></thead>
+                        <tbody id="bulk_body"></tbody>
+                    </table>
+                </div>
+                <div class="form-check mt-3">
+                    <input type="checkbox" class="form-check-input" id="bulk_kick" checked>
+                    <label class="form-check-label" for="bulk_kick">Reset perangkat: putus semua perangkat dan hapus login otomatis (jadi 0/3)</label>
+                </div>
+                <p class="rw-muted mb-0 mt-2">Akses tamu (…-tamuN) tidak ikut diganti. Setelah disimpan, semua penghuni yang dipilih harus login dengan password baru.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-danger btn-sm">Ganti Password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="md_bulk_result" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-light">
+                <h6 class="modal-title m-0">Password Baru</h6>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-warning py-2">Simpan atau bagikan daftar ini sekarang. Password juga tersimpan di WiFi Kamar dan tombol "lihat" di tab User Hotspot.</div>
+                <div id="bulk_failed" class="alert alert-danger py-2 d-none"></div>
+                <div class="table-responsive" style="max-height: 55vh; overflow-y: auto;" id="bulk_print_area">
+                    <table class="table table-sm table-hover rw-table mb-0">
+                        <thead><tr><th>Kamar</th><th>Username</th><th>Password baru</th><th>Penghuni</th><th class="text-right no-print">Aksi</th></tr></thead>
+                        <tbody id="bulk_result_body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="bulk_copy">Salin Semua</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="bulk_print">Cetak</button>
+                <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal">Selesai</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 {{-- ===================================================== modal: guest access --}}
 <div class="modal fade" id="md_guest" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-sm" role="document">
@@ -362,6 +425,7 @@ $(function () {
         userSave: @json(route('bcl.router.users.save')),
         userToggle: @json(route('bcl.router.users.toggle')),
         userKick: @json(route('bcl.router.users.kick')),
+        bulk: @json(route('bcl.router.users.bulk')),
         guest: @json(route('bcl.router.users.guest')),
         guestRemove: @json(route('bcl.router.users.guest.remove')),
         profiles: @json(route('bcl.router.profiles')),
@@ -611,6 +675,99 @@ $(function () {
     $('#users_body').on('click', '.js-user-share', function () {
         var u = userById($(this).closest('tr').data('id'));
         shareWa(wifiText(u.name, u.password, u.room_name, u.guest_of ? 'Akses tamu, berlaku ' + (u.remaining ? duration(u.remaining) : '-') + ' online.' : ''));
+    });
+
+    // ------------------------------------------------------------ bulk password
+    function bulkCandidates() {
+        var server = $('#bulk_server').val();
+        return state.users.filter(function (u) { return !u.guest_of && (!server || u.server === server); });
+    }
+    function renderBulk(mode) {
+        var html = '';
+        bulkCandidates().forEach(function (u) {
+            var checked = mode === 'all' || (mode === 'rooms' && !!u.room_name);
+            html += '<tr><td><input type="checkbox" class="js-bulk-pick" value="' + esc(u.id) + '"' + (checked ? ' checked' : '') + '></td>' +
+                '<td><strong>' + esc(u.name) + '</strong></td><td>' + esc(u.room_name || '-') + '</td><td>' + esc(u.profile) + '</td>' +
+                '<td>' + u.online + (u.shared_users ? '/' + u.shared_users : '') + '</td><td class="rw-muted">' + esc(u.comment) + '</td></tr>';
+        });
+        $('#bulk_body').html(html || emptyRow(6, 'Tidak ada user.'));
+        countBulk();
+    }
+    function countBulk() { $('#bulk_count').text($('.js-bulk-pick:checked').length + ' dipilih'); }
+    $('#btn_bulk').on('click', function () {
+        var opts = '';
+        state.servers.forEach(function (s) { opts += '<option value="' + esc(s.name) + '">' + esc(s.name) + (s.interface ? ' (' + esc(s.interface) + ')' : '') + '</option>'; });
+        $('#bulk_server').html(opts + '<option value="">Semua server</option>');
+        $('#bulk_kick').prop('checked', true);
+        renderBulk('rooms');
+        $('#md_bulk').modal('show');
+    });
+    $('#bulk_server').on('change', function () { renderBulk('rooms'); });
+    $('#bulk_all').on('click', function () { renderBulk('all'); });
+    $('#bulk_rooms').on('click', function () { renderBulk('rooms'); });
+    $('#bulk_none').on('click', function () { renderBulk('none'); });
+    $('#bulk_body').on('change', '.js-bulk-pick', countBulk);
+    $('#form_bulk').on('submit', function (e) {
+        e.preventDefault();
+        var ids = $('.js-bulk-pick:checked').map(function () { return this.value; }).get();
+        if (!ids.length) { bclToast('Pilih minimal 1 user.', 'error'); return; }
+        var kick = $('#bulk_kick').is(':checked'), $btn = $(this).find('[type=submit]');
+        confirmBox('Ganti password ' + ids.length + ' user?',
+            'Password lama tidak berlaku lagi' + (kick ? ' dan semua perangkat langsung terputus' : '') + '. Bagikan password baru ke setiap penghuni setelah ini.',
+            function () {
+                $btn.prop('disabled', true).text('Memproses...');
+                $.post(URL.bulk, { ids: ids, kick: kick ? 1 : 0 })
+                    .done(function (res) {
+                        $('#md_bulk').modal('hide');
+                        bclToast(res.message);
+                        showBulkResult(res);
+                        loadUsers();
+                    })
+                    .fail(function (xhr) { bclToast(errMsg(xhr), 'error'); })
+                    .always(function () { $btn.prop('disabled', false).text('Ganti Password'); });
+            }, true);
+    });
+    var bulkResults = [];
+    function waPhone(p) { p = String(p || '').replace(/\D/g, ''); return p ? p.replace(/^0/, '62') : ''; }
+    function showBulkResult(res) {
+        bulkResults = res.results || [];
+        $('#bulk_failed').toggleClass('d-none', !(res.failed || []).length).text('Gagal: ' + (res.failed || []).join(', '));
+        var html = '';
+        bulkResults.forEach(function (r, i) {
+            html += '<tr><td>' + esc(r.room_name || '-') + '</td><td><strong>' + esc(r.name) + '</strong></td><td class="rw-pass">' + esc(r.password) + '</td>' +
+                '<td>' + esc(r.tenant || '-') + (r.phone ? '<div class="rw-muted">' + esc(r.phone) + '</div>' : '') + '</td>' +
+                '<td class="text-right no-print"><button class="btn btn-sm btn-outline-success js-bulk-wa" data-i="' + i + '">Kirim WA' + (r.phone ? '' : ' (pilih kontak)') + '</button></td></tr>';
+        });
+        $('#bulk_result_body').html(html || emptyRow(5, 'Tidak ada password yang diganti.'));
+        $('#md_bulk_result').modal('show');
+    }
+    $('#bulk_result_body').on('click', '.js-bulk-wa', function () {
+        var r = bulkResults[$(this).data('i')];
+        var text = (r.tenant ? 'Halo ' + r.tenant + ', ' : '') + 'password WiFi kamar ' + (r.room_name || r.name) + ' sudah diganti.\n' +
+            (KOS_SSID ? 'WiFi: ' + KOS_SSID + '\n' : '') + 'Username: ' + r.name + '\nPassword: ' + r.password;
+        var phone = waPhone(r.phone);
+        window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank');
+        $(this).removeClass('btn-outline-success').addClass('btn-success').text('Terkirim ✓');
+    });
+    $('#bulk_copy').on('click', function () {
+        var text = bulkResults.map(function (r) { return (r.room_name || '-') + '\t' + r.name + '\t' + r.password + '\t' + (r.tenant || ''); }).join('\n');
+        var done = function () { bclToast('Daftar password disalin.'); };
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+        } else { fallbackCopy(text); done(); }
+    });
+    function fallbackCopy(text) {
+        var $t = $('<textarea>').val(text).css({ position: 'fixed', left: '-9999px' }).appendTo('body');
+        $t[0].select(); try { document.execCommand('copy'); } catch (e) {} $t.remove();
+    }
+    $('#bulk_print').on('click', function () {
+        var rows = bulkResults.map(function (r) { return '<tr><td>' + esc(r.room_name || '-') + '</td><td>' + esc(r.name) + '</td><td style="font-family:monospace;font-size:15px">' + esc(r.password) + '</td><td>' + esc(r.tenant || '') + '</td></tr>'; }).join('');
+        var w = window.open('', '_blank');
+        if (!w) { bclToast('Popup diblokir browser.', 'error'); return; }
+        w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Password WiFi Kamar</title><style>body{font-family:sans-serif;padding:16px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #999;padding:6px 8px;text-align:left}</style></head><body>' +
+            '<h3>Password WiFi Kamar' + (KOS_SSID ? ' – ' + esc(KOS_SSID) : '') + '</h3><p>' + new Date().toLocaleString('id-ID') + '</p>' +
+            '<table><thead><tr><th>Kamar</th><th>Username</th><th>Password</th><th>Penghuni</th></tr></thead><tbody>' + rows + '</tbody></table></body></html>');
+        w.document.close(); w.focus(); w.print();
     });
 
     // ------------------------------------------------------------ guest access

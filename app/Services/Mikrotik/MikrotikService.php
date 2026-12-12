@@ -414,6 +414,32 @@ class MikrotikService
         return $map;
     }
 
+    /**
+     * Who lives in each room now: started, not cancelled, not checked out. Overstays still count, but
+     * old rentals never marked "keluar" (ended over a month ago) are ignored.
+     *
+     * @return array<int, array{nama: string, phone: ?string}> keyed by room id
+     */
+    public function currentTenants(): array
+    {
+        $today = Carbon::today();
+        $map = [];
+        tr_renter::with('renter:id,nama,phone')
+            ->whereNull('cancelled_at')
+            ->whereNull('checked_out_at')
+            ->whereDate('tgl_mulai', '<=', $today->format('Y-m-d'))
+            ->whereDate('tgl_selesai', '>=', $today->copy()->subDays(31)->format('Y-m-d'))
+            ->orderBy('tgl_mulai')
+            ->get(['id', 'room_id', 'id_renter', 'tgl_mulai'])
+            ->each(function ($trx) use (&$map) {
+                if ($trx->renter) {
+                    $map[$trx->room_id] = ['nama' => $trx->renter->nama, 'phone' => $trx->renter->phone];
+                }
+            });
+
+        return $map;
+    }
+
     public function hotspotUserForRoom(Rooms $room): string
     {
         $linked = RoomWifi::where('room_id', $room->id)->whereNotNull('hotspot_user')->where('hotspot_user', '!=', '')->latest('id')->value('hotspot_user');
