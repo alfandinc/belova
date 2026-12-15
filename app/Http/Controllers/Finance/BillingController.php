@@ -6400,7 +6400,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     $action .= ' <a href="'.route('finance.invoice.print-nota-v2', $visitation->invoice->id).'" class="btn btn-sm btn-warning ml-1" target="_blank">Cetak Nota v2</a>';
 
                     // Paid invoice: start a retur straight from this row (opens the Retur modal on this invoice).
-                    if (!empty($visitation->invoice->payment_method) && (int) ($visitation->invoice->items_count ?? 1) > 0) {
+                    // Not when every item is already returned (or waiting in a pending retur): only Batal Retur then.
+                    $sisaBisaRetur = (float) ($visitation->invoice->items_qty_total ?? 1) - (float) ($visitation->invoice->retur_held_qty ?? 0);
+                    if (!empty($visitation->invoice->payment_method) && (int) ($visitation->invoice->items_count ?? 1) > 0 && $sisaBisaRetur > 0.0001) {
                         $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-danger btn-retur-from-row" data-invoice-id="'.$visitation->invoice->id.'" title="Retur"><i class="fas fa-undo-alt mr-1" aria-hidden="true"></i>Retur</button>';
                     }
 
@@ -6539,7 +6541,14 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     ])
                     ->with(['piutangs'])
                     ->withCount('returPembelianItems as returned_items_count')
-                    ->withCount('items as items_count');
+                    ->withCount('items as items_count')
+                    // what is still returnable: sold qty minus qty held by pending / approved returs
+                    ->withSum('items as items_qty_total', 'quantity')
+                    ->selectRaw("(SELECT COALESCE(SUM(ri.quantity_returned), 0)
+                        FROM finance_retur_pembelian_items ri
+                        JOIN finance_retur_pembelian r ON r.id = ri.retur_pembelian_id
+                        WHERE r.invoice_id = finance_invoices.id AND r.deleted_at IS NULL
+                          AND r.status IN ('pending', 'approved')) as retur_held_qty");
             },
         ];
 
