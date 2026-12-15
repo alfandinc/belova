@@ -4160,7 +4160,8 @@ $('#saveAllChangesBtn').on('click', function() {
             }
 
             // Sync modal values into hidden fields used by calculateTotals() + backend payload
-            $('#amount_paid').val(isPiutangLikeMethod(method) ? '0' : ($('#modal_amount_paid').val() || '0'));
+            // Piutang = nothing received now. Insurance keeps what was typed (part paid now, the rest waits as piutang).
+            $('#amount_paid').val(method === 'piutang' ? '0' : ($('#modal_amount_paid').val() || '0'));
             $('#payment_method').val(method || 'cash');
             $('#paymentModal').modal('hide');
             updatePaymentActionButtons($('#payment_method').val() || 'cash');
