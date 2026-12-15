@@ -24,6 +24,7 @@ class KartuStokController extends Controller
         'invoice_return' => ['finance.invoice.print', 'iframe'],
         'faktur_pembelian' => ['erm.fakturbeli.print', 'iframe'],
         'retur_pembelian' => ['finance.retur-pembelian.print', 'iframe'],
+        'retur_pembelian_batal' => ['finance.retur-pembelian.print', 'iframe'],
         'mutasi_gudang' => ['erm.mutasi-gudang.print', 'iframe'],
         'mutasi_stok' => ['erm.mutasi-stok.print', 'iframe'],
         'mutasi_stok_cancel' => ['erm.mutasi-stok.print', 'iframe'],
@@ -38,6 +39,7 @@ class KartuStokController extends Controller
         'mutasi_stok' => ['erm_mutasi_stok', 'nomor_mutasi', ''],
         'mutasi_stok_cancel' => ['erm_mutasi_stok', 'nomor_mutasi', 'BATAL-'],
         'retur_pembelian' => ['finance_retur_pembelian', 'retur_number', ''],
+        'retur_pembelian_batal' => ['finance_retur_pembelian', 'retur_number', 'BATAL-'],
         'retur' => ['erm_fakturretur', 'no_retur', ''],
     ];
 

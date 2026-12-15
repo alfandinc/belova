@@ -179,6 +179,20 @@
                                     <option value="">Semua Status</option>
                                 </select>
                             </div>
+                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
+                                <select id="filter-cara-bayar" class="form-control form-control-sm w-100" title="Cara bayar: dari metode invoice dan uang yang diterima (pelunasan piutang / item tambahan ikut)">
+                                    <option value="">Semua Pembayaran</option>
+                                    <option value="tunai">Tunai</option>
+                                    <option value="non_tunai">Non Tunai (semua)</option>
+                                    <optgroup label="Non Tunai">
+                                        @foreach (\App\Models\Finance\Invoice::PAYMENT_METHODS as $key => $label)
+                                            @if (in_array($key, \App\Http\Controllers\Finance\BillingController::nonTunaiMethods(), true))
+                                                <option value="{{ $key }}">{{ $label }}</option>
+                                            @endif
+                                        @endforeach
+                                    </optgroup>
+                                </select>
+                            </div>
                             @hasanyrole('Admin|Finance|Manager|Head Manager')
                             <button type="button" id="btn-download-invoice" class="btn btn-sm btn-primary" title="Rekap penjualan / invoice: pilih filter, lihat preview, lalu download">
                                 <i class="fas fa-file-download mr-1"></i> Download Invoice
@@ -280,6 +294,7 @@
 @endhasanyrole
 @role('Admin')
     @include('finance.billing.partials.modal-admin-edit-invoice')
+    @include('finance.billing.partials.modal-tambah-item-lunas')
 @endrole
 @endsection
 
@@ -295,6 +310,7 @@
         var dokterId = '';
         var klinikId = '';
        var statusFilter = 'belum';
+        var caraBayar = ''; // '', tunai, non_tunai or one non-cash method
 
         var billingTableUmum = null;
         var billingTableAsuransi = null;
@@ -428,6 +444,12 @@
            reloadBillingTables(true);
            fetchTabCounts();
        });
+
+        // Cara bayar (Tunai / Non Tunai / one method): only the list and its stats, the tab badges stay to-do counts
+        $('#filter-cara-bayar').on('change', function() {
+            caraBayar = $(this).val() || '';
+            reloadBillingTables(true);
+        });
         
         function formatRupiah(n) {
             return 'Rp ' + Number(n).toLocaleString('id-ID', {minimumFractionDigits:0, maximumFractionDigits:0});
@@ -530,6 +552,7 @@
                     d.klinik_id = klinikId;
                     d.status_filter = statusFilter;
                     d.metode_group = metodeGroup;
+                    d.cara_bayar = caraBayar;
                     if (pageOnly) d.page_only = 1;
                     pageOnly = false;
                 }
@@ -837,6 +860,15 @@
                                     $group.append($printMenu);
                                 }
 
+                                // Correction actions (Batal Retur / Tambah Item / Batal Bayar) on their own line below,
+                                // so the Aksi column stays as wide as before
+                                var $koreksi = $group.find('.btn-batal-retur-from-row, .btn-tambah-item-lunas, .btn-batal-bayar');
+                                if ($koreksi.length) {
+                                    var $koreksiGroup = $('<div class="btn-group btn-group-sm billing-koreksi-group mt-1" role="group" aria-label="Koreksi pembayaran"></div>');
+                                    $koreksi.each(function() { $koreksiGroup.append($(this)); });
+                                    return '<div class="billing-aksi">' + $group.prop('outerHTML') + '<br>' + $koreksiGroup.prop('outerHTML') + '</div>';
+                                }
+
                                 return $group.prop('outerHTML');
                             }
 
@@ -1125,6 +1157,68 @@
             }).then(function (result) {
                 if (result.value) {
                     trashVisitation(id, { confirm_paid: 1, reason: result.value.trim() });
+                }
+            });
+        }
+
+        // Retur approved by mistake: cancel the newest retur of this invoice (dialog lives in the retur modal partial)
+        $(document).on('click', '.btn-batal-retur-from-row', function () {
+            if (typeof window.openReturCancel === 'function') {
+                window.openReturCancel($(this).data('retur-id'), $(this).data('retur-number'), function () { fetchTabCounts(); });
+            }
+        });
+
+        // Admin: void the payment but keep the billing (it can be changed and paid again)
+        $(document).on('click', '.btn-batal-bayar', function () {
+            batalBayar($(this).data('visitation-id'), {});
+        });
+
+        function batalBayar(id, extra) {
+            $.post("{{ url('/finance/billing/visitation/') }}/" + id + "/batal-bayar", $.extend({_token: '{{ csrf_token() }}'}, extra))
+            .done(function (res) {
+                Swal.fire('Pembayaran dibatalkan', res.message, 'success');
+                reloadBillingTables(true);
+                fetchTabCounts();
+            }).fail(function (xhr) {
+                var res = xhr && xhr.responseJSON;
+                if (xhr.status === 409 && res && res.needs_confirm) {
+                    confirmBatalBayar(id, res);
+                    return;
+                }
+                var msg = (res && res.errors && res.errors.reason && res.errors.reason[0]) || (res && res.message) || 'Terjadi kesalahan';
+                Swal.fire('Gagal', msg, 'error');
+            });
+        }
+
+        function confirmBatalBayar(id, info) {
+            var rp = function (v) { return 'Rp ' + Number(v || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 }); };
+            var esc = function (v) { return $('<div>').text(v == null ? '' : String(v)).html(); };
+            var obat = (info.obat || []).map(function (o) { return '<li>' + esc(o.nama) + ' &times; ' + esc(o.qty) + '</li>'; }).join('');
+            var html = '<div style="text-align:left;font-size:.9rem">'
+                + '<p>Invoice <b>' + esc(info.invoice_number) + '</b> (total ' + rp(info.total) + ', dibayar ' + rp(info.amount_paid) + ').</p>'
+                + '<p class="mb-1">Sistem akan:</p><ul style="padding-left:1.2rem">'
+                + '<li>Menghapus <b>' + info.kas_count + '</b> catatan kas (net ' + rp(info.kas_net) + ')</li>'
+                + (info.omset ? '<li>Mengeluarkan invoice dari <b>omset</b> (masuk lagi di tanggal pembayaran baru)</li>' : '')
+                + (info.piutang_count > 0 ? '<li>Menghapus <b>' + info.piutang_count + '</b> data piutang</li>' : '')
+                + (obat ? '<li>Mengembalikan stok:<ul>' + obat + '</ul></li>' : '')
+                + '<li>Status invoice kembali <b>Belum Dibayar</b>, <b>billing tetap ada</b> dan bisa diubah</li>'
+                + '</ul><p class="text-danger mb-1"><b>Uang yang sudah diterima tidak otomatis dikembalikan ke pasien.</b> Setelah ini proses pembayaran lagi dari halaman Billing.</p></div>';
+            Swal.fire({
+                title: 'Batalkan pembayaran?',
+                html: html,
+                icon: 'warning',
+                input: 'textarea',
+                inputPlaceholder: 'Alasan pembatalan (wajib)',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, batalkan pembayaran',
+                confirmButtonColor: '#d33',
+                cancelButtonText: 'Tutup',
+                inputValidator: function (value) {
+                    if (!value || value.trim().length < 5) return 'Alasan minimal 5 karakter';
+                }
+            }).then(function (result) {
+                if (result.value) {
+                    batalBayar(id, { confirm: 1, reason: result.value.trim() });
                 }
             });
         }

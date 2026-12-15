@@ -286,7 +286,8 @@ class ForecastService
             ->whereBetween('tanggal', [$start, $end])
             ->where(function ($q) {
                 $q->where(function ($s) {
-                    $s->where('tipe', 'keluar')->where('ref_type', 'invoice_penjualan');
+                    // a canceled retur penjualan takes its returned stock out again: sold after all
+                    $s->where('tipe', 'keluar')->whereIn('ref_type', ['invoice_penjualan', \App\Models\Finance\ReturPembelian::KARTU_STOK_BATAL]);
                 })->orWhere(function ($s) {
                     // Sales returns: billing edits (invoice_return) and the Finance retur menu (retur_pembelian)
                     $s->where('tipe', 'masuk')->whereIn('ref_type', ['invoice_return', 'retur_pembelian']);

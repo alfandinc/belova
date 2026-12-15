@@ -41,7 +41,7 @@ class ReturPembelianController extends Controller
 
         $returns = ReturPembelian::with(['invoice.visitation.pasien', 'user', 'items'])
             ->select('finance_retur_pembelian.*')
-            ->when(in_array($request->input('status'), [ReturPembelian::STATUS_PENDING, ReturPembelian::STATUS_APPROVED, ReturPembelian::STATUS_REJECTED], true), function ($query) use ($request) {
+            ->when(in_array($request->input('status'), [ReturPembelian::STATUS_PENDING, ReturPembelian::STATUS_APPROVED, ReturPembelian::STATUS_REJECTED, ReturPembelian::STATUS_CANCELED], true), function ($query) use ($request) {
                 $query->where('status', $request->input('status'));
             })
             ->orderBy('created_at', 'desc');
@@ -494,6 +494,197 @@ class ReturPembelianController extends Controller
     }
 
     /**
+     * Cancel an approved retur that was entered by mistake (nothing physically came back, no money left):
+     * every effect of applyApproval is undone. Only the newest approved retur of an invoice, because the
+     * refund of a retur depends on the ones before it.
+     */
+    public function cancel(Request $request, $id)
+    {
+        if (!$this->canApprove()) {
+            return response()->json(['success' => false, 'message' => 'Hanya Admin / Finance yang dapat membatalkan retur.'], 403);
+        }
+
+        $data = $request->validate(['reason' => 'required|string|min:5|max:500'], [
+            'reason.required' => 'Alasan wajib diisi.',
+            'reason.min' => 'Alasan minimal 5 karakter.',
+        ]);
+
+        try {
+            DB::beginTransaction();
+
+            $retur = ReturPembelian::with('items')->lockForUpdate()->findOrFail($id);
+            $this->assertCancelable($retur);
+
+            $invoice = Invoice::whereKey($retur->invoice_id)->lockForUpdate()->first();
+            $oldInvoice = $invoice->only(['status', 'amount_paid', 'shortage_amount', 'retur_amount']);
+
+            // 1) Stock back out of the batches the retur put it in
+            $this->retakeReturStock($retur);
+
+            // 2) Resep farmasi quantities the retur reduced / deleted
+            foreach ($retur->items as $returItem) {
+                $invoiceItem = InvoiceItem::find($returItem->invoice_item_id);
+                if ($invoiceItem && $invoiceItem->billable_type === 'App\Models\ERM\ResepFarmasi' && $invoiceItem->billable_id) {
+                    $resep = ResepFarmasi::withTrashed()->find($invoiceItem->billable_id);
+                    if ($resep && (int) $resep->racikan_ke === 0) {
+                        $this->restoreResepWithoutTouchingInvoice($resep, (float) $returItem->quantity_returned);
+                    }
+                }
+            }
+
+            // 3) The refund never happened: its kas-out row goes. What was not refunded had cancelled debt.
+            $refundRows = \App\Models\Finance\FinanceTransaction::where('invoice_id', $invoice->id)
+                ->where('jenis_transaksi', 'out')
+                ->where(fn ($q) => $q->where('deskripsi', 'No retur: ' . $retur->retur_number)
+                    ->orWhere('deskripsi', 'like', 'No retur: ' . $retur->retur_number . ' |%'))
+                ->get();
+            $refunded = (float) $refundRows->sum('jumlah');
+            $refundRows->each->delete();
+            $debtCancelled = max(0, (float) $retur->total_amount - $refunded);
+
+            // 4) Invoice retur total, piutang and status back
+            DB::table('finance_invoices')->where('id', $invoice->id)->update([
+                'retur_amount' => max(0, (float) $invoice->retur_amount - (float) $retur->total_amount),
+            ]);
+            if ($debtCancelled > 0.005) {
+                $this->restorePiutang($invoice, $debtCancelled);
+            }
+            $invoice->refresh();
+            DB::table('finance_invoices')->where('id', $invoice->id)->update([
+                'status' => $invoice->isLunas() ? 'paid' : ((float) $invoice->amount_paid > 0 ? 'partial' : 'issued'),
+            ]);
+
+            $retur->forceFill([
+                'status' => ReturPembelian::STATUS_CANCELED,
+                'rejected_reason' => 'Dibatalkan oleh ' . (optional(Auth::user())->name ?? '-') . ' (' . now()->format('d/m/Y H:i') . '): ' . trim($data['reason']),
+            ])->save();
+
+            $invoice->refresh();
+            \App\Models\Finance\InvoiceEditLog::create([
+                'invoice_id' => $invoice->id,
+                'user_id' => Auth::id(),
+                'reason' => 'Batal retur ' . $retur->retur_number . ': ' . trim($data['reason']),
+                'old_values' => $oldInvoice + ['total_amount' => (float) $invoice->total_amount, 'kas_retur_dihapus' => $refunded],
+                'new_values' => $invoice->only(['status', 'amount_paid', 'shortage_amount', 'retur_amount', 'total_amount']),
+            ]);
+
+            app(\App\Services\Finance\PasienMembershipStatusService::class)->syncFromInvoice($invoice->id);
+
+            DB::commit();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Retur ' . $retur->retur_number . ' dibatalkan. Stok diambil kembali'
+                    . ($refunded > 0 ? ', kas pengembalian Rp ' . number_format($refunded, 0, ',', '.') . ' dihapus' : '')
+                    . ($debtCancelled > 0.005 ? ', piutang Rp ' . number_format($debtCancelled, 0, ',', '.') . ' dikembalikan' : '')
+                    . '.',
+            ]);
+        } catch (\Exception $e) {
+            DB::rollback();
+
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /** Why an approved retur can't be canceled, as an exception; nothing when it can. */
+    private function assertCancelable(ReturPembelian $retur): void
+    {
+        if ($retur->status !== ReturPembelian::STATUS_APPROVED) {
+            throw new \Exception('Hanya retur yang sudah disetujui yang dapat dibatalkan (status: ' . $retur->status . ').');
+        }
+
+        $newest = ReturPembelian::where('invoice_id', $retur->invoice_id)
+            ->where('status', ReturPembelian::STATUS_APPROVED)
+            ->orderByDesc('approved_at')->orderByDesc('id')
+            ->value('id');
+        if ((int) $newest !== (int) $retur->id) {
+            throw new \Exception('Invoice ini punya retur yang lebih baru. Batalkan retur terbaru dulu.');
+        }
+
+        if (empty(Invoice::whereKey($retur->invoice_id)->value('payment_method'))) {
+            throw new \Exception('Pembayaran invoice ini sudah dibatalkan, retur tidak dapat dibatalkan.');
+        }
+
+        // A fully returned multi-visit paket had its remaining sessions ended; the old total is not kept
+        foreach ($retur->items as $returItem) {
+            $invoiceItem = InvoiceItem::find($returItem->invoice_item_id);
+            if ($invoiceItem && $invoiceItem->billable_type === \App\Models\ERM\RiwayatTindakan::class && $invoiceItem->billable_id
+                && \App\Models\ERM\RiwayatTindakan::whereKey($invoiceItem->billable_id)->whereNotNull('multi_visit_usage_id')->exists()) {
+                throw new \Exception("Retur ini berisi paket multi-kunjungan ({$invoiceItem->name}), tidak dapat dibatalkan otomatis.");
+            }
+        }
+    }
+
+    /** Take out again, batch by batch, the stock the retur put back (kartu stok rows of this retur). */
+    private function retakeReturStock(ReturPembelian $retur): void
+    {
+        $rows = KartuStok::where('ref_type', 'retur_pembelian')
+            ->where('ref_id', $retur->id)
+            ->where('tipe', 'masuk')
+            ->select('obat_id', 'gudang_id', 'batch', DB::raw('SUM(qty) as qty'))
+            ->groupBy('obat_id', 'gudang_id', 'batch')
+            ->get();
+
+        foreach ($rows as $row) {
+            $qty = round((float) $row->qty, 4);
+            if ($qty <= 0) {
+                continue;
+            }
+            try {
+                $this->stokService->kurangiStok(
+                    $row->obat_id,
+                    $row->gudang_id,
+                    $qty,
+                    $row->batch,
+                    ReturPembelian::KARTU_STOK_BATAL,
+                    $retur->id,
+                    "Batal Retur Penjualan - {$retur->retur_number}"
+                );
+            } catch (\Exception $e) {
+                $nama = optional(Obat::withInactive()->find($row->obat_id))->nama ?? "Obat #{$row->obat_id}";
+                $gudang = optional(\App\Models\ERM\Gudang::find($row->gudang_id))->nama ?? "gudang #{$row->gudang_id}";
+                throw new \Exception("Stok {$nama} (batch " . ($row->batch ?: '-') . ") di {$gudang} tidak cukup untuk diambil kembali ({$qty}). "
+                    . 'Kemungkinan sudah terpakai / terjual lagi, jadi retur tidak dapat dibatalkan.');
+            }
+        }
+    }
+
+    /** Reverse of reduceResepWithoutTouchingInvoice (also without the model events). */
+    private function restoreResepWithoutTouchingInvoice(ResepFarmasi $resep, float $quantityReturned): void
+    {
+        ResepFarmasi::withoutEvents(function () use ($resep, $quantityReturned) {
+            if ($resep->trashed()) {
+                // deleted when nothing was left: its quantity field still holds what it was before this retur
+                $resep->restore();
+                return;
+            }
+
+            $resep->jumlah = (float) ($resep->jumlah ?? 0) + $quantityReturned;
+            $resep->total = max(0, ((float) ($resep->harga ?? 0) * (float) $resep->jumlah) - (float) ($resep->diskon ?? 0));
+            $resep->save();
+        });
+    }
+
+    /** Reverse of reducePiutang: the debt the retur had cancelled is owed again. */
+    private function restorePiutang(Invoice $invoice, float $amount): void
+    {
+        $piutang = \App\Models\Finance\Piutang::where('invoice_id', $invoice->id)->orderByDesc('id')->lockForUpdate()->first();
+        if ($piutang) {
+            $paid = (float) ($piutang->paid_amount ?? 0);
+            $piutang->amount = (float) $piutang->amount + $amount;
+            if ($paid + 0.005 < (float) $piutang->amount) {
+                $piutang->payment_status = $paid > 0 ? 'partial' : 'unpaid';
+                $piutang->payment_date = null;
+            }
+            $piutang->save();
+        }
+
+        DB::table('finance_invoices')->where('id', $invoice->id)->update([
+            'shortage_amount' => (float) $invoice->shortage_amount + $amount,
+        ]);
+    }
+
+    /**
      * Unit price the patient actually paid for an invoice item: the item's final amount (after
      * the item discount), adjusted by the invoice-level discount and tax in the same proportion.
      */
@@ -684,6 +875,7 @@ class ReturPembelianController extends Controller
         return response()->json($retur->toArray() + [
             'patient_name' => optional(optional(optional($retur->invoice)->visitation)->pasien)->nama,
             'can_approve' => $retur->isPending() && $this->canApprove(),
+            'can_cancel' => $retur->status === ReturPembelian::STATUS_APPROVED && $this->canApprove(),
         ]);
     }
 

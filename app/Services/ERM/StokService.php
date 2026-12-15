@@ -376,6 +376,21 @@ class StokService {
                     return $r->gudang_id . '|' . $r->batch;
                 });
 
+            // A canceled retur took its stock out again, so that part is no longer returned
+            $retakenByBatal = KartuStok::where('obat_id', $obatId)
+                ->where('tipe', 'keluar')
+                ->where('ref_type', \App\Models\Finance\ReturPembelian::KARTU_STOK_BATAL)
+                ->whereIn('ref_id', DB::table('finance_retur_pembelian')->where('invoice_id', $invoiceId)->select('id'))
+                ->select('gudang_id', 'batch', DB::raw('SUM(qty) as qty'))
+                ->groupBy('gudang_id', 'batch')
+                ->get();
+            foreach ($retakenByBatal as $r) {
+                $key = $r->gudang_id . '|' . $r->batch;
+                if ($returned->has($key)) {
+                    $returned->get($key)->qty = (float) $returned->get($key)->qty - (float) $r->qty;
+                }
+            }
+
             foreach ($sold as $row) {
                 if ($remaining <= 0) {
                     break;

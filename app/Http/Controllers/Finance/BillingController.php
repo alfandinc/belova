@@ -3396,7 +3396,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     ->groupBy('obat_id')
                     ->map(fn ($rows) => $rows->sum(fn ($r) => $r->ref_type === 'invoice_penjualan' ? (float) $r->qty : -(float) $r->qty))
                     ->all();
-                $alreadyReduced = KartuStok::where('ref_type', 'invoice_penjualan')->where('ref_id', $existingInvoice->id)->exists();
+                // net: after Batal Bayar / a voided payment everything went back, so this payment cuts it all again
+                $alreadyReduced = collect($alreadyCutPerObat)->contains(fn ($qty) => $qty > 0.0001);
             }
 
             // --- Stock validation (shared) ---
@@ -5791,6 +5792,377 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         ]);
     }
 
+    /**
+     * Batal Bayar (Admin): void the processed payment of a visit (lunas / piutang / asuransi) but keep its billing,
+     * so items can be changed and the kasir takes the payment again. Same undo as deleting a paid invoice.
+     */
+    public function batalBayarByVisitation(Request $request, $visitation_id)
+    {
+        $user = Auth::user();
+        if (!($user && method_exists($user, 'hasRole') && $user->hasRole('Admin'))) {
+            return response()->json(['message' => 'Hanya Admin yang dapat membatalkan pembayaran.'], 403);
+        }
+
+        \App\Models\ERM\Visitation::findOrFail($visitation_id);
+        $invoice = Invoice::where('visitation_id', $visitation_id)->orderByDesc('id')->first();
+        if (!$invoice || !Invoice::isLockedForVisitation($visitation_id)) {
+            return response()->json(['message' => 'Invoice kunjungan ini belum diproses pembayaran, tidak ada yang dibatalkan.'], 422);
+        }
+
+        $returAktif = \App\Models\Finance\ReturPembelian::where('invoice_id', $invoice->id)
+            ->whereIn('status', [\App\Models\Finance\ReturPembelian::STATUS_PENDING, \App\Models\Finance\ReturPembelian::STATUS_APPROVED])
+            ->exists();
+        if ($returAktif) {
+            return response()->json([
+                'message' => 'Invoice ini punya retur (menunggu / disetujui). Batalkan atau tolak returnya dulu, lalu batalkan pembayaran.',
+            ], 423);
+        }
+
+        if (!$request->boolean('confirm')) {
+            return response()->json(['needs_confirm' => true] + $this->voidSummary($invoice), 409);
+        }
+
+        $data = $request->validate(['reason' => 'required|string|min:5|max:1000'], [
+            'reason.required' => 'Alasan wajib diisi.',
+            'reason.min' => 'Alasan minimal 5 karakter.',
+        ]);
+
+        try {
+            DB::transaction(fn () => $this->voidInvoicePayment($invoice, $data['reason'], 'Batal bayar (billing tetap): '));
+        } catch (\Throwable $e) {
+            Log::error('Batal bayar gagal', ['invoice_id' => $invoice->id, 'error' => $e->getMessage()]);
+            return response()->json(['message' => 'Gagal membatalkan pembayaran: ' . $e->getMessage()], 500);
+        }
+
+        return response()->json([
+            'message' => "Pembayaran invoice {$invoice->invoice_number} dibatalkan (kas, omset, piutang dihapus, stok dikembalikan). "
+                . 'Billing tetap ada: ubah bila perlu, lalu proses pembayaran lagi.',
+        ]);
+    }
+
+    /**
+     * Money already given back on this invoice (retur refunds, confirmed overpayment refunds). amount_paid still
+     * includes it, so while it is there an added item can't be left unpaid (the invoice would look settled).
+     */
+    private function refundedOnInvoice(Invoice $invoice): float
+    {
+        return (float) \App\Models\Finance\FinanceTransaction::where('invoice_id', $invoice->id)
+            ->where('jenis_transaksi', 'out')
+            ->where(fn ($q) => $q->where('deskripsi', 'like', 'No retur:%')
+                ->orWhere('deskripsi', 'like', 'Pengembalian kelebihan bayar invoice%'))
+            ->sum('jumlah');
+    }
+
+    /** Why items can't be added to this visit's invoice after payment; null when they can. */
+    private function tambahItemBlocker($visitation, ?Invoice $invoice): ?string
+    {
+        if (!$invoice || empty($invoice->payment_method)) {
+            return 'Invoice belum diproses pembayaran: tambahkan item lewat halaman Billing biasa.';
+        }
+        if ($invoice->status === 'canceled') {
+            return 'Invoice ini sudah dibatalkan.';
+        }
+        if ((int) $visitation->status_kunjungan === Visitation::STATUS_DIBATALKAN) {
+            return 'Kunjungan ini sudah dibatalkan.';
+        }
+
+        return null;
+    }
+
+    /** Data for the "Tambah Item" modal (Admin). */
+    public function tambahItemInfo($visitation_id)
+    {
+        $user = Auth::user();
+        if (!($user && $user->hasRole('Admin'))) {
+            return response()->json(['message' => 'Hanya Admin yang dapat menambah item setelah pembayaran.'], 403);
+        }
+
+        $visitation = Visitation::with('pasien')->findOrFail($visitation_id);
+        $invoice = Invoice::where('visitation_id', $visitation_id)->orderByDesc('id')->first();
+
+        return response()->json([
+            'blocked' => $this->tambahItemBlocker($visitation, $invoice),
+            'invoice_number' => optional($invoice)->invoice_number,
+            'pasien' => optional($visitation->pasien)->nama,
+            'total' => (float) optional($invoice)->total_amount,
+            'retur' => (float) optional($invoice)->retur_amount,
+            'kekurangan' => $invoice ? max(0, $invoice->billAfterRetur() - (float) $invoice->amount_paid) : 0,
+            'tax_percentage' => (float) optional($invoice)->tax_percentage,
+            // with refunds on the invoice the added amount has to be paid in full now
+            'boleh_piutang' => $invoice ? $this->refundedOnInvoice($invoice) <= 0.005 : false,
+            'payment_methods' => collect(Invoice::PAYMENT_METHODS)->except('piutang')->all(),
+        ]);
+    }
+
+    /**
+     * Tambah Item Setelah Lunas (Admin): add forgotten lab tests / tindakan / obat to a visit whose payment was already
+     * processed, even with a retur. Only new lines are appended to the invoice (old lines, payments, retur stay), the
+     * stock of the new lines is cut, and the added amount is collected now; what is not paid becomes piutang.
+     */
+    public function tambahItemSetelahLunas(Request $request, $visitation_id)
+    {
+        $user = Auth::user();
+        if (!($user && $user->hasRole('Admin'))) {
+            return response()->json(['message' => 'Hanya Admin yang dapat menambah item setelah pembayaran.'], 403);
+        }
+
+        $data = $request->validate([
+            'reason' => 'required|string|min:5|max:1000',
+            'items' => 'required|array|min:1|max:30',
+            'items.*.type' => 'required|in:lab,tindakan,obat',
+            'items.*.id' => 'required|integer|min:1',
+            'items.*.qty' => 'required|numeric|min:1|max:1000',
+            'items.*.harga' => 'required|numeric|min:0',
+            'payment_method' => 'required|string|max:50',
+            'amount_paid' => 'required|numeric|min:0',
+        ], [
+            'reason.required' => 'Alasan wajib diisi.',
+            'reason.min' => 'Alasan minimal 5 karakter.',
+            'items.required' => 'Pilih minimal satu item.',
+        ]);
+
+        if (!array_key_exists($data['payment_method'], Invoice::PAYMENT_METHODS) || $data['payment_method'] === 'piutang') {
+            return response()->json(['message' => 'Metode pembayaran tidak dikenal.'], 422);
+        }
+
+        // stock helpers resolve the gudang mapping from the visit (event context)
+        $request->merge(['visitation_id' => $visitation_id, 'gudang_selections' => []]);
+
+        DB::beginTransaction();
+        try {
+            $visitation = Visitation::whereKey($visitation_id)->lockForUpdate()->firstOrFail();
+            $invoice = Invoice::where('visitation_id', $visitation_id)->orderByDesc('id')->lockForUpdate()->first();
+            if ($blocker = $this->tambahItemBlocker($visitation, $invoice)) {
+                throw new \RuntimeException($blocker);
+            }
+            $old = $invoice->only(['subtotal', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'shortage_amount', 'status']);
+
+            $this->invoiceCutBudget = null;
+            $lines = [];
+            foreach ($data['items'] as $item) {
+                foreach ($this->addItemAfterPayment($request, $visitation, $invoice, $item) as $line) {
+                    $lines[] = $line;
+                }
+            }
+
+            $added = round(array_sum(array_column($lines, 'final_amount')), 2);
+            $taxAdded = round($added * (float) ($invoice->tax_percentage ?? 0) / 100, 2);
+            $due = (float) ceil($added + $taxAdded);
+            $received = min((float) $data['amount_paid'], $due);
+            $unpaid = max(0, $due - $received);
+
+            if ($unpaid > 0.005 && $this->refundedOnInvoice($invoice) > 0.005) {
+                throw new \RuntimeException('Invoice ini sudah ada pengembalian dana (retur / kelebihan bayar), jadi tambahan harus dibayar penuh (Rp ' . number_format($due, 0, ',', '.') . ').');
+            }
+
+            // amount_paid kept net of the kembalian already given (same money), so "paid >= bill" stays true
+            // only when nothing is owed; the received part of the omset doesn't move (it is capped at the total)
+            $amountPaid = (float) $invoice->amount_paid - (float) $invoice->change_amount + $received;
+            // the total moves by what is due (rounded up like the billing page)
+            $totalAmount = (float) $invoice->total_amount + $due;
+            $shortage = (float) $invoice->shortage_amount + $unpaid;
+
+            DB::table('finance_invoices')->where('id', $invoice->id)->update([
+                'subtotal' => (float) $invoice->subtotal + $added,
+                'tax' => (float) $invoice->tax + $taxAdded,
+                'total_amount' => $totalAmount,
+                'amount_paid' => $amountPaid,
+                'change_amount' => 0,
+                'shortage_amount' => $shortage,
+                'updated_at' => now(),
+            ]);
+            $invoice->refresh();
+            DB::table('finance_invoices')->where('id', $invoice->id)->update([
+                'status' => $invoice->isLunas() ? 'paid' : ($amountPaid > 0 ? 'partial' : 'issued'),
+            ]);
+
+            if ($unpaid > 0.005) {
+                $piutang = Piutang::where('invoice_id', $invoice->id)->orderByDesc('id')->lockForUpdate()->first()
+                    ?: new Piutang(['visitation_id' => $visitation->id, 'invoice_id' => $invoice->id, 'amount' => 0, 'paid_amount' => 0, 'user_id' => Auth::id()]);
+                $piutang->amount = (float) $piutang->amount + $unpaid;
+                $piutang->payment_status = (float) $piutang->paid_amount > 0 ? 'partial' : 'unpaid';
+                $piutang->payment_date = null;
+                $piutang->save();
+            }
+
+            $names = implode(', ', array_map(fn ($l) => $l['name'] . ' x' . rtrim(rtrim(number_format($l['quantity'], 2, '.', ''), '0'), '.'), $lines));
+            if ($received > 0) {
+                app(TransactionRecorderService::class)->recordInvoicePayment(
+                    $invoice,
+                    $received,
+                    $data['payment_method'],
+                    'Pembayaran item tambahan invoice ' . $invoice->invoice_number . ' | ' . $names,
+                    now(),
+                    'in'
+                );
+            }
+
+            $invoice->refresh();
+            \App\Models\Finance\InvoiceEditLog::create([
+                'invoice_id' => $invoice->id,
+                'user_id' => Auth::id(),
+                'reason' => 'Tambah item setelah lunas (' . $names . '): ' . trim($data['reason']),
+                'old_values' => $old,
+                'new_values' => $invoice->only(['subtotal', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'shortage_amount', 'status'])
+                    + ['diterima' => $received, 'piutang_tambahan' => $unpaid, 'metode' => $data['payment_method']],
+            ]);
+
+            app(PasienMembershipStatusService::class)->syncFromInvoice($invoice->id);
+
+            DB::commit();
+            $this->invoiceCutBudget = null;
+
+            return response()->json([
+                'message' => 'Item ditambahkan ke invoice ' . $invoice->invoice_number . ': Rp ' . number_format($due, 0, ',', '.')
+                    . ($received > 0 ? ', diterima Rp ' . number_format($received, 0, ',', '.') : '')
+                    . ($unpaid > 0.005 ? ', sisa Rp ' . number_format($unpaid, 0, ',', '.') . ' menjadi piutang' : '') . '.',
+                'invoice_id' => $invoice->id,
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            $this->invoiceCutBudget = null;
+            if (!$e instanceof \RuntimeException) {
+                Log::error('Tambah item setelah lunas gagal', ['visitation_id' => $visitation_id, 'error' => $e->getMessage()]);
+            }
+
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * One requested item: its medical record (lab permintaan / riwayat tindakan / resep) and billing row, saved quietly
+     * (the visit is locked for normal edits), the stock it uses cut, and its invoice line(s) appended.
+     *
+     * @return array<int, array{name:string, quantity:float, final_amount:float}>
+     */
+    private function addItemAfterPayment(Request $request, Visitation $visitation, Invoice $invoice, array $item): array
+    {
+        $qty = max(1, (int) $item['qty']);
+        $harga = round((float) $item['harga'], 2);
+        $cut = function ($obatId, $obatQty, $type, $billingId) use ($request, $invoice) {
+            $gudangId = $this->getGudangForItem($request, $obatId, $type, $billingId);
+            if (!$this->reduceGudangStock($obatId, $obatQty, $gudangId, $invoice->id, $invoice->invoice_number)) {
+                $nama = optional(\App\Models\ERM\Obat::withInactive()->find($obatId))->nama ?? "Obat #{$obatId}";
+                $gudang = optional(\App\Models\ERM\Gudang::find($gudangId))->nama ?? '-';
+                throw new \RuntimeException("Stok {$nama} di gudang {$gudang} tidak cukup (butuh {$obatQty}).");
+            }
+        };
+        $newBilling = function (string $type, $id, float $jumlah, float $billingQty, string $keterangan) use ($visitation) {
+            $billing = new Billing();
+            $billing->forceFill([
+                'visitation_id' => $visitation->id,
+                'billable_type' => $type,
+                'billable_id' => $id,
+                'jumlah' => $jumlah,
+                'qty' => $billingQty,
+                'diskon' => 0,
+                'diskon_type' => null,
+                'keterangan' => $keterangan,
+            ]);
+            $billing->saveQuietly();
+
+            return $billing;
+        };
+        $appendLine = function (string $name, string $description, float $lineQty, float $unitPrice, $hpp, string $billableType, $billableId) use ($invoice) {
+            InvoiceItem::create([
+                'invoice_id' => $invoice->id,
+                'name' => $name,
+                'description' => $description,
+                'quantity' => $lineQty,
+                'unit_price' => $unitPrice,
+                'hpp' => $hpp,
+                'hpp_jual' => $hpp,
+                'discount' => 0,
+                'discount_type' => null,
+                'final_amount' => round($unitPrice * $lineQty, 2),
+                'billable_type' => $billableType,
+                'billable_id' => $billableId,
+            ]);
+
+            return ['name' => $name, 'quantity' => $lineQty, 'final_amount' => round($unitPrice * $lineQty, 2)];
+        };
+
+        if ($item['type'] === 'lab') {
+            $test = \App\Models\ERM\LabTest::find($item['id']);
+            if (!$test) {
+                throw new \RuntimeException('Pemeriksaan lab tidak ditemukan.');
+            }
+            // the lab request the lab staff fills the result of (one per test per visit)
+            $permintaan = \App\Models\ERM\LabPermintaan::where('visitation_id', $visitation->id)->where('lab_test_id', $test->id)->first();
+            if ($permintaan && InvoiceItem::where('invoice_id', $invoice->id)->where('billable_type', \App\Models\ERM\LabPermintaan::class)->where('billable_id', $permintaan->id)->exists()) {
+                throw new \RuntimeException("Lab {$test->nama} sudah ada di invoice ini.");
+            }
+            if ($permintaan) {
+                $permintaan->status = 'requested';
+                $permintaan->lab_paket_id = null;
+                $permintaan->save();
+            } else {
+                $permintaan = \App\Models\ERM\LabPermintaan::create([
+                    'visitation_id' => $visitation->id,
+                    'lab_test_id' => $test->id,
+                    'status' => 'requested',
+                    'dokter_id' => Auth::id(),
+                ]);
+            }
+            $billing = $newBilling(\App\Models\ERM\LabPermintaan::class, $permintaan->id, $harga, $qty, 'Lab: ' . $test->nama);
+            foreach ($this->labObatRequirementsForBilling($billing) as $req) {
+                $cut($req['obat_id'], $req['qty'], 'lab', $billing->id);
+            }
+
+            return [$appendLine($test->nama, 'Lab: ' . $test->nama, $qty, $harga, $test->hpp ?? null, \App\Models\ERM\LabPermintaan::class, $permintaan->id)];
+        }
+
+        if ($item['type'] === 'tindakan') {
+            $tindakan = Tindakan::find($item['id']);
+            if (!$tindakan) {
+                throw new \RuntimeException('Tindakan tidak ditemukan.');
+            }
+            $lines = [];
+            // one riwayat (and billing / invoice line) per tindakan done, like the billing page
+            for ($i = 0; $i < $qty; $i++) {
+                $riwayat = RiwayatTindakan::create([
+                    'visitation_id' => $visitation->id,
+                    'tanggal_tindakan' => $visitation->tanggal_visitation ?: Carbon::today()->toDateString(),
+                    'tindakan_id' => $tindakan->id,
+                ]);
+                $this->syncRiwayatTindakanObatsFromTindakan($riwayat->id, (int) $tindakan->id);
+                $billing = $newBilling(RiwayatTindakan::class, $riwayat->id, $harga, 1, $tindakan->nama);
+                foreach (DB::table('erm_riwayat_tindakan_obat')->where('riwayat_tindakan_id', $riwayat->id)->get() as $bahan) {
+                    if ((float) ($bahan->qty ?? 0) > 0) {
+                        $cut($bahan->obat_id, (float) $bahan->qty, 'kode_tindakan', $billing->id);
+                    }
+                }
+                $lines[] = $appendLine($tindakan->nama, $tindakan->nama, 1, $harga, $tindakan->hpp ?? null, RiwayatTindakan::class, $riwayat->id);
+            }
+
+            return $lines;
+        }
+
+        // obat / produk: a resep row (farmasi sees it), saved without the model events that refuse a locked visit
+        $obat = \App\Models\ERM\Obat::withInactive()->find($item['id']);
+        if (!$obat) {
+            throw new \RuntimeException('Obat / produk tidak ditemukan.');
+        }
+        $resep = new ResepFarmasi();
+        $resep->forceFill([
+            'id' => now()->format('YmdHis') . strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 7)),
+            'visitation_id' => $visitation->id,
+            'obat_id' => $obat->id,
+            'jumlah' => $qty,
+            'aturan_pakai' => 'Tambah item setelah lunas',
+            'harga' => $harga,
+            'diskon' => 0,
+            'total' => round($harga * $qty, 2),
+            'dokter_id' => $visitation->dokter_id,
+            'user_id' => Auth::id(),
+        ]);
+        $resep->saveQuietly();
+        $billing = $newBilling(ResepFarmasi::class, $resep->id, $harga, $qty, 'Obat: ' . $obat->nama);
+        $cut($obat->id, $qty, 'resep', $billing->id);
+
+        return [$appendLine($obat->nama, $obat->nama, $qty, $harga, $obat->hpp ?? null, ResepFarmasi::class, $resep->id)];
+    }
+
     /** What deleting a paid invoice will undo, for the warning dialog. */
     private function voidSummary(Invoice $invoice): array
     {
@@ -5831,7 +6203,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
      * removed, invoice back to unpaid without a transaction date (so it leaves omset). Logged in the invoice edit log.
      * Runs inside the caller's transaction.
      */
-    private function voidInvoicePayment(Invoice $invoice, string $reason): void
+    private function voidInvoicePayment(Invoice $invoice, string $reason, string $logPrefix = 'Hapus invoice lunas (pembayaran dibatalkan): '): void
     {
         $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->first();
         $summary = $this->voidSummary($invoice);
@@ -5865,7 +6237,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         \App\Models\Finance\InvoiceEditLog::create([
             'invoice_id' => $invoice->id,
             'user_id' => Auth::id(),
-            'reason' => 'Hapus invoice lunas (pembayaran dibatalkan): ' . $reason,
+            'reason' => $logPrefix . $reason,
             'old_values' => $old + ['kas_dihapus' => $summary['kas_count'], 'kas_net' => $summary['kas_net'], 'piutang_dihapus' => $summary['piutang_count'], 'stok_dikembalikan' => $summary['obat']],
             'new_values' => $reset,
         ]);
@@ -5911,6 +6283,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
     {
         $user = Auth::user();
         $isAdmin = ($user && method_exists($user, 'hasRole') && $user->hasRole('Admin'));
+        // same people who approve returs may cancel one
+        $canCancelRetur = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Admin', 'Finance']);
 
         $visitations = $this->buildVisitationsQuery($request);
 
@@ -6008,7 +6382,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
                 return '<span style="color: #fff; background: ' . $background . '; padding: 2px 8px; border-radius: 8px; font-size: 13px;">' . $label . '</span>';
             })
-            ->addColumn('action', function ($visitation) use ($isAdmin) {
+            ->addColumn('action', function ($visitation) use ($isAdmin, $canCancelRetur) {
                 $billingUrl = route('finance.billing.create', $visitation->id);
                 $event = $this->resolveEventForVisitation($visitation);
                 if ($event) {
@@ -6030,9 +6404,24 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                         $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-danger btn-retur-from-row" data-invoice-id="'.$visitation->invoice->id.'" title="Retur"><i class="fas fa-undo-alt mr-1" aria-hidden="true"></i>Retur</button>';
                     }
 
+                    // Retur approved by mistake: undo the newest one of this invoice
+                    if ($canCancelRetur && (int) ($visitation->invoice->returned_items_count ?? 0) > 0) {
+                        $returTerbaru = \App\Models\Finance\ReturPembelian::where('invoice_id', $visitation->invoice->id)
+                            ->where('status', \App\Models\Finance\ReturPembelian::STATUS_APPROVED)
+                            ->orderByDesc('approved_at')->orderByDesc('id')
+                            ->first(['id', 'retur_number']);
+                        if ($returTerbaru) {
+                            $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-secondary btn-batal-retur-from-row" data-retur-id="'.$returTerbaru->id.'" data-retur-number="'.e($returTerbaru->retur_number).'" title="Batalkan retur '.e($returTerbaru->retur_number).'"><i class="fas fa-ban mr-1" aria-hidden="true"></i>Batal Retur</button>';
+                        }
+                    }
+
                     // Admin: edit prices / discounts of a processed invoice
                     if ($isAdmin && !empty($visitation->invoice->payment_method)) {
                         $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-warning btn-admin-edit-invoice" data-invoice-id="'.$visitation->invoice->id.'" title="Edit Invoice"><i class="fas fa-pen mr-1" aria-hidden="true"></i>Edit</button>';
+                        // Forgotten item (e.g. lab): added to the paid invoice, only the added amount is collected
+                        $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-primary btn-tambah-item-lunas" data-visitation-id="'.$visitation->id.'" data-invoice-number="'.e($visitation->invoice->invoice_number).'" title="Tambah item ke invoice yang sudah dibayar"><i class="fas fa-plus mr-1" aria-hidden="true"></i>Tambah Item</button>';
+                        // Void the payment but keep the billing, so it can be changed and paid again
+                        $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-danger btn-batal-bayar" data-visitation-id="'.$visitation->id.'" title="Batalkan pembayaran (billing tetap ada)"><i class="fas fa-times-circle mr-1" aria-hidden="true"></i>Batal Bayar</button>';
                     }
                 }
 
@@ -6189,6 +6578,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         }
 
         $this->applyMetodeGroupFilter($visitations, $metodeGroup);
+        $this->applyCaraBayarFilter($visitations, $request->input('cara_bayar'));
 
         // Status filter: 'belum' (default), 'sudah', or '' (all)
         $statusFilter = $request->input('status_filter', 'belum');
@@ -6314,6 +6704,51 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
      * Filters on metode_bayar_id with the few metode bayar ids resolved up front: a whereHas() here makes
      * MySQL drive the query from erm_metode_bayar and scan every visit of all dates instead of using the date index.
      */
+    /** Non-cash payment methods (money received, not piutang / asuransi), plus the old generic "non_cash". */
+    public static function nonTunaiMethods(): array
+    {
+        return collect(array_keys(Invoice::PAYMENT_METHODS))
+            ->reject(fn ($m) => $m === 'cash' || $m === 'piutang' || str_starts_with($m, 'asuransi_'))
+            ->push('non_cash')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Cara bayar filter of the billing index: 'tunai', 'non_tunai' or one non-cash method. An invoice matches when it
+     * was paid with it, or received money with it later (piutang settled, item added after payment).
+     */
+    private function applyCaraBayarFilter($query, $caraBayar): void
+    {
+        if (!is_string($caraBayar) || $caraBayar === '') {
+            return;
+        }
+
+        $nonTunai = self::nonTunaiMethods();
+        $methods = match (true) {
+            $caraBayar === 'tunai' => ['cash'],
+            $caraBayar === 'non_tunai' => $nonTunai,
+            in_array($caraBayar, $nonTunai, true) => [$caraBayar],
+            default => null,
+        };
+        if ($methods === null) {
+            return;
+        }
+
+        $query->whereHas('invoice', function ($iq) use ($methods) {
+            $iq->where(function ($w) use ($methods) {
+                $w->whereIn('finance_invoices.payment_method', $methods)
+                    ->orWhereExists(function ($kas) use ($methods) {
+                        $kas->select(DB::raw(1))
+                            ->from('finance_transactions')
+                            ->whereColumn('finance_transactions.invoice_id', 'finance_invoices.id')
+                            ->where('finance_transactions.jenis_transaksi', 'in')
+                            ->whereIn('finance_transactions.metode_bayar', $methods);
+                    });
+            });
+        });
+    }
+
     private function applyMetodeGroupFilter($query, ?string $metodeGroup): void
     {
         // Shared with the Alur Pelayanan strip so both count the same tab

@@ -1580,6 +1580,10 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
     Route::delete('/billing/{id}/force', [BillingController::class, 'forceDelete'])->name('finance.billing.forceDelete');
     // Visitation-level bulk actions from index
     Route::post('/billing/visitation/{visitation_id}/trash', [BillingController::class, 'trashByVisitation'])->name('finance.billing.trashByVisitation');
+    // Admin: void a processed payment but keep the billing / add forgotten items to a paid invoice
+    Route::post('/billing/visitation/{visitation_id}/batal-bayar', [BillingController::class, 'batalBayarByVisitation'])->name('finance.billing.batalBayar');
+    Route::get('/billing/visitation/{visitation_id}/tambah-item', [BillingController::class, 'tambahItemInfo'])->name('finance.billing.tambahItemInfo');
+    Route::post('/billing/visitation/{visitation_id}/tambah-item', [BillingController::class, 'tambahItemSetelahLunas'])->name('finance.billing.tambahItem');
     Route::post('/billing/visitation/{visitation_id}/restore', [BillingController::class, 'restoreByVisitation'])->name('finance.billing.restoreByVisitation');
     Route::delete('/billing/visitation/{visitation_id}/force', [BillingController::class, 'forceDeleteByVisitation'])->name('finance.billing.forceDeleteByVisitation');
         Route::get('/billing/data', [BillingController::class, 'getVisitationsData'])->name('finance.billing.data');
@@ -1631,6 +1635,7 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
         Route::get('/retur-pembelian/pending-count', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'pendingCount'])->name('finance.retur-pembelian.pending-count');
         Route::post('/retur-pembelian/{id}/approve', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'approve'])->name('finance.retur-pembelian.approve');
         Route::post('/retur-pembelian/{id}/reject', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'reject'])->name('finance.retur-pembelian.reject');
+        Route::post('/retur-pembelian/{id}/cancel', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'cancel'])->name('finance.retur-pembelian.cancel');
         Route::get('/retur-pembelian/{id}', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'show'])->name('finance.retur-pembelian.show');
         Route::get('/retur-pembelian/{id}/print', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'print'])->name('finance.retur-pembelian.print');
         Route::get('/retur-pembelian/invoices/filter', [\App\Http\Controllers\Finance\ReturPembelianController::class, 'getInvoices'])->name('finance.retur-pembelian.invoices');

@@ -37,6 +37,7 @@
                             <li class="nav-item"><a class="nav-link" href="#" data-status="pending">Menunggu Approval <span class="badge badge-warning ml-1" id="retur-tab-pending-count">0</span></a></li>
                             <li class="nav-item"><a class="nav-link" href="#" data-status="approved">Disetujui</a></li>
                             <li class="nav-item"><a class="nav-link" href="#" data-status="rejected">Ditolak</a></li>
+                            <li class="nav-item"><a class="nav-link" href="#" data-status="canceled">Dibatalkan</a></li>
                         </ul>
                         <button type="button" class="btn btn-primary btn-sm" id="btn-retur-add"><i class="fas fa-plus mr-1"></i> Retur Baru</button>
                     </div>
@@ -170,7 +171,8 @@ $(function () {
     const RETUR_STATUS = {
         pending: { label: 'Menunggu Approval', badge: 'badge-warning' },
         approved: { label: 'Disetujui', badge: 'badge-success' },
-        rejected: { label: 'Ditolak', badge: 'badge-danger' }
+        rejected: { label: 'Ditolak', badge: 'badge-danger' },
+        canceled: { label: 'Dibatalkan', badge: 'badge-secondary' }
     };
     const csrfToken = $('meta[name="csrf-token"]').attr('content');
 
@@ -253,6 +255,10 @@ $(function () {
                     if (RETUR_CAN_APPROVE && row.status === 'pending') {
                         html += ' <button type="button" class="btn btn-sm btn-success btn-retur-approve" data-id="' + row.id + '" data-number="' + esc(row.retur_number) + '" title="Approve"><i class="fas fa-check"></i></button>'
                             + ' <button type="button" class="btn btn-sm btn-outline-danger btn-retur-reject" data-id="' + row.id + '" title="Tolak"><i class="fas fa-times"></i></button>';
+                    }
+                    // Approved by mistake: undo it (the server only allows the newest one of an invoice)
+                    if (RETUR_CAN_APPROVE && row.status === 'approved') {
+                        html += ' <button type="button" class="btn btn-sm btn-outline-secondary btn-retur-cancel" data-id="' + row.id + '" data-number="' + esc(row.retur_number) + '" title="Batalkan retur"><i class="fas fa-ban mr-1"></i>Batalkan</button>';
                     }
                     return html;
                 } }
@@ -595,6 +601,9 @@ $(function () {
             approvalHtml = '<i class="fas fa-times-circle mr-1"></i>Ditolak oleh <strong>' + esc((data.approver && data.approver.name) || '-') + '</strong>'
                 + (data.approved_at ? ' · ' + esc(new Date(data.approved_at).toLocaleString('id-ID')) : '')
                 + '<br>Alasan: ' + esc(data.rejected_reason || '-');
+        } else if (data.status === 'canceled') {
+            approvalHtml = '<i class="fas fa-ban mr-1"></i>Retur dibatalkan (stok diambil kembali, kas pengembalian dihapus).'
+                + '<br>' + esc(data.rejected_reason || '-');
         } else {
             approvalHtml = '<i class="fas fa-hourglass-half mr-1"></i>Menunggu approval Admin / Finance. Stok dan kas belum berubah.';
         }
@@ -611,7 +620,7 @@ $(function () {
             + '<div class="retur-detail-label">Alasan</div><div class="mb-2">' + esc(data.reason || '-') + '</div>'
             + (data.notes ? '<div class="retur-detail-label">Catatan</div><div class="mb-2">' + esc(data.notes) + '</div>' : '')
             + '</div></div>'
-            + '<div class="alert ' + (data.status === 'approved' ? 'alert-success' : (data.status === 'rejected' ? 'alert-danger' : 'alert-warning')) + ' py-2">' + approvalHtml + '</div>'
+            + '<div class="alert ' + ({ approved: 'alert-success', rejected: 'alert-danger', canceled: 'alert-secondary' }[data.status] || 'alert-warning') + ' py-2">' + approvalHtml + '</div>'
             + '<table class="table table-sm table-bordered mb-0"><thead class="thead-light"><tr><th>Item</th><th class="text-center">Qty</th><th class="text-right">Harga</th><th class="text-right">Total</th></tr></thead><tbody>' + itemsHtml + '</tbody></table>'
         );
 
@@ -619,6 +628,9 @@ $(function () {
         if (data.can_approve) {
             actions += '<button type="button" class="btn btn-outline-danger btn-retur-reject" data-id="' + data.id + '"><i class="fas fa-times mr-1"></i> Tolak</button>'
                 + '<button type="button" class="btn btn-success btn-retur-approve" data-id="' + data.id + '" data-number="' + esc(data.retur_number) + '"><i class="fas fa-check mr-1"></i> Approve</button>';
+        }
+        if (data.can_cancel) {
+            actions += '<button type="button" class="btn btn-outline-secondary btn-retur-cancel" data-id="' + data.id + '" data-number="' + esc(data.retur_number) + '"><i class="fas fa-ban mr-1"></i> Batalkan Retur</button>';
         }
         $('#retur-detail-actions').html(actions);
     }
@@ -690,6 +702,46 @@ $(function () {
                     Swal.fire('Gagal', (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal menolak retur.', 'error');
                 });
         });
+    });
+
+    // Cancel an approved retur entered by mistake (also reachable from the billing list via window.openReturCancel)
+    function confirmReturCancel(id, number, onDone) {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Batalkan retur ' + (number || '') + '?',
+            html: '<div style="text-align:left;font-size:.9rem">Pakai ini hanya untuk retur yang <b>salah input</b> (barang tidak benar-benar kembali, uang tidak keluar). Sistem akan:'
+                + '<ul style="padding-left:1.2rem;margin:.4rem 0">'
+                + '<li>Mengambil kembali stok yang dikembalikan retur ini</li>'
+                + '<li>Menghapus kas keluar pengembalian dana retur ini</li>'
+                + '<li>Mengembalikan piutang / resep seperti sebelum retur</li></ul>'
+                + 'Retur tetap tercatat dengan status <b>Dibatalkan</b>.</div>',
+            input: 'textarea',
+            inputPlaceholder: 'Alasan pembatalan (wajib, min. 5 karakter)',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, batalkan retur',
+            cancelButtonText: 'Tutup',
+            confirmButtonColor: '#d33',
+            inputValidator: function (value) {
+                if (!value || value.trim().length < 5) return 'Alasan minimal 5 karakter';
+            }
+        }).then(function (result) {
+            if (!result.value) return;
+            $.ajax({ url: RETUR_URLS.base + '/' + id + '/cancel', method: 'POST', headers: { 'X-CSRF-TOKEN': csrfToken }, data: { reason: result.value.trim() } })
+                .done(function (res) {
+                    Swal.fire('Retur dibatalkan', res.message, 'success');
+                    refreshAfterDecision(id);
+                    try { if (window.billingTable) window.billingTable.ajax.reload(null, false); } catch (err) {}
+                    if (typeof onDone === 'function') onDone();
+                })
+                .fail(function (xhr) {
+                    Swal.fire('Gagal', (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal membatalkan retur.', 'error');
+                });
+        });
+    }
+    window.openReturCancel = confirmReturCancel;
+
+    $(document).on('click', '.btn-retur-cancel', function () {
+        confirmReturCancel($(this).data('id'), $(this).data('number'));
     });
 
     // Badge on page load + auto-open when redirected from the old Retur Pembelian page (?open=retur).

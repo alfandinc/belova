@@ -18,6 +18,11 @@ class ReturPembelian extends Model
     public const STATUS_PENDING = 'pending';
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
+    // Approved by mistake and undone (stock cut again, refund removed); the reason is kept in rejected_reason.
+    public const STATUS_CANCELED = 'canceled';
+
+    /** Kartu stok ref_type of the stock taken back when an approved retur is canceled. */
+    public const KARTU_STOK_BATAL = 'retur_pembelian_batal';
 
     protected $fillable = [
         'invoice_id',
@@ -49,7 +54,7 @@ class ReturPembelian extends Model
      */
     public function scopeNotRejected($query)
     {
-        return $query->where('status', '!=', self::STATUS_REJECTED);
+        return $query->whereNotIn('status', [self::STATUS_REJECTED, self::STATUS_CANCELED]);
     }
 
     public function approver()

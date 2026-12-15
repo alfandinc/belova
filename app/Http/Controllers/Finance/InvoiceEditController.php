@@ -280,7 +280,7 @@ class InvoiceEditController extends Controller
         if ($this->refundedAmount($invoice) > 0) {
             return 'Kelebihan bayar invoice ini sudah dikembalikan, tidak dapat diedit lagi.';
         }
-        if (ReturPembelian::where('invoice_id', $invoice->id)->exists()) {
+        if (ReturPembelian::where('invoice_id', $invoice->id)->whereIn('status', [ReturPembelian::STATUS_PENDING, ReturPembelian::STATUS_APPROVED])->exists()) {
             return 'Invoice ini sudah memiliki retur, tidak dapat diedit.';
         }
         if ($invoice->items->isEmpty()) {
