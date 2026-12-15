@@ -1290,9 +1290,8 @@ class BillingController extends Controller
                 ->first();
 
             $hasPaymentProcessed = $lockedInvoice && !empty($lockedInvoice->payment_method);
-            $hasStockLedger = $lockedInvoice && KartuStok::where('ref_type', 'invoice_penjualan')
-                ->where('ref_id', $lockedInvoice->id)
-                ->exists();
+            // Net cut, not "any kartu stok row": after Batal Bayar the stock came back and the billing is editable again
+            $hasStockLedger = $lockedInvoice && Invoice::hasNetStockCut($lockedInvoice->id);
 
             if ($hasPaymentProcessed || $hasStockLedger) {
                 $invoiceItems = $lockedInvoice ? $lockedInvoice->items()->get() : collect();
@@ -4951,9 +4950,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 ->first();
 
             $hasPaymentProcessed = $invoice && !empty($invoice->payment_method);
-            $hasStockLedger = $invoice && KartuStok::where('ref_type', 'invoice_penjualan')
-                ->where('ref_id', $invoice->id)
-                ->exists();
+            $hasStockLedger = $invoice && Invoice::hasNetStockCut($invoice->id);
 
             if ($hasPaymentProcessed || $hasStockLedger) {
                 return response()->json([
