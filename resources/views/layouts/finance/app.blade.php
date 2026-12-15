@@ -137,9 +137,12 @@
     <script src="{{ asset('dastone/plugins/datatables/dataTables.responsive.min.js') }}"></script>
     <script src="{{ asset('dastone/plugins/datatables/responsive.bootstrap4.min.js') }}"></script>
     @unless($financeEmbed)
-    {{-- dashboard charts + theme init for sidebar/topbar: not needed for pages shown in a modal (embed) --}}
+    {{-- dashboard charts + theme init for sidebar/topbar: not needed for pages shown in a modal (embed).
+         A page without charts sets @section('no_charts', '1') to skip the 450 KB chart library and the demo chart init. --}}
+    @unless(View::hasSection('no_charts'))
     <script src="{{ asset('dastone/plugins/apex-charts/apexcharts.min.js') }}"></script>
     <script src="{{ asset('dastone/default/assets/pages/jquery.analytics_dashboard.init.js') }}"></script>
+    @endunless
     <script src="{{ asset('dastone/default/assets/js/app.js') }}"></script>
     @endunless
 

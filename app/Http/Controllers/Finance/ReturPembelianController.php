@@ -41,6 +41,16 @@ class ReturPembelianController extends Controller
 
         $returns = ReturPembelian::with(['invoice.visitation.pasien', 'user', 'items'])
             ->select('finance_retur_pembelian.*')
+            // Batal Retur only works on the newest approved retur of a still-paid invoice (assertCancelable):
+            // flag that row in the same query, so the list doesn't offer a button the server will refuse
+            ->selectRaw("(finance_retur_pembelian.status = ? AND NOT EXISTS (
+                    SELECT 1 FROM finance_retur_pembelian r2
+                    WHERE r2.invoice_id = finance_retur_pembelian.invoice_id AND r2.status = ? AND r2.deleted_at IS NULL
+                      AND ((r2.approved_at IS NOT NULL AND (finance_retur_pembelian.approved_at IS NULL OR r2.approved_at > finance_retur_pembelian.approved_at))
+                           OR (r2.approved_at <=> finance_retur_pembelian.approved_at AND r2.id > finance_retur_pembelian.id))
+                ) AND EXISTS (
+                    SELECT 1 FROM finance_invoices fi WHERE fi.id = finance_retur_pembelian.invoice_id AND fi.payment_method IS NOT NULL AND fi.payment_method <> ''
+                )) AS can_cancel_row", [ReturPembelian::STATUS_APPROVED, ReturPembelian::STATUS_APPROVED])
             ->when(in_array($request->input('status'), [ReturPembelian::STATUS_PENDING, ReturPembelian::STATUS_APPROVED, ReturPembelian::STATUS_REJECTED, ReturPembelian::STATUS_CANCELED], true), function ($query) use ($request) {
                 $query->where('status', $request->input('status'));
             })

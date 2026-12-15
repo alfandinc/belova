@@ -293,6 +293,7 @@
 
         $('#old-fin-notifs-list').empty();
         $('#old-fin-notifs-empty').hide();
+        $('#btn-mark-all-finance').hide();
         $('#old-fin-notifs-loading').show();
 
         $.get(oldFinNotifsUrl, function (res) {
@@ -302,6 +303,8 @@
                 $('#old-fin-notifs-empty').show();
                 return;
             }
+            // "mark all" only when there is something unread
+            $('#btn-mark-all-finance').toggle(items.some(function (n) { return !n.read; }));
 
             items.forEach(function (n) {
                 var message = n.message || n.title || n.text || JSON.stringify(n);
@@ -379,22 +382,24 @@
         var $label = $('#piutang_kekurangan_label');
         function formatKekuranganLabelValue(num) {
             try {
-                return 'kurang : RP ' + Number(num).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+                return 'Sisa setelah bayar: Rp ' + Number(num).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
             } catch (e) {
-                return 'kurang : RP ' + num;
+                return 'Sisa setelah bayar: Rp ' + num;
             }
         }
         function updateKekuranganLabel(rem) {
             if (!isFinite(rem) || rem <= 0) {
-                $label.removeClass('text-danger').addClass('text-success').text('LUNAS');
+                $label.removeClass('text-danger').addClass('text-success').text('Lunas setelah dibayar');
             } else {
                 $label.removeClass('text-success').addClass('text-danger').text(formatKekuranganLabelValue(rem));
             }
         }
 
-        // Prefill jumlah with already paid amount (so user sees paid total)
-        $('#piutang_amount').val(paidNum || 0);
-        updateKekuranganLabel(remaining);
+        // Prefill jumlah with what is still owed: paying it off is the usual case, a partial payment is typed over it
+        $('#piutang_amount').val(remaining > 0 ? Math.round(remaining * 100) / 100 : '');
+        // on open: how much is owed; while typing: what is left after this payment
+        $label.removeClass('text-success').addClass('text-danger')
+            .text('Kekurangan: Rp ' + Number(remaining).toLocaleString('id-ID', { maximumFractionDigits: 0 }));
 
         $('#piutang_amount').off('input.piutang').on('input.piutang', function () {
             var entered = parseMoney($(this).val());

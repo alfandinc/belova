@@ -332,9 +332,8 @@ window.AlurPelayanan = (function ($) {
                 var cls = r.menit == null ? '' : (r.menit > LATE_MINUTES * 2 ? 'alur-wait-late' : (r.menit > LATE_MINUTES ? 'alur-wait-warn' : ''));
                 html += '<tr class="alur-row" data-alur-timeline="' + esc(r.id) + '" title="Klik untuk timeline">'
                     + '<td>' + esc(r.no_antrian || '-') + '</td>'
-                    // Lab: same small icon tile as the tables, beside the name (not inside the text line)
-                    + '<td><div class="alur-list-name"><span class="font-weight-bold">' + esc(r.nama_pasien) + '</span>'
-                    + (r.lab_pending > 0 ? iconHtml('fas fa-flask', 'Permintaan lab belum selesai (' + r.lab_pending + ')', r.lab_pending, 'danger') : '') + '</div>'
+                    // No lab icon in this list (lab status lives in the timeline / Menunggu Hasil Lab stage)
+                    + '<td><div class="alur-list-name"><span class="font-weight-bold">' + esc(r.nama_pasien) + '</span></div>'
                     + '<small class="text-muted">' + esc(r.no_rm) + ' · ' + esc(r.jenis)
                     + (r.sub && SUBS[r.sub] ? ' · <b>' + esc(SUBS[r.sub].label) + '</b>' : '') + '</small></td>'
                     + '<td>' + esc(r.dokter) + '<br><small class="text-muted">' + esc(r.klinik) + '</small></td>'

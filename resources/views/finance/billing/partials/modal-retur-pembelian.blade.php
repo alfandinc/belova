@@ -23,9 +23,9 @@
 <div class="modal fade" id="modalReturPembelian" tabindex="-1" role="dialog" aria-labelledby="modalReturPembelianTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-danger text-white">
+            <div class="modal-header">
                 <h5 class="modal-title" id="modalReturPembelianTitle"><i class="fas fa-undo-alt mr-2"></i>Retur Penjualan (Pasien)</h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
             </div>
 
             <div class="modal-body">
@@ -256,14 +256,18 @@ $(function () {
                         html += ' <button type="button" class="btn btn-sm btn-success btn-retur-approve" data-id="' + row.id + '" data-number="' + esc(row.retur_number) + '" title="Approve"><i class="fas fa-check"></i></button>'
                             + ' <button type="button" class="btn btn-sm btn-outline-danger btn-retur-reject" data-id="' + row.id + '" title="Tolak"><i class="fas fa-times"></i></button>';
                     }
-                    // Approved by mistake: undo it (the server only allows the newest one of an invoice)
-                    if (RETUR_CAN_APPROVE && row.status === 'approved') {
+                    // Approved by mistake: undo it. Only on the newest approved retur of a paid invoice (can_cancel_row from the server)
+                    if (RETUR_CAN_APPROVE && row.status === 'approved' && Number(row.can_cancel_row) === 1) {
                         html += ' <button type="button" class="btn btn-sm btn-outline-secondary btn-retur-cancel" data-id="' + row.id + '" data-number="' + esc(row.retur_number) + '" title="Batalkan retur"><i class="fas fa-ban mr-1"></i>Batalkan</button>';
                     }
                     return html;
                 } }
             ],
-            language: { emptyTable: 'Belum ada retur penjualan.' }
+            language: {
+                emptyTable: 'Belum ada retur penjualan.', zeroRecords: 'Tidak ada retur yang cocok.', search: 'Cari:', lengthMenu: 'Tampilkan _MENU_ data',
+                info: '_START_–_END_ dari _TOTAL_ retur', infoEmpty: '0 retur', infoFiltered: '', processing: 'Memuat…',
+                paginate: { previous: 'Sebelumnya', next: 'Selanjutnya' }
+            }
         });
     }
 

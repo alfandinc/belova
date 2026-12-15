@@ -11,7 +11,7 @@
             {{-- 1 = Beli Produk for a new patient known by name only (quick patient, data completed later) --}}
             <input type="hidden" name="pasien_baru" id="rj_pasien_baru" value="0">
             <div class="modal-content">
-                <div class="modal-header bg-success text-white">
+                <div class="modal-header">
                     <h5 class="modal-title" id="modalDaftarKunjunganRawatJalanLabel">Daftarkan Kunjungan Pasien</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true"><i class="la la-times"></i></span>

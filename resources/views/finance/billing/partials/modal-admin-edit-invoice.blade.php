@@ -7,6 +7,10 @@
     #modalAdminEditInvoice .aei-disc select { flex: 0 0 64px; }
     #modalAdminEditInvoice .aei-summary td { padding: .15rem .5rem; border: 0; }
     #modalAdminEditInvoice tr.aei-changed > td { background: rgba(255, 193, 7, .12); }
+    /* read-only invoice: inputs look like plain text, so nothing suggests it can be changed */
+    #modalAdminEditInvoice.aei-readonly .aei-content input:disabled,
+    #modalAdminEditInvoice.aei-readonly .aei-content select:disabled { background: transparent !important; border-color: transparent !important; box-shadow: none !important; padding-left: 0 !important; opacity: 1; -webkit-appearance: none; appearance: none; }
+    #modalAdminEditInvoice.aei-readonly .aei-reason-group { display: none; }
     #modalAdminEditInvoice .aei-log { border-left: 3px solid rgba(128,128,128,.35); padding-left: .6rem; margin-bottom: .6rem; }
 </style>
 <div class="modal fade" id="modalAdminEditInvoice" tabindex="-1" role="dialog" aria-labelledby="modalAdminEditInvoiceLabel" aria-hidden="true" data-backdrop="static">
@@ -19,14 +23,14 @@
             <div class="modal-body">
                 <div class="aei-loading text-center py-4"><div class="spinner-border text-primary" role="status"><span class="sr-only">Memuat...</span></div></div>
                 <div class="aei-content" style="display:none;">
-                    <div class="alert alert-danger aei-error" style="display:none;"></div>
+                    <div class="alert alert-warning aei-error" style="display:none;"><strong>Invoice ini tidak bisa diedit.</strong> <span class="aei-error-text"></span></div>
                     <div class="alert alert-warning py-2 mb-2 aei-refund" style="display:none;">
                         <div class="d-flex justify-content-between align-items-center flex-wrap">
                             <div class="mr-2">Kelebihan bayar <strong class="aei-refund-amount"></strong> belum tercatat dikembalikan. Klik setelah uangnya diserahkan ke pasien.</div>
                             <button type="button" class="btn btn-sm btn-warning" id="aei-refund-confirm"><i class="fas fa-hand-holding-usd mr-1"></i> Konfirmasi Pengembalian</button>
                         </div>
                     </div>
-                    <div class="alert alert-info py-2 small mb-2">
+                    <div class="alert alert-info py-2 small mb-2 aei-hint">
                         Hanya harga dan diskon yang dapat diubah. Qty dan stok tidak berubah; jumlah yang sudah dibayar tetap, kekurangan / kelebihan dihitung ulang.
                     </div>
                     <div class="table-responsive">
@@ -62,7 +66,7 @@
                                     <input type="number" min="0" max="100" step="any" class="form-control form-control-sm" id="aei-tax">
                                 </div>
                             </div>
-                            <div class="form-group mb-2">
+                            <div class="form-group mb-2 aei-reason-group">
                                 <label class="small mb-1">Alasan perubahan <span class="text-danger">*</span></label>
                                 <textarea class="form-control form-control-sm" id="aei-reason" rows="2" maxlength="1000" placeholder="Wajib diisi, minimal 5 karakter"></textarea>
                             </div>
@@ -177,9 +181,13 @@ $(function() {
         $('#aei-reason').val('');
 
         var editable = !inv.editable_error;
-        $modal.find('.aei-error').toggle(!editable).text(inv.editable_error || '');
+        $modal.toggleClass('aei-readonly', !editable);
+        $modal.find('.aei-error').toggle(!editable).find('.aei-error-text').text(inv.editable_error || '');
+        $modal.find('.aei-hint').toggle(editable);
         $modal.find('.aei-content').find('input, select, textarea').prop('disabled', !editable);
-        $('#aei-save').prop('disabled', !editable);
+        // nothing to save on a locked invoice: hide the button instead of showing a disabled one
+        $('#aei-save').prop('disabled', !editable).toggle(editable);
+        $modal.find('.modal-footer [data-dismiss="modal"]').text(editable ? 'Batal' : 'Tutup');
 
         var refundDue = Number(inv.refund_due) || 0;
         $modal.find('.aei-refund').toggle(refundDue > 0);

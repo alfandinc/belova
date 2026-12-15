@@ -1617,8 +1617,8 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
             Route::post('/invoice/{id}/admin-edit/refund', [\App\Http\Controllers\Finance\InvoiceEditController::class, 'confirmRefund'])->whereNumber('id')->name('finance.invoice.admin-edit.refund');
         });
         Route::get('/invoice/{id}/print', [InvoiceController::class, 'printInvoice'])->middleware('role:Admin|Kasir|Finance|Farmasi')->name('finance.invoice.print');
-        Route::get('/invoice/{id}/print-nota', [InvoiceController::class, 'printNota'])->middleware('role:Admin|Kasir|Finance|Farmasi')->name('finance.invoice.print-nota');
-        Route::get('/invoice/{id}/print-nota-v2', [InvoiceController::class, 'printNotaV2'])->middleware('role:Admin|Kasir|Finance|Farmasi')->name('finance.invoice.print-nota-v2');
+        Route::get('/invoice/{id}/print-nota', [InvoiceController::class, 'printNota'])->middleware('role:Admin|Kasir|Finance|Farmasi|Manager|Head Manager')->name('finance.invoice.print-nota');
+        Route::get('/invoice/{id}/print-nota-v2', [InvoiceController::class, 'printNotaV2'])->middleware('role:Admin|Kasir|Finance|Farmasi|Manager|Head Manager')->name('finance.invoice.print-nota-v2');
         Route::middleware('role:Kasir|Admin|Farmasi|Finance|Employee|Manager|Head Manager|Hrd')->group(function () {
         // Rekap Penjualan / Invoice export: "Download Invoice" modal on the Billing page (old page URLs open it)
         Route::get('/rekap-penjualan', fn () => redirect()->route('finance.billing.index', ['download_invoice' => 1]))->name('finance.rekap-penjualan.form');

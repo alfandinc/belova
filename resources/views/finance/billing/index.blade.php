@@ -1,5 +1,6 @@
 @extends('layouts.finance.app')
 @section('title', 'Finance | Billing')
+@section('no_charts', '1')
 @section('navbar')
     @include('layouts.finance.navbar')
 @endsection
@@ -15,63 +16,83 @@
                 <div class="btn-group btn-group-sm" role="group" aria-label="Header actions">
                     @include('erm.partials.daftar-kunjungan-dropdown')
                     @hasanyrole('Kasir|Admin|Finance')
-                    <button id="btn-riwayat-transaksi" type="button" class="btn btn-dark" title="Riwayat Transaksi">
+                    <button id="btn-riwayat-transaksi" type="button" class="btn btn-outline-secondary" title="Riwayat Transaksi">
                         <i class="fas fa-receipt mr-1"></i> Riwayat Transaksi
                     </button>
                     @endhasanyrole
-                    <button id="btn-retur-pembelian" type="button" class="btn btn-danger" title="Retur Penjualan (pasien)">
+                    <button id="btn-retur-pembelian" type="button" class="btn btn-outline-secondary" title="Retur Penjualan (pasien)">
                         <i class="fas fa-undo-alt mr-1"></i> Retur
-                        <span id="retur-pending-badge" class="badge badge-light ml-1" style="display:none;" title="Menunggu approval">0</span>
+                        <span id="retur-pending-badge" class="badge badge-danger ml-1" style="display:none;" title="Menunggu approval">0</span>
                     </button>
-                    <button id="btn-merchandise-stock-out" type="button" class="btn btn-warning" title="Keluar Merchandise">
+                    <button id="btn-merchandise-stock-out" type="button" class="btn btn-outline-secondary" title="Keluar Merchandise">
                         <i class="fas fa-gift mr-1"></i> Merchandise
                     </button>
-                    <button id="btn-send-farmasi-notif" class="btn btn-primary" title="Kirim Notif ke Farmasi"><i class="fas fa-bell me-1"></i> Kirim Notif ke Farmasi</button>
-                    <button id="btn-old-notifs-finance" type="button" class="btn btn-light" title="Lihat Notifikasi Lama">
-                        <span style="color:#007bff; font-size:14px;">&#10084;</span>
+                    <button id="btn-send-farmasi-notif" type="button" class="btn btn-outline-secondary" title="Kirim Notif ke Farmasi"><i class="fas fa-bell mr-1"></i> Kirim Notif ke Farmasi</button>
+                    <button id="btn-old-notifs-finance" type="button" class="btn btn-outline-secondary" title="Lihat Notifikasi Lama" aria-label="Lihat Notifikasi Lama">
+                        <i class="fas fa-history"></i>
                     </button>
                 </div>
             </div>
         </div>
     </div>
     <style>
-        .billing-stats { display: flex; flex-wrap: wrap; }
-        .billing-stats .bstat { flex: 1 1 150px; padding: .4rem .9rem; border-left: 3px solid transparent; }
-        .billing-stats .bstat + .bstat { box-shadow: inset 1px 0 0 rgba(128,128,128,.2); }
+        /* Confirmation dialogs: the cancel button is neutral grey, only the action itself carries colour */
+        .swal2-popup .swal2-actions .swal2-cancel.swal2-styled { background-color: #6c757d !important; }
+        /* Modals on this page: sentence-case labels, real-looking placeholders, one style for Batal / Tutup */
+        .modal .modal-body label, .modal .modal-body .form-label { text-transform: none; letter-spacing: normal; }
+        .modal .form-control::placeholder, .swal2-popup .swal2-textarea::placeholder, .swal2-popup .swal2-input::placeholder { opacity: .5; }
+        .modal .modal-footer .btn[data-dismiss="modal"] { background: transparent; border: 1px solid rgba(128,128,128,.45); color: inherit; }
+        .modal .modal-footer .btn[data-dismiss="modal"]:hover { background: rgba(128,128,128,.12); }
+        /* Alur Pelayanan strip (left) + one compact invoice status box (right) */
+        .billing-top { display: flex; gap: 12px; align-items: stretch; margin-bottom: 1rem; }
+        .billing-top-alur { flex: 1 1 auto; min-width: 0; }
+        .billing-top .alur-strip { margin-bottom: 0; height: 100%; }
+        /* Plain report table: same border as the strip, no shadow, no colour dots */
+        .billing-stats { flex: 0 0 330px; margin: 0; padding: 12px 16px; border: 1px solid rgba(128,128,128,.22); border-radius: 10px; box-shadow: none;
+            display: flex; flex-direction: column; justify-content: center; }
+        .billing-stats .bstat { display: grid; grid-template-columns: 1fr auto 72px; gap: 12px; align-items: baseline; padding: 3px 0; font-size: 13px; line-height: 18px; }
+        .billing-stats .bstat + .bstat { border-top: 1px solid rgba(128,128,128,.12); }
         .billing-stats .bstat[data-status] { cursor: pointer; }
-        .billing-stats .bstat[data-status]:hover, .billing-stats .bstat.active { background: rgba(128,128,128,.1); }
-        .billing-stats .bstat-label { font-size: 11px; text-transform: uppercase; letter-spacing: .03em; opacity: .75; }
-        .billing-stats .bstat-value { font-weight: 700; font-size: 1rem; line-height: 1.3; white-space: nowrap; }
-        .billing-stats .bstat-sub { font-size: 12px; opacity: .75; }
+        .billing-stats .bstat[data-status]:hover .bstat-label { text-decoration: underline; }
+        .billing-stats .bstat.active .bstat-label { font-weight: 600; color: var(--primary, #007bff); }
+        .billing-stats .bstat-label { white-space: nowrap; }
+        .billing-stats .bstat-value { font-weight: 600; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .billing-stats .bstat-sub { font-size: 12px; opacity: .6; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .billing-stats .bstat-total { font-weight: 600; }
+        .billing-stats .bstat-total + .bstat { border-top-color: rgba(128,128,128,.3); }
+        @media (max-width: 1199.98px) {
+            .billing-top { flex-direction: column; }
+            .billing-stats { flex-basis: auto; max-width: 460px; }
+        }
     </style>
-    {{-- Alur Pelayanan on top, same as Rawat Jalan / E-Resep --}}
-    <div data-alur-strip="card"></div>
-    <div class="card shadow-sm mb-2">
-        <div class="billing-stats">
-            <div class="bstat" style="border-left-color:#007bff;">
-                <div class="bstat-label">Invoice (filter aktif)</div>
-                <div class="bstat-value" id="billing-stat-total">-</div>
-                <div class="bstat-sub"><span id="billing-stat-jumlah">-</span> invoice</div>
+    {{-- Alur Pelayanan on top (same as Rawat Jalan / E-Resep), invoice status summary beside it --}}
+    <div class="billing-top">
+        <div class="billing-top-alur"><div data-alur-strip="card"></div></div>
+        <div class="card billing-stats">
+            <div class="bstat bstat-total" title="Total tagihan invoice sesuai filter aktif">
+                <span class="bstat-label">Total tagihan</span>
+                <span class="bstat-value" id="billing-stat-total">-</span>
+                <span class="bstat-sub"><span id="billing-stat-jumlah">-</span> invoice</span>
             </div>
-            <div class="bstat" data-status="belum" style="border-left-color:#dc3545;" title="Tampilkan Belum Transaksi">
-                <div class="bstat-label">Belum Transaksi</div>
-                <div class="bstat-value"><span data-stat="kunjungan">-</span> kunjungan</div>
-                <div class="bstat-sub" data-stat="tahap">belum diproses kasir</div>
+            <div class="bstat" data-status="sudah" title="Tampilkan Lunas">
+                <span class="bstat-label">Lunas</span>
+                <span class="bstat-value" data-stat="total">-</span>
+                <span class="bstat-sub"><span data-stat="jumlah">-</span> invoice</span>
             </div>
-            <div class="bstat" data-status="belum_lunas" style="border-left-color:#ffc107;" title="Tampilkan Belum Lunas">
-                <div class="bstat-label">Belum Lunas</div>
-                <div class="bstat-value" data-stat="total">-</div>
-                <div class="bstat-sub"><span data-stat="jumlah">-</span> invoice<span data-stat="tahap"></span></div>
+            <div class="bstat" data-status="belum_lunas" title="Tampilkan Belum Lunas">
+                <span class="bstat-label">Belum Lunas</span>
+                <span class="bstat-value" data-stat="total">-</span>
+                <span class="bstat-sub"><span data-stat="jumlah">-</span> invoice</span>
             </div>
-            <div class="bstat" data-status="piutang" style="border-left-color:#17a2b8;" title="Tampilkan Piutang">
-                <div class="bstat-label">Piutang</div>
-                <div class="bstat-value" data-stat="total">-</div>
-                <div class="bstat-sub"><span data-stat="jumlah">-</span> invoice<span data-stat="tahap"></span></div>
+            <div class="bstat" data-status="piutang" title="Tampilkan Piutang">
+                <span class="bstat-label">Piutang</span>
+                <span class="bstat-value" data-stat="total">-</span>
+                <span class="bstat-sub"><span data-stat="jumlah">-</span> invoice</span>
             </div>
-            <div class="bstat" data-status="sudah" style="border-left-color:#28a745;" title="Tampilkan Lunas">
-                <div class="bstat-label">Lunas</div>
-                <div class="bstat-value" data-stat="total">-</div>
-                <div class="bstat-sub"><span data-stat="jumlah">-</span> invoice<span data-stat="tahap"></span></div>
+            <div class="bstat" data-status="belum" title="Tampilkan Belum Transaksi">
+                <span class="bstat-label">Belum Transaksi</span>
+                <span class="bstat-value">-</span>
+                <span class="bstat-sub"><span data-stat="kunjungan">-</span> kunjungan</span>
             </div>
         </div>
     </div>
@@ -84,12 +105,10 @@
                         /* Solid backgrounds for pinned columns so scrolled cells don't show through (dark theme default) */
                         .billing-dt-wrap { --bfc-bg: #2c3144; --bfc-bg-even: #333950; --bfc-bg-hover: #2a2e40; --bfc-head: #333950; }
                         html.theme-light .billing-dt-wrap { --bfc-bg: #fff; --bfc-bg-even: #f1f5fa; --bfc-bg-hover: #f8f8fc; --bfc-head: #f1f5fa; }
-                        .billing-dt-wrap table.dataTable tbody tr > .dtfc-fixed-left,
-                        .billing-dt-wrap table.dataTable tbody tr > .dtfc-fixed-right { background-color: var(--bfc-bg) !important; }
-                        .billing-dt-wrap table.dataTable tbody tr:nth-of-type(even) > .dtfc-fixed-left,
-                        .billing-dt-wrap table.dataTable tbody tr:nth-of-type(even) > .dtfc-fixed-right { background-color: var(--bfc-bg-even) !important; }
-                        .billing-dt-wrap table.dataTable tbody tr:hover > .dtfc-fixed-left,
-                        .billing-dt-wrap table.dataTable tbody tr:hover > .dtfc-fixed-right { background-color: var(--bfc-bg-hover) !important; }
+                        /* Every cell (pinned or not) gets the same row colour, so a row never looks patchy */
+                        .billing-dt-wrap table.dataTable tbody tr > td { background-color: var(--bfc-bg) !important; }
+                        .billing-dt-wrap table.dataTable tbody tr:nth-of-type(even) > td { background-color: var(--bfc-bg-even) !important; }
+                        .billing-dt-wrap table.dataTable tbody tr:hover > td { background-color: var(--bfc-bg-hover) !important; }
                         .billing-dt-wrap table.dataTable thead tr > .dtfc-fixed-left,
                         .billing-dt-wrap table.dataTable thead tr > .dtfc-fixed-right { background-color: var(--bfc-head) !important; }
                         /* Lift the pinned cell whose print menu is open above the pinned cells of the following rows */
@@ -103,8 +122,9 @@
                             /* allow column to grow/shrink based on content */
                             max-width: none !important;
                             min-width: 160px; /* prevent collapsing too small */
-                            vertical-align: middle;
                         }
+                        /* Every billing cell starts at the top of the row, so first lines line up across columns */
+                        .billing-dt-wrap table.dataTable tbody td { vertical-align: top !important; }
                         /* allow long doctor names to wrap gracefully */
                         .dokter-cell { word-break: break-word; }
                         /* Keep action buttons aligned and prevent wrapping inside action cell */
@@ -133,6 +153,31 @@
                         .patient-name-cell small { font-weight: 400; color: #6c757d; }
                         /* Klinik logo next to the invoice number */
                         .invoice-cell .klinik-logo { height: 24px; max-width: 60px; object-fit: contain; flex: 0 0 auto; }
+                        /* Tahap pelayanan badge + status pembayaran side by side under the invoice number */
+                        /* One line: [tahap badge][lab/icons] ● status bayar, never wrapping inside the cell */
+                        .invoice-cell.alur-cell { min-width: 300px; }
+                        .billing-status-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; white-space: nowrap; }
+                        .billing-status-row .alur-tahap { margin: 0; flex-wrap: nowrap; flex: 0 0 auto; }
+                        .billing-status-row .alur-icons { flex-basis: auto; flex-wrap: nowrap; }
+                        .billing-status-row .alur-cell-meta { flex: 0 0 auto; flex-wrap: nowrap; }
+                        /* Status bayar as the same soft pill as the tahap badge (no dot) */
+                        .billing-status-row { gap: 6px; }
+                        .billing-status-row .alur-pay { padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 18px;
+                            background: rgba(128,128,128,.14); background: color-mix(in srgb, var(--pay) 14%, transparent);
+                            color: color-mix(in srgb, var(--pay) 78%, #000); }
+                        .billing-status-row .alur-pay::before { display: none; }
+                        /* Compact: tahap + bayar badges a size smaller than elsewhere */
+                        .billing-status-row { gap: 4px; }
+                        .billing-status-row .alur-badge,
+                        .billing-status-row .alur-pay { padding: 0 6px; border-radius: 5px; font-size: 11px; line-height: 17px; gap: 4px; }
+                        .billing-status-row .alur-badge .alur-menit { padding-left: 4px; }
+                        .billing-total-cell { min-width: 210px; }
+                        /* DataTables controls in sentence case like the rest of the page */
+                        .tab-content .dataTables_length label, .tab-content .dataTables_info { text-transform: none; font-weight: 400; }
+                        .billing-total-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-variant-numeric: tabular-nums; }
+                        .billing-total-line > span:last-child { text-align: right; white-space: nowrap; }
+                        .billing-total-sub { font-size: 12px; font-weight: 600; line-height: 16px; }
+                        :root.theme-dark .billing-status-row .alur-pay { background: color-mix(in srgb, var(--pay) 24%, transparent); color: color-mix(in srgb, var(--pay) 55%, #fff); }
                         /* Blinking NEW badge, same as Rawat Jalan index */
                         .blinking { animation: blinking-animation 1s linear infinite; }
                         @keyframes blinking-animation { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
@@ -153,35 +198,38 @@
                         </ul>
 
                         <div class="d-flex flex-wrap align-items-center justify-content-end" style="gap: .5rem; flex:1 1 auto;">
-                            <div class="d-flex align-items-center" style="flex:0 0 220px;">
+                            <div class="d-flex align-items-center" style="flex:1 1 180px; max-width: 250px;">
+                                <input type="search" id="billing-search" class="form-control form-control-sm w-100" placeholder="Cari pasien / no. RM / no. invoice…" aria-label="Cari pasien, no. RM atau no. invoice" autocomplete="off">
+                            </div>
+                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
                                 <select id="filter-dokter" class="form-control form-control-sm w-100">
                                     <option value="">Semua Dokter</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 220px;">
+                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
                                 <select id="filter-klinik" class="form-control form-control-sm w-100">
                                     <option value="">Semua Klinik</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 260px;">
+                            <div class="d-flex align-items-center" style="flex:0 0 200px;">
                                 <div class="input-group input-group-sm w-100">
                                     <input type="text" class="form-control form-control-sm" id="daterange" placeholder="Pilih Rentang Tanggal" readonly>
                                     <span class="input-group-text"><i class="ti-calendar"></i></span>
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 160px;">
+                            <div class="d-flex align-items-center" style="flex:0 0 145px;">
                                 <select id="filter-status" class="form-control form-control-sm w-100">
                                     <option value="belum">Belum Transaksi</option>
                                     <option value="belum_lunas">Belum Lunas</option>
                                     <option value="sudah">Lunas</option>
                                     <option value="piutang">Piutang</option>
                                     <option value="terhapus">Terhapus</option>
-                                    <option value="">Semua Status</option>
+                                    <option value="">Status: Semua</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
+                            <div class="d-flex align-items-center" style="flex:0 0 160px;">
                                 <select id="filter-cara-bayar" class="form-control form-control-sm w-100" title="Cara bayar: dari metode invoice dan uang yang diterima (pelunasan piutang / item tambahan ikut)">
-                                    <option value="">Semua Pembayaran</option>
+                                    <option value="">Cara bayar: Semua</option>
                                     <option value="tunai">Tunai</option>
                                     <option value="non_tunai">Non Tunai (semua)</option>
                                     <optgroup label="Non Tunai">
@@ -193,9 +241,10 @@
                                     </optgroup>
                                 </select>
                             </div>
+                            <button type="button" id="billing-reset-filter" class="btn btn-sm btn-link px-1" style="display:none;" title="Kembalikan semua filter ke awal">Reset</button>
                             @hasanyrole('Admin|Finance|Manager|Head Manager')
                             <button type="button" id="btn-download-invoice" class="btn btn-sm btn-primary" title="Rekap penjualan / invoice: pilih filter, lihat preview, lalu download">
-                                <i class="fas fa-file-download mr-1"></i> Download Invoice
+                                <i class="fas fa-file-download mr-1"></i> Download
                             </button>
                             @endhasanyrole
                         </div>
@@ -208,14 +257,11 @@
                                     <thead class="thead-light">
                                         <tr>
                                             <th>Nomor Invoice</th>
-                                            <th>Status</th>
                                             <th>Nama Pasien</th>
                                             <th>Dokter</th>
                                             <th>Tanggal Visit</th>
                                             <th>Metode Bayar</th>
                                             <th>Total</th>
-                                            <th>Kekurangan</th>
-                                            <th>Retur</th>
                                             <th>Aksi</th>
                                         </tr>
                                     </thead>
@@ -229,14 +275,11 @@
                                     <thead class="thead-light">
                                         <tr>
                                             <th>Nomor Invoice</th>
-                                            <th>Status</th>
                                             <th>Nama Pasien</th>
                                             <th>Dokter</th>
                                             <th>Tanggal Visit</th>
                                             <th>Metode Bayar</th>
                                             <th>Total</th>
-                                            <th>Kekurangan</th>
-                                            <th>Retur</th>
                                             <th>Aksi</th>
                                         </tr>
                                     </thead>
@@ -299,6 +342,22 @@
 @endsection
 
 @section('scripts')
+<script>
+    // Indonesian month / day names for every date picker and date label on this page ("15 Des 2026", not "15 Dec 2026").
+    // The theme's moment.js ships without locales; relative times ("2 hours ago") keep the English parent.
+    if (window.moment && moment.locales().indexOf('id-belova') === -1) {
+        moment.defineLocale('id-belova', {
+            parentLocale: 'en',
+            months: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+            monthsShort: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'],
+            weekdays: ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+            weekdaysShort: ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'],
+            weekdaysMin: ['Mg', 'Sn', 'Sl', 'Rb', 'Km', 'Jm', 'Sb'],
+            week: { dow: 1, doy: 4 }
+        });
+        moment.locale('id-belova');
+    }
+</script>
 <script src="{{ asset('dastone/vendor/datatable/FixedColumns-4.3.0/js/dataTables.fixedColumns.min.js') }}"></script>
 @include('erm.partials.alur-pelayanan')
 <script>
@@ -379,9 +438,21 @@
         }
 
         // Initialize date range picker
+        // Short Indonesian label ("15 Des 2026", or "1 – 31 Des 2026"): the picker's own format would print English months
+        var BULAN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        function tglPendek(m, denganTahun) { return m.date() + ' ' + BULAN_PENDEK[m.month()] + (denganTahun === false ? '' : ' ' + m.year()); }
+        function setDateLabel(start, end) {
+            var label;
+            if (start.isSame(end, 'day')) label = tglPendek(start);
+            else if (start.isSame(end, 'month')) label = start.date() + ' – ' + tglPendek(end);
+            else if (start.isSame(end, 'year')) label = tglPendek(start, false) + ' – ' + tglPendek(end);
+            else label = tglPendek(start) + ' – ' + tglPendek(end);
+            $('#daterange').val(label);
+        }
         $('#daterange').daterangepicker({
             startDate: moment(),
             endDate: moment(),
+            autoUpdateInput: false,
             locale: {
                 format: 'DD MMMM YYYY',
                 applyLabel: 'Pilih',
@@ -404,8 +475,44 @@
         }, function(start, end) {
             startDate = start.format('YYYY-MM-DD');
             endDate = end.format('YYYY-MM-DD');
+            setDateLabel(start, end);
+            updateResetLink();
             reloadBillingTables(true);
             fetchTabCounts();
+        });
+        setDateLabel(moment(), moment());
+
+        // Search box in the filter row (replaces the DataTables one): both tabs, debounced
+        var searchTimer = null;
+        $('#billing-search').on('input search', function() {
+            var q = $.trim($(this).val());
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(function() {
+                [billingTableUmum, billingTableAsuransi].forEach(function(t) { if (t) t.search(q); });
+                if (window.billingTable) window.billingTable.draw();
+                updateResetLink();
+            }, 350);
+        });
+
+        // "Reset" shows only while a filter differs from the page's defaults
+        function filtersChanged() {
+            return !!($('#billing-search').val() || $('#filter-dokter').val() || $('#filter-klinik').val() || $('#filter-cara-bayar').val()
+                || $('#filter-status').val() !== 'belum'
+                || startDate !== moment().format('YYYY-MM-DD') || endDate !== moment().format('YYYY-MM-DD'));
+        }
+        function updateResetLink() { $('#billing-reset-filter').toggle(filtersChanged()); }
+        $(document).on('change', '#filter-dokter, #filter-klinik, #filter-status, #filter-cara-bayar', updateResetLink);
+        $('#billing-reset-filter').on('click', function() {
+            $('#billing-search').val('');
+            [billingTableUmum, billingTableAsuransi].forEach(function(t) { if (t) t.search(''); });
+            $('#filter-dokter, #filter-klinik, #filter-cara-bayar').val('');
+            dokterId = ''; klinikId = ''; caraBayar = '';
+            var picker = $('#daterange').data('daterangepicker');
+            picker.setStartDate(moment()); picker.setEndDate(moment());
+            startDate = endDate = moment().format('YYYY-MM-DD');
+            setDateLabel(moment(), moment());
+            $('#filter-status').val('belum').trigger('change'); // reloads the table + tab counts
+            updateResetLink();
         });
 
         // Load dokter and klinik options (AJAX or server-side rendering)
@@ -516,7 +623,9 @@
                         var n = (s.tahap || {})[key] || 0;
                         if (n) parts.push(fmtNum(n) + ' ' + label);
                     });
-                    $box.find('[data-stat="tahap"]').text(parts.length ? (status === 'belum' ? '' : ' · ') + parts.join(' · ') : (status === 'belum' ? 'belum diproses kasir' : ''));
+                    // stage breakdown (e.g. "3 di kasir · 1 di farmasi") as the row tooltip, keeps the box compact
+                    if (!$box.attr('data-title')) $box.attr('data-title', $box.attr('title') || '');
+                    $box.attr('title', $box.attr('data-title') + (parts.length ? ' — ' + parts.join(' · ') : ''));
                 });
                 $('.billing-stats .bstat[data-status]').removeClass('active')
                     .filter('[data-status="' + statusFilter + '"]').addClass('active');
@@ -533,8 +642,10 @@
             autoWidth: false,
             fixedColumns: {
                 left: 1,
-                right: 4
+                right: 2
             },
+            // own search box lives in the filter row: no "f" here
+            dom: "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'>>" + "<'row'<'col-sm-12'tr>>" + "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
             drawCallback: function() {
                 // Position print menus as fixed so the scroll container doesn't clip them
                 $(this.api().table().container()).find('.billing-print-menu [data-toggle="dropdown"]').each(function() {
@@ -558,12 +669,12 @@
                 }
             },
             columnDefs: [
-                // make the dokter column wrap and allow flexible width (index 3)
-                { targets: 3, className: 'wrap-column', responsivePriority: 2 },
-                // keep action column no-wrap (index 9, after the Retur column)
-                { targets: 9, className: 'no-wrap-cell', responsivePriority: 1 },
-                // Metode Bayar (index 5) is only shown on the Asuransi tab; every Umum row is "Umum"
-                { targets: 5, visible: metodeGroup !== 'umum' }
+                // make the dokter column wrap and allow flexible width (index 2)
+                { targets: 2, className: 'wrap-column', responsivePriority: 2 },
+                // keep action column no-wrap (index 6, after the Total column)
+                { targets: 6, className: 'no-wrap-cell', responsivePriority: 1 },
+                // Metode Bayar (index 4) is only shown on the Asuransi tab; every Umum row is "Umum"
+                { targets: 4, visible: metodeGroup !== 'umum' }
             ],
 
             columns: [
@@ -632,16 +743,13 @@
                             var payLabel = badge ? $('<div>').html(badge).text() : '';
                             var html = '<div class="invoice-cell alur-cell">';
                             html += '<div class="alur-cell-id">' + klinikLogo + (inv ? '<span>' + escapeHtml(inv) + '</span>' : '<span class="text-muted font-weight-normal">Belum ada invoice</span>') + '</div>';
-                            if (payLabel) html += '<div class="alur-cell-meta">' + AlurPelayanan.payHtml(payLabel) + '</div>';
+                            // Tahap pelayanan (left) + status pembayaran (right) in one row; no separate Status column
+                            html += '<div class="billing-status-row">' + AlurPelayanan.placeholder(row.id, { lab: false })
+                                + (payLabel ? '<div class="alur-cell-meta">' + AlurPelayanan.payHtml(payLabel) + '</div>' : '') + '</div>';
                             html += '</div>';
                             return html;
                         }
                         return data;
-                    }
-                },
-                // Tahap pelayanan (same as Rawat Jalan / E-Resep)
-                { data: null, name: 'alur', searchable: false, orderable: false, className: 'alur-col-status', render: function(data, type, row) {
-                        return type === 'display' ? AlurPelayanan.placeholder(row.id) : '';
                     }
                 },
                 { data: null, name: 'nama_pasien', render: function(data, type, row, meta) {
@@ -697,11 +805,11 @@
                             var textClass = badgeClass.indexOf('badge-light') !== -1
                                 ? 'text-secondary'
                                 : badgeClass.replace(/badge-/g, 'text-');
-                            var spesHtml = spes
-                                ? '<div class="mt-1"><small class="font-weight-bold ' + textClass + '">' + escapeHtml(spes) + '</small></div>'
-                                : '';
-
-                            return '<div class="dokter-cell"><strong>' + escapeHtml(nama) + '</strong>' + spesHtml + '</div>';
+                            // neutral spesialisasi: red/blue here read as an error / a link
+                            var spesHtml = spes ? '<small class="text-muted d-block">' + escapeHtml(spes) + '</small>' : '';
+                            // name without the gelar after the first comma; full name in the tooltip
+                            var namaPendek = nama.split(',')[0];
+                            return '<div class="dokter-cell" title="' + escapeHtml(nama) + '">' + escapeHtml(namaPendek) + spesHtml + '</div>';
                         }
                         return data;
                     }
@@ -709,7 +817,7 @@
                 { data: 'tanggal_visit', name: 'tanggal_visit', render: function(data, type, row, meta) {
                         if (type === 'display') {
                             var dateText = data || row.tanggal_visit || '';
-                            return '<div class="tanggal-cell"><span class="font-weight-bold">' + escapeHtml(dateText) + '</span></div>';
+                            return '<div class="tanggal-cell">' + escapeHtml(dateText) + '</div>';
                         }
                         return data || row.tanggal_visit;
                     }
@@ -722,37 +830,29 @@
                         return '<span class="d-inline-flex align-items-center"><i class="' + iconClass + ' mr-2"></i><span>' + metode + '</span></span>'; // metode is already escaped server-side
                     }
                 },
+                // Total tagihan + kekurangan + retur in one cell
                 { data: null, name: 'total_amount', orderable: false, searchable: false, className: 'no-wrap-cell', render: function(data, type, row, meta) {
                         var amounts = billingRowAmounts(row);
                         var totalVal = amounts.total;
                         if (type !== 'display') return totalVal;
-                        if (totalVal <= 0) {
-                            if (!row.invoice) return '-';
-                            // zero total (e.g. free voucher): green once the invoice is settled (status "Lunas")
-                            var zeroLunas = $.trim($('<div>').html(row.status || '').text()).toLowerCase() === 'lunas';
-                            return '<div class="font-weight-bold' + (zeroLunas ? ' text-success' : '') + '">Rp 0</div>';
-                        }
-                        // total in green when fully paid (nothing remaining); the remaining amount has its own column
-                        var isLunas = amounts.rem !== null && amounts.rem <= 0;
-                        return '<div class="font-weight-bold' + (isLunas ? ' text-success' : '') + '">' + formatRupiah(totalVal) + '</div>';
-                    }
-                },
-                { data: null, name: 'kekurangan', orderable: false, searchable: false, className: 'no-wrap-cell', render: function(data, type, row, meta) {
-                        var amounts = billingRowAmounts(row);
-                        var rem = (amounts.total > 0 && amounts.rem !== null && amounts.rem > 0) ? amounts.rem : 0;
-                        if (type !== 'display') return rem;
-                        if (rem <= 0) return '-';
-                        return '<div class="font-weight-bold text-danger">' + formatRupiah(rem) + '</div>';
-                    }
-                },
-                // Approved retur amount for this invoice (refunded to the patient)
-                { data: null, name: 'retur_total', orderable: false, searchable: false, className: 'no-wrap-cell', render: function(data, type, row, meta) {
                         var retur = Number((row.invoice && row.invoice.retur_amount) || 0) || 0;
                         var returnedItems = Number((row.invoice && row.invoice.returned_items_count) || 0) || 0;
-                        if (type !== 'display') return retur;
-                        if (retur <= 0 && returnedItems <= 0) return '-';
-                        return '<div class="font-weight-bold text-danger">- ' + formatRupiah(retur) + '</div>'
-                            + (returnedItems > 0 ? '<small class="text-muted">' + escapeHtml(String(returnedItems)) + ' item diretur</small>' : '');
+                        var rem = (totalVal > 0 && amounts.rem !== null && amounts.rem > 0) ? amounts.rem : 0;
+                        if (totalVal <= 0 && !row.invoice) return '<div class="billing-total-cell"><div class="billing-total-line"><span></span><span class="text-muted">-</span></div></div>';
+                        var isLunas = totalVal <= 0
+                            // zero total (e.g. free voucher): green once the invoice is settled (status "Lunas")
+                            ? $.trim($('<div>').html(row.status || '').text()).toLowerCase() === 'lunas'
+                            : (amounts.rem !== null && amounts.rem <= 0);
+                        var html = '<div class="billing-total-cell">';
+                        // each line: label left, nominal right
+                        html += '<div class="billing-total-line font-weight-bold' + (isLunas ? ' text-success' : '') + '"><span></span><span>' + (totalVal > 0 ? formatRupiah(totalVal) : 'Rp 0') + '</span></div>';
+                        if (rem > 0) html += '<div class="billing-total-line billing-total-sub text-danger"><span>Kekurangan</span><span>' + formatRupiah(rem) + '</span></div>';
+                        if (retur > 0 || returnedItems > 0) {
+                            html += '<div class="billing-total-line billing-total-sub text-danger"><span>Retur'
+                                + (returnedItems > 0 ? ' <span class="text-muted font-weight-normal">(' + escapeHtml(String(returnedItems)) + ' item)</span>' : '')
+                                + '</span><span>- ' + formatRupiah(retur) + '</span></div>';
+                        }
+                        return html + '</div>';
                     }
                 },
                 { data: 'action', name: 'action', orderable: false, searchable: false, responsivePriority: 1,
@@ -860,13 +960,44 @@
                                     $group.append($printMenu);
                                 }
 
-                                // Correction actions (Batal Retur / Tambah Item / Batal Bayar) on their own line below,
-                                // so the Aksi column stays as wide as before
-                                var $koreksi = $group.find('.btn-batal-retur-from-row, .btn-tambah-item-lunas, .btn-batal-bayar');
-                                if ($koreksi.length) {
-                                    var $koreksiGroup = $('<div class="btn-group btn-group-sm billing-koreksi-group mt-1" role="group" aria-label="Koreksi pembayaran"></div>');
-                                    $koreksi.each(function() { $koreksiGroup.append($(this)); });
-                                    return '<div class="billing-aksi">' + $group.prop('outerHTML') + '<br>' + $koreksiGroup.prop('outerHTML') + '</div>';
+                                // Admin / correction actions (Edit, Tambah Item, Batal Retur, Batal Bayar, Hapus, Restore, Permanent Delete)
+                                // go into one "Lainnya" dropdown. The items keep their classes + data-* so the delegated click handlers still work.
+                                var lainnyaDefs = [
+                                    ['.btn-admin-edit-invoice', 'fas fa-pen', 'Edit Invoice', ''],
+                                    ['.btn-tambah-item-lunas', 'fas fa-plus', 'Tambah Item', ''],
+                                    ['.btn-batal-retur-from-row', 'fas fa-ban', 'Batal Retur', ''],
+                                    ['.btn-batal-bayar', 'fas fa-times-circle', 'Batal Bayar', 'text-danger'],
+                                    ['.btn-restore-visitation', 'fas fa-trash-restore', 'Restore', ''],
+                                    ['.btn-trash-visitation', 'ti-trash', 'Hapus', 'text-danger'],
+                                    ['.btn-force-visitation', 'fas fa-trash-alt', 'Permanent Delete', 'text-danger']
+                                ];
+                                var $lainnyaItems = $();
+                                var lastWasKoreksi = false;
+                                $.each(lainnyaDefs, function(i, def) {
+                                    $group.find(def[0]).each(function() {
+                                        var $src = $(this);
+                                        var isDelete = /trash|restore|force/.test(def[0]);
+                                        // divider between the correction actions and the delete actions
+                                        if (isDelete && lastWasKoreksi) { $lainnyaItems = $lainnyaItems.add('<div class="dropdown-divider"></div>'); lastWasKoreksi = false; }
+                                        if (!isDelete) lastWasKoreksi = true;
+                                        var $item = $('<button type="button"></button>');
+                                        $.each(this.attributes, function() {
+                                            if (/^data-/.test(this.name) && this.name !== 'data-no-icon') $item.attr(this.name, this.value);
+                                        });
+                                        $item.attr('class', 'dropdown-item ' + def[0].slice(1) + (def[3] ? ' ' + def[3] : ''))
+                                            .attr('title', $src.attr('title') || def[2])
+                                            .html('<i class="' + def[1] + ' fa-fw mr-2" aria-hidden="true"></i>' + def[2]);
+                                        $lainnyaItems = $lainnyaItems.add($item);
+                                        $src.remove();
+                                    });
+                                });
+                                if ($lainnyaItems.length) {
+                                    var $lainnya = $('<div class="btn-group billing-print-menu billing-lainnya-menu" role="group">'
+                                        + '<button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Aksi lainnya">Lainnya</button>'
+                                        + '<div class="dropdown-menu dropdown-menu-right"></div>'
+                                        + '</div>');
+                                    $lainnya.find('.dropdown-menu').append($lainnyaItems);
+                                    $group.append($lainnya);
                                 }
 
                                 return $group.prop('outerHTML');
@@ -883,9 +1014,9 @@
                 search: "Cari:",
                 lengthMenu: "Tampilkan _MENU_ data per halaman",
                 zeroRecords: "Tidak ada data yang ditemukan",
-                info: "Menampilkan halaman _PAGE_ dari _PAGES_",
+                info: "_START_–_END_ dari _TOTAL_ kunjungan",
                 infoEmpty: "Tidak ada data yang tersedia",
-                infoFiltered: "(difilter dari _MAX_ total data)",
+                infoFiltered: "",
                 paginate: {
                     first: "Pertama",
                     last: "Terakhir",
@@ -940,8 +1071,14 @@
         });
 
         // Auto-reload every 15 seconds: only the visible tab's table, and only while the browser tab is visible
+        // Paused while the user is in the middle of something: a redraw would close an open Print / Lainnya menu
+        function billingUserBusy() {
+            return $('.modal.show').length > 0
+                || $('.billing-dt-wrap .dropdown-menu.show, .dtfc-fixed-right .dropdown-menu.show').length > 0
+                || (window.Swal && typeof Swal.isVisible === 'function' && Swal.isVisible());
+        }
         setInterval(function() {
-            if (document.hidden || $('#modalBillingCreate').hasClass('show')) return; // paused while billing modal is open
+            if (document.hidden || billingUserBusy()) return;
             try {
                 if (window.billingTable) window.billingTable.ajax.reload(null, false); // keep current page position
             } catch(e) {}
@@ -1097,8 +1234,21 @@
         // Delegate handlers for visitation-level actions (trash/restore/force)
         $(document).on('click', '.btn-trash-visitation', function() {
             var id = $(this).data('id');
+            // name the visit, so it is clear which billing goes to trash
+            var row = null;
+            try { row = window.billingTable.row($(this).closest('tr')).data(); } catch (e) {}
+            var detail = '';
+            if (row) {
+                var inv = $.trim(row.invoice_number || '');
+                // nama_pasien / no_rm come HTML-escaped from the server
+                detail = '<b>' + (row.nama_pasien || '-') + '</b>' + (row.no_rm ? ' (' + row.no_rm + ')' : '')
+                    + '<br>' + (inv && inv !== '-' ? escapeHtml(inv) + ' · ' : 'Belum ada invoice · ') + escapeHtml(row.tanggal_visit || '')
+                    + '<br><small class="text-muted">Billing bisa dikembalikan lagi dari status Terhapus.</small>';
+            }
             Swal.fire({
                 title: 'Pindahkan billing ke trash?',
+                html: detail,
+                icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, pindahkan',
                 cancelButtonText: 'Batal'
@@ -1186,6 +1336,18 @@
                     return;
                 }
                 var msg = (res && res.errors && res.errors.reason && res.errors.reason[0]) || (res && res.message) || 'Terjadi kesalahan';
+                if (xhr.status === 423) {
+                    // a business rule, not an error: say what to do and offer the way there
+                    Swal.fire({
+                        title: 'Belum bisa dibatalkan',
+                        text: msg,
+                        icon: 'info',
+                        showCancelButton: true,
+                        confirmButtonText: 'Buka daftar retur',
+                        cancelButtonText: 'Tutup'
+                    }).then(function (r) { if (r && r.value) $('#btn-retur-pembelian').trigger('click'); });
+                    return;
+                }
                 Swal.fire('Gagal', msg, 'error');
             });
         }

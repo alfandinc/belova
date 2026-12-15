@@ -182,12 +182,13 @@ class AlurPelayanan
      */
     public static function applyMetodeGroup($query, ?string $group, string $column = 'erm_visitations.metode_bayar_id'): void
     {
+        // once(): one request applies this several times (list, stats, tab counts, strip); look the ids up once
         if ($group === 'umum') {
-            $query->whereIn($column, MetodeBayar::where('is_asuransi', false)->pluck('id')->all());
+            $query->whereIn($column, once(fn () => MetodeBayar::where('is_asuransi', false)->pluck('id')->all()));
         } elseif ($group === 'asuransi') {
-            $nonAsuransiIds = MetodeBayar::where(function ($q) {
+            $nonAsuransiIds = once(fn () => MetodeBayar::where(function ($q) {
                 $q->where('is_asuransi', false)->orWhereNull('is_asuransi');
-            })->pluck('id')->all();
+            })->pluck('id')->all());
             $query->where(function ($q) use ($column, $nonAsuransiIds) {
                 $q->whereNull($column)->orWhereNotIn($column, $nonAsuransiIds);
             });

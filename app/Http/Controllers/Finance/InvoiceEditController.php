@@ -278,10 +278,10 @@ class InvoiceEditController extends Controller
         }
         // amount_paid still holds the refunded money, so a new total would be measured against money no longer here
         if ($this->refundedAmount($invoice) > 0) {
-            return 'Kelebihan bayar invoice ini sudah dikembalikan, tidak dapat diedit lagi.';
+            return 'Kelebihan bayarnya sudah dikembalikan ke pasien. Untuk item yang lupa, pakai Lainnya → Tambah Item.';
         }
         if (ReturPembelian::where('invoice_id', $invoice->id)->whereIn('status', [ReturPembelian::STATUS_PENDING, ReturPembelian::STATUS_APPROVED])->exists()) {
-            return 'Invoice ini sudah memiliki retur, tidak dapat diedit.';
+            return 'Invoice ini sudah memiliki retur. Kalau returnya salah input, batalkan dulu lewat Lainnya → Batal Retur; untuk item yang lupa, pakai Lainnya → Tambah Item.';
         }
         if ($invoice->items->isEmpty()) {
             return 'Invoice tidak memiliki item.';

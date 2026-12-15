@@ -469,7 +469,7 @@
         <div class="{{ $showPatientCard ? 'col-md-4' : 'col-md-5 col-lg-4 mb-2' }}">
             <div class="card shadow-sm mt-2 {{ $showPatientCard ? '' : 'h-100 mb-0' }}">
                 <div class="card-header d-flex align-items-center">
-                    <h5 class="card-title mb-0"><i class="fas fa-tags mr-2"></i>{{ $isEventBilling ? 'Promo Event' : 'Active Promos' }}</h5>
+                    <h5 class="card-title mb-0"><i class="fas fa-tags mr-2"></i>{{ $isEventBilling ? 'Promo Event' : 'Promo Aktif' }}</h5>
                 </div>
                 <div class="card-body">
                     @php
@@ -516,7 +516,7 @@
                         }
                     @endphp
                     @if($displayPromos->isEmpty())
-                        <p class="mb-0 text-muted">{{ $isEventBilling ? 'Belum ada promo aktif yang terhubung ke event ini.' : 'No active promos' }}</p>
+                        <p class="mb-0 text-muted">{{ $isEventBilling ? 'Belum ada promo aktif yang terhubung ke event ini.' : 'Tidak ada promo aktif' }}</p>
                     @else
                         <div class="table-responsive">
                             <table class="table table-sm table-borderless mb-0">
@@ -589,7 +589,7 @@
                             <select id="select-konsultasi" class="form-control select2"></select>
                         </div>
                         <div class="{{ $closeColClass }} mb-2 text-right d-flex align-items-end justify-content-end">
-                            <button id="closeBillingTabBtn" type="button" class="btn btn-danger font-weight-bold px-3" title="Tutup tab">
+                            <button id="closeBillingTabBtn" type="button" class="btn btn-outline-secondary px-3" title="Tutup tab">
                                 <i class="fas fa-times mr-2"></i> Tutup
                             </button>
                         </div>

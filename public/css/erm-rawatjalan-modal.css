@@ -590,3 +590,23 @@
     :root.theme-dark #modalDaftarKunjunganRawatJalan #rj_layanan_hint {
         color: #fbbf24;
     }
+
+/* Dark theme: a disabled select2 (Dokter before a klinik is picked, Referral before a pasien) kept select2's light
+   #eee background, so it showed as a bright bar with unreadable text. Use a dimmed dark field instead. */
+:root.theme-dark #modalDaftarKunjunganRawatJalan .select2-container--disabled .select2-selection--single,
+:root.theme-dark #modalDaftarKunjunganRawatJalan .select2-container--disabled .select2-selection--multiple {
+    background-color: rgba(255, 255, 255, .04) !important;
+    border-color: rgba(255, 255, 255, .12) !important;
+    cursor: not-allowed;
+}
+:root.theme-dark #modalDaftarKunjunganRawatJalan .select2-container--disabled .select2-selection__rendered,
+:root.theme-dark #modalDaftarKunjunganRawatJalan .select2-container--disabled .select2-selection__placeholder {
+    color: rgba(255, 255, 255, .45) !important;
+}
+
+/* Dark theme: the unselected Umum / Asuransi option was a white block with faint text */
+:root.theme-dark #modalDaftarKunjunganRawatJalan .rj-bayar-toggle .btn:not(.active) {
+    background-color: transparent;
+    color: #9ab8ff;
+    border-color: rgba(154, 184, 255, .45);
+}

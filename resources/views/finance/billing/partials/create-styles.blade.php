@@ -1,4 +1,6 @@
 <style>
+    /* Labels are written in title case; the global uppercase rule (custom.css) made this page shout */
+    label, .dataTables_length label, .dataTables_filter label { text-transform: none; }
     .event-billing-header-row {
         gap: 1rem;
     }

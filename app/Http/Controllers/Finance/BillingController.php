@@ -6403,17 +6403,15 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     // Not when every item is already returned (or waiting in a pending retur): only Batal Retur then.
                     $sisaBisaRetur = (float) ($visitation->invoice->items_qty_total ?? 1) - (float) ($visitation->invoice->retur_held_qty ?? 0);
                     if (!empty($visitation->invoice->payment_method) && (int) ($visitation->invoice->items_count ?? 1) > 0 && $sisaBisaRetur > 0.0001) {
-                        $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-danger btn-retur-from-row" data-invoice-id="'.$visitation->invoice->id.'" title="Retur"><i class="fas fa-undo-alt mr-1" aria-hidden="true"></i>Retur</button>';
+                        $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-secondary btn-retur-from-row" data-invoice-id="'.$visitation->invoice->id.'" title="Retur"><i class="fas fa-undo-alt mr-1" aria-hidden="true"></i>Retur</button>';
                     }
 
                     // Retur approved by mistake: undo the newest one of this invoice
                     if ($canCancelRetur && (int) ($visitation->invoice->returned_items_count ?? 0) > 0) {
-                        $returTerbaru = \App\Models\Finance\ReturPembelian::where('invoice_id', $visitation->invoice->id)
-                            ->where('status', \App\Models\Finance\ReturPembelian::STATUS_APPROVED)
-                            ->orderByDesc('approved_at')->orderByDesc('id')
-                            ->first(['id', 'retur_number']);
-                        if ($returTerbaru) {
-                            $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-secondary btn-batal-retur-from-row" data-retur-id="'.$returTerbaru->id.'" data-retur-number="'.e($returTerbaru->retur_number).'" title="Batalkan retur '.e($returTerbaru->retur_number).'"><i class="fas fa-ban mr-1" aria-hidden="true"></i>Batal Retur</button>';
+                        $returId = (int) ($visitation->invoice->latest_approved_retur_id ?? 0);
+                        $returNumber = (string) ($visitation->invoice->latest_approved_retur_number ?? '');
+                        if ($returId > 0) {
+                            $action .= ' <button type="button" data-no-icon="1" class="btn btn-sm btn-outline-secondary btn-batal-retur-from-row" data-retur-id="'.$returId.'" data-retur-number="'.e($returNumber).'" title="Batalkan retur '.e($returNumber).'"><i class="fas fa-ban mr-1" aria-hidden="true"></i>Batal Retur</button>';
                         }
                     }
 
@@ -6539,7 +6537,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                         'id', 'visitation_id', 'invoice_number', 'total_amount', 'amount_paid',
                         'change_amount', 'shortage_amount', 'retur_amount', 'payment_method', 'status', 'payment_date',
                     ])
-                    ->with(['piutangs'])
+                    // only what the status label and the Lunasi button read
+                    ->with(['piutangs' => fn ($q) => $q->select('id', 'invoice_id', 'amount', 'paid_amount', 'payment_status')])
                     ->withCount('returPembelianItems as returned_items_count')
                     ->withCount('items as items_count')
                     // what is still returnable: sold qty minus qty held by pending / approved returs
@@ -6548,7 +6547,14 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                         FROM finance_retur_pembelian_items ri
                         JOIN finance_retur_pembelian r ON r.id = ri.retur_pembelian_id
                         WHERE r.invoice_id = finance_invoices.id AND r.deleted_at IS NULL
-                          AND r.status IN ('pending', 'approved')) as retur_held_qty");
+                          AND r.status IN ('pending', 'approved')) as retur_held_qty")
+                    // newest approved retur (the one Batal Retur undoes), fetched here instead of one query per row
+                    ->selectRaw("(SELECT r.id FROM finance_retur_pembelian r
+                        WHERE r.invoice_id = finance_invoices.id AND r.deleted_at IS NULL AND r.status = 'approved'
+                        ORDER BY r.approved_at DESC, r.id DESC LIMIT 1) as latest_approved_retur_id")
+                    ->selectRaw("(SELECT r.retur_number FROM finance_retur_pembelian r
+                        WHERE r.invoice_id = finance_invoices.id AND r.deleted_at IS NULL AND r.status = 'approved'
+                        ORDER BY r.approved_at DESC, r.id DESC LIMIT 1) as latest_approved_retur_number");
             },
         ];
 
@@ -6708,11 +6714,6 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         return $visitations;
     }
 
-    /**
-     * Tab filter: Umum vs Asuransi (erm_metode_bayar.is_asuransi; visits without metode bayar fall under Asuransi).
-     * Filters on metode_bayar_id with the few metode bayar ids resolved up front: a whereHas() here makes
-     * MySQL drive the query from erm_metode_bayar and scan every visit of all dates instead of using the date index.
-     */
     /** Non-cash payment methods (money received, not piutang / asuransi), plus the old generic "non_cash". */
     public static function nonTunaiMethods(): array
     {
@@ -6758,6 +6759,11 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         });
     }
 
+    /**
+     * Tab filter: Umum vs Asuransi (erm_metode_bayar.is_asuransi; visits without metode bayar fall under Asuransi).
+     * Filters on metode_bayar_id with the few metode bayar ids resolved up front: a whereHas() here makes
+     * MySQL drive the query from erm_metode_bayar and scan every visit of all dates instead of using the date index.
+     */
     private function applyMetodeGroupFilter($query, ?string $metodeGroup): void
     {
         // Shared with the Alur Pelayanan strip so both count the same tab
