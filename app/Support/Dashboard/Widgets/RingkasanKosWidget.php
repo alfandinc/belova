@@ -70,32 +70,54 @@ class RingkasanKosWidget implements Widget
         [$byDuration, $byCategory, $trxCount, $trxValue] = $this->transactions($start, $end, $activeRooms);
 
         $year = (int) $filter['period_end']->year;
-        $nights = $this->occupiedNights();
+        // Cutoff: occupancy stats stop at the end of the chosen range (never past today), e.g. Jan–Nov = up to 30 Nov
+        $cutoff = $end->copy()->min($today);
+        $nightsByDay = $this->occupiedNights($cutoff);
+        $nights = [];
+        foreach ($nightsByDay as $d => $count) {
+            $ym = gmdate('Y-m', $d * 86400);
+            $nights[$ym] = ($nights[$ym] ?? 0) + $count;
+        }
 
         $accrual = $this->accrual($year, $start, $end);
 
         $overdueRenters = $rental->overstaysByRoom()->only($overdueRooms->all())->pluck('id_renter');
         $residents = $this->residents($start, $end, $prevStart, $prevEnd, $active->pluck('id_renter')->merge($overdueRenters)->unique(), $overdueRenters);
 
-        // Average occupancy of the year and the year before (room-nights ÷ capacity, the current year up to today)
-        $years = collect($this->occupancyYears($totalRooms, $nights))->keyBy('year');
-        $avgNow = $years[$year]['pct'] ?? null;
-        $avgPrev = $years[$year - 1]['pct'] ?? null;
+        // Average occupancy of the chosen range up to the cutoff, and of the same dates one year earlier
+        $avgRange = function (Carbon $from, Carbon $to) use ($nightsByDay, $totalRooms) {
+            $a = self::dayNo($from->format('Y-m-d'));
+            $b = self::dayNo($to->format('Y-m-d'));
+            if ($totalRooms === 0 || $b < $a) {
+                return null;
+            }
+            $sum = 0;
+            for ($d = $a; $d <= $b; $d++) {
+                $sum += $nightsByDay[$d] ?? 0;
+            }
+
+            return round($sum / ($totalRooms * ($b - $a + 1)) * 100, 1);
+        };
+        $avgNow = $avgRange($start, $cutoff);
+        $avgPrev = $avgRange($start->copy()->subYearNoOverflow(), $cutoff->copy()->subYearNoOverflow());
+        $rangeLabel = fn (Carbon $from, Carbon $to) => $from->translatedFormat('d M Y') . ' – ' . $to->translatedFormat('d M Y');
+        $years = collect($this->occupancyYears($totalRooms, $nights, $cutoff));
 
         return [
             'occupancyAvg' => [
                 'current' => $avgNow,
-                'currentNote' => $years[$year]['note'] ?? null,
+                'currentNote' => $rangeLabel($start, $cutoff),
                 'previous' => $avgPrev,
-                'previousNote' => $years[$year - 1]['note'] ?? null,
+                'previousNote' => $rangeLabel($start->copy()->subYearNoOverflow(), $cutoff->copy()->subYearNoOverflow()),
                 'delta' => $avgNow === null || $avgPrev === null ? null : round($avgNow - $avgPrev, 1),
             ],
+            'cutoffLabel' => $cutoff->translatedFormat('d M Y'),
             'categoryStats' => $this->categoryStats($start, $end),
             'residents' => $residents,
             'accrual' => $accrual,
             'income' => $this->incomeByType($start, $end),
             'year' => $year,
-            'occupancy12' => $this->occupancyChart($year, $totalRooms, $nights),
+            'occupancy12' => $this->occupancyChart($year, $totalRooms, $nights, $cutoff),
             'occupancyYears' => $years->values()->all(),
             'trxCount' => $trxCount,
             'trxValue' => $trxValue,
@@ -198,6 +220,8 @@ class RingkasanKosWidget implements Widget
         $monthRange = fn ($m) => [self::dayNo(sprintf('%04d-%02d-01', $year, $m)), self::dayNo(Carbon::create($year, $m, 1)->endOfMonth()->format('Y-m-d'))];
         $from = self::dayNo($start->format('Y-m-d'));
         $to = self::dayNo($end->format('Y-m-d'));
+        // Months after the end of the chosen range stay empty (cutoff), e.g. Jan–Nov: no December bar
+        $afterEnd = fn ($m) => Carbon::create($year, $m, 1)->gt($end);
 
         return [
             'earned' => $sum($byDay, $from, $to),
@@ -209,8 +233,8 @@ class RingkasanKosWidget implements Widget
                 'height' => 240,
                 'categories' => array_map(fn ($m) => Carbon::create($year, $m, 1)->translatedFormat('M'), $months),
                 'series' => [
-                    ['name' => 'Pendapatan diakui', 'values' => array_map(fn ($m) => round($sum($byDay, ...$monthRange($m))), $months), 'color' => '--dw-series-1'],
-                    ['name' => 'Pembayaran diterima', 'values' => array_map(fn ($m) => round($sum($paidByDay, ...$monthRange($m))), $months), 'color' => '--dw-other'],
+                    ['name' => 'Pendapatan diakui', 'values' => array_map(fn ($m) => $afterEnd($m) ? null : round($sum($byDay, ...$monthRange($m))), $months), 'color' => '--dw-series-1'],
+                    ['name' => 'Pembayaran diterima', 'values' => array_map(fn ($m) => $afterEnd($m) ? null : round($sum($paidByDay, ...$monthRange($m))), $months), 'color' => '--dw-other'],
                 ],
             ],
         ];
@@ -259,21 +283,21 @@ class RingkasanKosWidget implements Widget
 
     /**
      * Room-nights occupied per room and day (a room counted once a day, also when two rentals overlap on a
-     * renewal day) from every rental that is not cancelled, up to today (no future bookings). Night = the days
-     * from tgl_mulai up to the day before tgl_selesai. Returns 'Y-m' => occupied room-nights.
+     * renewal day) from every rental that is not cancelled, up to the cutoff (end of the chosen range, never
+     * past today). Night = the days from tgl_mulai up to the day before tgl_selesai. Returns day number => room-nights.
      */
-    private function occupiedNights(): array
+    private function occupiedNights(Carbon $cutoff): array
     {
-        $today = self::dayNo(Carbon::today()->format('Y-m-d'));
+        $last = self::dayNo($cutoff->format('Y-m-d'));
         $rentals = DB::table('bcl_tr_renter')->whereNull('cancelled_at')
-            ->whereDate('tgl_mulai', '<=', Carbon::today()->format('Y-m-d'))
+            ->whereDate('tgl_mulai', '<=', $cutoff->format('Y-m-d'))
             ->get(['room_id', 'tgl_mulai', 'tgl_selesai']);
 
         $seen = [];
         $byDay = [];
         foreach ($rentals as $r) {
-            $last = min(self::dayNo($r->tgl_selesai) - 1, $today);
-            for ($d = self::dayNo($r->tgl_mulai); $d <= $last; $d++) {
+            $stop = min(self::dayNo($r->tgl_selesai) - 1, $last);
+            for ($d = self::dayNo($r->tgl_mulai); $d <= $stop; $d++) {
                 if (!isset($seen[$r->room_id][$d])) {
                     $seen[$r->room_id][$d] = true;
                     $byDay[$d] = ($byDay[$d] ?? 0) + 1;
@@ -281,28 +305,21 @@ class RingkasanKosWidget implements Widget
             }
         }
 
-        $nights = [];
-        foreach ($byDay as $d => $count) {
-            $ym = gmdate('Y-m', $d * 86400);
-            $nights[$ym] = ($nights[$ym] ?? 0) + $count;
-        }
-
-        return $nights;
+        return $byDay;
     }
 
     /**
      * Tingkat hunian per month of $year (line with values) with the year before (dashed): occupied room-nights /
-     * (rooms × days of the month, up to today). Uses today's room count (rooms have no history).
+     * (rooms × days of the month, up to the cutoff). Uses today's room count (rooms have no history).
      */
-    private function occupancyChart(int $year, int $rooms, array $nights): array
+    private function occupancyChart(int $year, int $rooms, array $nights, Carbon $cutoff): array
     {
-        $today = Carbon::today();
-        $rate = function (int $y, int $m) use ($nights, $rooms, $today) {
+        $rate = function (int $y, int $m) use ($nights, $rooms, $cutoff) {
             $first = Carbon::create($y, $m, 1);
-            if ($rooms === 0 || $first->gt($today)) {
+            if ($rooms === 0 || $first->gt($cutoff)) {
                 return null;
             }
-            $days = $first->isSameMonth($today) ? $today->day : $first->daysInMonth;
+            $days = $first->isSameMonth($cutoff) ? $cutoff->day : $first->daysInMonth;
 
             return round(($nights[$first->format('Y-m')] ?? 0) / ($rooms * $days) * 100, 1);
         };
@@ -319,13 +336,15 @@ class RingkasanKosWidget implements Widget
                 continue;
             }
             $before = $i === 0 ? $prevDecember : $current[$i - 1];
+            $first = Carbon::create($year, $m, 1);
             $rows[] = [
-                'label' => Carbon::create($year, $m, 1)->translatedFormat('F'),
+                'label' => $first->translatedFormat('F'),
                 'pct' => $current[$i],
                 'vsPrevMonth' => $before === null ? null : round($current[$i] - $before, 1),
                 'lastYear' => $previous[$i],
                 'vsLastYear' => $previous[$i] === null ? null : round($current[$i] - $previous[$i], 1),
-                'partial' => Carbon::create($year, $m, 1)->isSameMonth($today),
+                // month cut short by the cutoff: "s/d 15 Des"
+                'partial' => $first->isSameMonth($cutoff) && $cutoff->day < $first->daysInMonth ? 's/d ' . $cutoff->translatedFormat('d M') : null,
             ];
         }
 
@@ -345,30 +364,30 @@ class RingkasanKosWidget implements Widget
         ];
     }
 
-    /** Average tingkat hunian per year since the first rental: [year, pct, nights, capacity], newest first. */
-    private function occupancyYears(int $rooms, array $nights): array
+    /** Average tingkat hunian per year since the first rental, up to the cutoff: [year, pct, nights, capacity], newest first. */
+    private function occupancyYears(int $rooms, array $nights, Carbon $cutoff): array
     {
         if ($rooms === 0) {
             return [];
         }
-        $today = Carbon::today();
         $nights = collect($nights);
         if ($nights->isEmpty()) {
             return [];
         }
-        // The first year counts from the month of the first rental, the current year up to today
+        // The first year counts from the month of the first rental, the cutoff year up to the cutoff
         $start = Carbon::createFromFormat('Y-m-d', $nights->keys()->sort()->first() . '-01')->startOfDay();
         $byYear = $nights->groupBy(fn ($n, $ym) => (int) substr($ym, 0, 4), true)->map->sum();
 
-        return $byYear->map(function ($nights, $year) use ($rooms, $today, $start) {
+        return $byYear->map(function ($nights, $year) use ($rooms, $cutoff, $start) {
             $from = Carbon::create($year, 1, 1)->max($start);
-            $to = $year === $today->year ? $today : Carbon::create($year, 12, 31);
+            $to = $year === $cutoff->year ? $cutoff : Carbon::create($year, 12, 31);
             $days = (int) $from->diffInDays($to) + 1;
             $capacity = $rooms * $days;
+            $partial = $year === $cutoff->year && !($cutoff->month === 12 && $cutoff->day === 31);
 
             return [
                 'year' => $year, 'pct' => Fmt::share($nights, $capacity), 'nights' => (int) $nights, 'capacity' => $capacity,
-                'note' => $year === $today->year ? 's/d hari ini' : ($from->month > 1 ? 'mulai ' . $from->translatedFormat('M') : null),
+                'note' => trim(($from->month > 1 ? 'mulai ' . $from->translatedFormat('M') . ' ' : '') . ($partial ? 's/d ' . $cutoff->translatedFormat('d M') : '')) ?: null,
             ];
         })->sortKeysDesc()->values()->all();
     }

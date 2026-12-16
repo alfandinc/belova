@@ -21,7 +21,7 @@
     <div class="dw-cols">
         <div class="dw-col">
             {{-- Tingkat hunian: per month of the year of the period (vs the year before) and the average per year --}}
-            <x-dash.section-head icon="percent" :title="'Tingkat hunian ' . $data['year']" :sub="'Per bulan, dibanding ' . ($data['year'] - 1) . ' (garis putus-putus) dan bulan sebelumnya'" />
+            <x-dash.section-head icon="percent" :title="'Tingkat hunian ' . $data['year']" :sub="'Per bulan s/d ' . ($data['cutoffLabel'] ?? 'hari ini') . ', dibanding ' . ($data['year'] - 1) . ' (garis putus-putus) dan bulan sebelumnya'" />
             @php
                 // Change in percentage points, green up / red down
                 $poin = function ($d) {
@@ -49,7 +49,7 @@
                         <tbody>
                             @foreach ($data['occupancy12']['rows'] as $row)
                                 <tr>
-                                    <td><span class="dw-cell-title">{{ $row['label'] }}</span> @if ($row['partial'])<small class="text-muted">(s/d hari ini)</small>@endif</td>
+                                    <td><span class="dw-cell-title">{{ $row['label'] }}</span> @if ($row['partial'])<small class="text-muted">({{ $row['partial'] === true ? 's/d hari ini' : $row['partial'] }})</small>@endif</td>
                                     <td class="text-right"><span class="dw-cell-num">{{ Fmt::pct($row['pct'], 1) }}</span></td>
                                     <td class="text-right">{!! $poin($row['vsPrevMonth']) !!}</td>
                                     <td class="text-right"><span class="dw-cell-num">{{ $row['lastYear'] === null ? '–' : Fmt::pct($row['lastYear'], 1) }}</span></td>
@@ -59,7 +59,7 @@
                             @if (!empty($data['occupancyAvg']))
                                 @php($avg = $data['occupancyAvg'])
                                 <tr>
-                                    <td><span class="dw-cell-title">Rata-rata setahun</span></td>
+                                    <td><span class="dw-cell-title">Rata-rata periode</span></td>
                                     <td class="text-right">
                                         <span class="dw-cell-num"><strong>{{ $avg['current'] === null ? '–' : Fmt::pct($avg['current'], 1) }}</strong></span>
                                         @if ($avg['currentNote'])<small class="text-muted d-block">{{ $avg['currentNote'] }}</small>@endif
@@ -75,7 +75,7 @@
                         </tbody>
                     </table>
                 </div>
-                <p class="dw-note mt-1">Rata-rata setahun = total malam terisi ÷ (jumlah kamar × hari) dalam tahun itu, tahun berjalan s/d hari ini. Poin = selisih persentase hunian (mis. 85% → 88% = +3 poin). Januari dibanding Desember tahun sebelumnya.</p>
+                <p class="dw-note mt-1">Rata-rata periode = total malam terisi ÷ (jumlah kamar × hari) dari awal rentang tanggal yang dipilih s/d akhir rentang (paling jauh hari ini), dibanding tanggal yang sama tahun lalu. Pilih mis. Januari–November untuk cutoff di November. Poin = selisih persentase hunian (mis. 85% → 88% = +3 poin). Januari dibanding Desember tahun sebelumnya.</p>
             @endif
         </div>
         <div class="dw-col">
@@ -123,7 +123,7 @@
                     </table>
                 </div>
             @endif
-            <p class="dw-note mt-1">Tingkat hunian = malam kamar terisi ÷ (jumlah kamar × hari), sampai hari ini; sewa yang dibatalkan tidak dihitung. Memakai jumlah kamar saat ini.</p>
+            <p class="dw-note mt-1">Tingkat hunian = malam kamar terisi ÷ (jumlah kamar × hari), sampai akhir rentang tanggal yang dipilih (paling jauh hari ini); sewa yang dibatalkan tidak dihitung. Memakai jumlah kamar saat ini.</p>
         </div>
     </div>
 
@@ -131,7 +131,7 @@
     @php($cs = $data['categoryStats'] ?? null)
     @if ($cs && isset($cs['total']['rentals']))
         <x-dash.section-head icon="grid" title="Okupansi per jenis kamar"
-            :sub="'Lama sewa = transaksi sewa periode ini; okupansi dihitung ' . Fmt::num($cs['occDays']) . ' hari (s/d hari ini)'"
+            :sub="'Lama sewa = transaksi sewa periode ini; okupansi dihitung ' . Fmt::num($cs['occDays']) . ' hari (s/d ' . ($data['cutoffLabel'] ?? 'hari ini') . ')'"
             :aside="'Okupansi rata-rata ' . ($cs['total']['occupancy'] === null ? '–' : Fmt::pct($cs['total']['occupancy'], 1))" />
         @if (empty($cs['rows']))
             <p class="dw-note mt-0">Belum ada kamar.</p>
@@ -177,7 +177,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="dw-note mt-1">Lama sewa = sewa yang ditransaksikan pada periode ini menurut jangka sewanya (sewa batal tidak dihitung). Okupansi = malam kamar terisi ÷ (jumlah kamar × hari periode s/d hari ini), memakai jumlah kamar saat ini.</p>
+            <p class="dw-note mt-1">Lama sewa = sewa yang ditransaksikan pada periode ini menurut jangka sewanya (sewa batal tidak dihitung). Okupansi = malam kamar terisi ÷ (jumlah kamar × hari periode, paling jauh s/d hari ini), memakai jumlah kamar saat ini.</p>
         @endif
     @endif
 
