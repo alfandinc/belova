@@ -77,14 +77,26 @@ class RingkasanKosWidget implements Widget
         $overdueRenters = $rental->overstaysByRoom()->only($overdueRooms->all())->pluck('id_renter');
         $residents = $this->residents($start, $end, $prevStart, $prevEnd, $active->pluck('id_renter')->merge($overdueRenters)->unique(), $overdueRenters);
 
+        // Average occupancy of the year and the year before (room-nights ÷ capacity, the current year up to today)
+        $years = collect($this->occupancyYears($totalRooms, $nights))->keyBy('year');
+        $avgNow = $years[$year]['pct'] ?? null;
+        $avgPrev = $years[$year - 1]['pct'] ?? null;
+
         return [
+            'occupancyAvg' => [
+                'current' => $avgNow,
+                'currentNote' => $years[$year]['note'] ?? null,
+                'previous' => $avgPrev,
+                'previousNote' => $years[$year - 1]['note'] ?? null,
+                'delta' => $avgNow === null || $avgPrev === null ? null : round($avgNow - $avgPrev, 1),
+            ],
             'categoryStats' => $this->categoryStats($start, $end),
             'residents' => $residents,
             'accrual' => $accrual,
             'income' => $this->incomeByType($start, $end),
             'year' => $year,
             'occupancy12' => $this->occupancyChart($year, $totalRooms, $nights),
-            'occupancyYears' => $this->occupancyYears($totalRooms, $nights),
+            'occupancyYears' => $years->values()->all(),
             'trxCount' => $trxCount,
             'trxValue' => $trxValue,
             'durationPie' => self::pie(array_map(fn ($r) => array_filter([

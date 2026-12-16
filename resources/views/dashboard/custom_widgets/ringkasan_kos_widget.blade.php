@@ -56,10 +56,26 @@
                                     <td class="text-right">{!! $poin($row['vsLastYear']) !!}</td>
                                 </tr>
                             @endforeach
+                            @if (!empty($data['occupancyAvg']))
+                                @php($avg = $data['occupancyAvg'])
+                                <tr>
+                                    <td><span class="dw-cell-title">Rata-rata setahun</span></td>
+                                    <td class="text-right">
+                                        <span class="dw-cell-num"><strong>{{ $avg['current'] === null ? '–' : Fmt::pct($avg['current'], 1) }}</strong></span>
+                                        @if ($avg['currentNote'])<small class="text-muted d-block">{{ $avg['currentNote'] }}</small>@endif
+                                    </td>
+                                    <td></td>
+                                    <td class="text-right">
+                                        <span class="dw-cell-num"><strong>{{ $avg['previous'] === null ? '–' : Fmt::pct($avg['previous'], 1) }}</strong></span>
+                                        @if ($avg['previousNote'])<small class="text-muted d-block">{{ $avg['previousNote'] }}</small>@endif
+                                    </td>
+                                    <td class="text-right">{!! $poin($avg['delta']) !!}</td>
+                                </tr>
+                            @endif
                         </tbody>
                     </table>
                 </div>
-                <p class="dw-note mt-1">Poin = selisih persentase hunian (mis. 85% → 88% = +3 poin). Januari dibanding Desember tahun sebelumnya.</p>
+                <p class="dw-note mt-1">Rata-rata setahun = total malam terisi ÷ (jumlah kamar × hari) dalam tahun itu, tahun berjalan s/d hari ini. Poin = selisih persentase hunian (mis. 85% → 88% = +3 poin). Januari dibanding Desember tahun sebelumnya.</p>
             @endif
         </div>
         <div class="dw-col">
