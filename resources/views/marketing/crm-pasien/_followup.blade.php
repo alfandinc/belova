@@ -73,7 +73,7 @@
             </div>
             <div class="crm-kpi" data-filter="status_booking" data-value="Sukses" role="button" tabindex="0">
                 <div class="crm-stat-label">Booking sukses</div>
-                <div><span class="crm-kpi-value text-success" id="bookingSukses">0</span> <span class="crm-stat-sub">menunggu <b id="bookingMenunggu">0</b> · batal <b id="bookingBatal">0</b></span></div>
+                <div><span class="crm-kpi-value text-success" id="bookingSukses">0</span> <span class="crm-stat-sub" id="bookingSuksesPercent" title="Booking sukses dibanding total follow up">0%</span> <span class="crm-stat-sub">· menunggu <b id="bookingMenunggu">0</b> · batal <b id="bookingBatal">0</b></span></div>
                 <div class="crm-stat-sub" title="Total invoice kunjungan yang terjadi dari follow up (setelah retur)">omset <b class="text-success" id="bookingOmset">Rp 0</b></div>
                 <div class="crm-stat-sub d-none" id="bookingJenisLainWrap" title="Pasien datang, tapi jenis kunjungannya bukan yang dituju kategori follow up">
                     sesuai kategori <b id="bookingSesuai">0</b> · jenis lain <b id="bookingJenisLain">0</b>
@@ -573,10 +573,15 @@ window.crmPasien.inits.followup = function () {
     }
 
     // Stats follow the date range only, so a stat stays readable while it filters the table
-    // Stats depend on tanggal + klinik only: kategori, status, paging and sorting redraw the last result without a request
+    // Top cards follow tanggal + klinik; Per klinik / Per kategori also follow kategori + status so they match the table.
+    // Paging, sorting and search redraw the last result without a request
     var statsKey = null, statsRes = null, statsXhr = null;
     function updateStats(force) {
-        var params = dateParams();
+        var params = $.extend(dateParams(), {
+            kategori: $('#kategoriFilter').val() || [],
+            status_respon: $('#statusResponFilter').val(),
+            status_booking: $('#statusBookingFilter').val()
+        });
         var key = JSON.stringify(params);
         if (!force && key === statsKey) {
             if (statsRes) renderStats(statsRes);
@@ -604,6 +609,7 @@ window.crmPasien.inits.followup = function () {
         $('#followUpMenungguRespon').text(res.menunggu_respon ?? 0);
         $('#followUpMenungguResponPercent').text((res.percent_menunggu_respon ?? 0) + '%');
         $('#bookingSukses').text(res.sukses ?? 0);
+        $('#bookingSuksesPercent').text((res.count ? Math.round((res.sukses || 0) / res.count * 1000) / 10 : 0) + '%');
         $('#bookingMenunggu').text(res.menunggu ?? 0);
         $('#bookingBatal').text(res.batal ?? 0);
         var jenisLain = res.sukses_jenis_lain || 0;
@@ -612,7 +618,8 @@ window.crmPasien.inits.followup = function () {
         $('#bookingJenisLainWrap').toggleClass('d-none', !jenisLain);
         $('#bookingOmset').text(crm.rupiah(res.omset));
 
-        var share = function (n) { return res.count ? n / res.count * 100 : 0; };
+        var kategoriTotal = res.kategori_total ?? res.count;
+        var share = function (n) { return kategoriTotal ? n / kategoriTotal * 100 : 0; };
         var num = function (n) { return '<span class="crm-breakdown-num"><b>' + (n || 0) + '</b></span>'; };
 
         // Per klinik ignores the klinik filter; the filtered one is highlighted, the others dimmed

@@ -31,19 +31,7 @@ class FollowUpController extends Controller
                 return $booked[$row->id] ??= $this->bookedInfo($row->id);
             };
 
-            if ($request->filled('kategori')) {
-                $data->where(function ($q) use ($request) {
-                    foreach ((array) $request->input('kategori') as $kategori) {
-                        $q->orWhereJsonContains('marketing_follow_ups.kategori', $kategori);
-                    }
-                });
-            }
-            if ($request->filled('status_respon')) {
-                $data->where('marketing_follow_ups.status_respon', $request->input('status_respon'));
-            }
-            if ($request->filled('status_booking')) {
-                $data->where('marketing_follow_ups.status_booking', $request->input('status_booking'));
-            }
+            $this->statusFiltered($this->kategoriFiltered($data, $request), $request);
 
             // Newest first unless the user sorts by a column
             if (!$request->filled('order')) {
@@ -152,6 +140,31 @@ class FollowUpController extends Controller
             $query->whereNull('marketing_follow_ups.klinik_id');
         } elseif ($klinik) {
             $query->where('marketing_follow_ups.klinik_id', $klinik);
+        }
+        return $query;
+    }
+
+    /** Follow ups with any of the picked kategori (none picked = every kategori). */
+    private function kategoriFiltered($query, Request $request)
+    {
+        if ($request->filled('kategori')) {
+            $query->where(function ($q) use ($request) {
+                foreach ((array) $request->input('kategori') as $kategori) {
+                    $q->orWhereJsonContains('marketing_follow_ups.kategori', $kategori);
+                }
+            });
+        }
+        return $query;
+    }
+
+    /** Status respon / status booking filters (empty = all). */
+    private function statusFiltered($query, Request $request)
+    {
+        if ($request->filled('status_respon')) {
+            $query->where('marketing_follow_ups.status_respon', $request->input('status_respon'));
+        }
+        if ($request->filled('status_booking')) {
+            $query->where('marketing_follow_ups.status_booking', $request->input('status_booking'));
         }
         return $query;
     }
@@ -278,12 +291,7 @@ class FollowUpController extends Controller
             "SUM(status_respon = 'Direspon') as direspon", "SUM(status_respon = 'Tidak Direspon') as tidak_direspon",
             "SUM(status_respon = 'Menunggu') as menunggu_respon",
             "SUM(status_booking = 'Batal') as batal", "SUM(status_booking = 'Menunggu') as menunggu", "SUM(status_booking = 'Sukses') as sukses"];
-        $bindings = [];
-        foreach ($kategoriKeys as $i => $kategori) {
-            $sums[] = "SUM(JSON_CONTAINS(kategori, ?)) as k$i";
-            $bindings[] = json_encode($kategori);
-        }
-        $totals = (clone $baseQuery)->selectRaw(implode(', ', $sums), $bindings)->toBase()->first();
+        $totals = (clone $baseQuery)->selectRaw(implode(', ', $sums))->toBase()->first();
 
         $count = (int) $totals->total;
         $countDirespon = (int) $totals->direspon;
@@ -309,14 +317,23 @@ class FollowUpController extends Controller
             ->groupBy('sales_id')
             ->map(fn ($rows) => $rows->sum(fn ($row) => $omsetPerVisit[$row->booked_visit_id] ?? 0));
         
-        // Kategori counts (JSON field)
+        // Per kategori follows every filter of the table but kategori (so every kategori stays visible):
+        // its numbers match the rows the table shows when that kategori is picked
+        $kategoriSums = ['COUNT(*) as total'];
+        $bindings = [];
+        foreach ($kategoriKeys as $i => $kategori) {
+            $kategoriSums[] = "SUM(JSON_CONTAINS(kategori, ?)) as k$i";
+            $bindings[] = json_encode($kategori);
+        }
+        $kategoriTotals = $this->statusFiltered((clone $baseQuery), $request)
+            ->selectRaw(implode(', ', $kategoriSums), $bindings)->toBase()->first();
         $perKategori = [];
         foreach ($kategoriKeys as $i => $kategori) {
-            $perKategori[$kategori] = (int) $totals->{"k$i"};
+            $perKategori[$kategori] = (int) $kategoriTotals->{"k$i"};
         }
 
-        // Per klinik ignores the klinik filter so every klinik stays visible; "none" = not set yet
-        $klinikCounts = $this->inDateRange(FollowUp::query(), $request)
+        // Per klinik follows every filter but klinik, so every klinik stays visible; "none" = not set yet
+        $klinikCounts = $this->kategoriFiltered($this->statusFiltered($this->inDateRange(FollowUp::query(), $request), $request), $request)
             ->selectRaw('klinik_id, COUNT(*) as jumlah')
             ->groupBy('klinik_id')
             ->get();
@@ -366,6 +383,7 @@ class FollowUpController extends Controller
             'sukses_jenis_lain' => $countSuksesJenisLain,
             'omset' => $omsetTotal,
             'per_kategori' => $perKategori,
+            'kategori_total' => (int) $kategoriTotals->total,
             'per_klinik' => $perKlinik,
             'top_sales' => $salesList
         ]);
