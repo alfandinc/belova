@@ -99,7 +99,7 @@
             @else
                 <div class="dw-bars">
                     @foreach ($data['income']['rows'] as $row)
-                        <x-dash.bar :label="$row['label']" :value="Fmt::rp($row['amount']) . ' · ' . Fmt::pct($row['pct'], 1)" :pct="$row['pct']" :color="$row['color']" />
+                        <x-dash.bar :label="$row['label']" :value="Fmt::rp($row['amount']) . ' · ' . Fmt::pct($row['pct'], 2)" :pct="$row['pct']" :color="$row['color']" />
                     @endforeach
                 </div>
                 <p class="dw-note mt-1 mb-0">Dari jurnal pendapatan (dibayar pada periode ini). Tambahan = item tambahan sewa (extra bed, extend kamar, dll.); potongan jaminan = pendapatan lain.</p>
