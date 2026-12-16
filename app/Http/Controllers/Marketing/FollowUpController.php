@@ -23,15 +23,13 @@ class FollowUpController extends Controller
                 ->leftJoin('erm_pasiens', 'erm_pasiens.id', '=', 'marketing_follow_ups.pasien_id')
                 ->leftJoin('hrd_employee', 'hrd_employee.id', '=', 'marketing_follow_ups.sales_id')
                 ->leftJoin('erm_klinik', 'erm_klinik.id', '=', 'marketing_follow_ups.klinik_id')
-                ->select('marketing_follow_ups.*', 'erm_pasiens.nama as pasien_nama', 'hrd_employee.nama as sales_nama', 'erm_klinik.nama as klinik_nama', 'erm_klinik.color as klinik_color', 'erm_klinik.logo as klinik_logo')
-                // Visit booked from this follow up (Daftarkan Kunjungan with referral "Follow Up")
-                ->addSelect(['visit_date' => \App\Models\ERM\Visitation::select('tanggal_visitation')
-                    ->where('referral_type', \App\Models\ERM\Pasien::REFERRAL_TYPE_FOLLOW_UP)
-                    ->whereColumn('referralable_id', DB::raw('CAST(marketing_follow_ups.id AS CHAR)'))
-                    ->orderByDesc('tanggal_visitation')
-                    ->limit(1)])
-                ->withBookedJenis()
-                ->withBookedOmset();
+                ->select('marketing_follow_ups.*', 'erm_pasiens.nama as pasien_nama', 'hrd_employee.nama as sales_nama', 'erm_klinik.nama as klinik_nama', 'erm_klinik.color as klinik_color', 'erm_klinik.logo as klinik_logo');
+            // Booked visit columns (visit_date, booked_jenis, booked_omset) are correlated subqueries: worked out
+            // only for the rows of the page shown (bookedInfo), never for every follow up in the date range
+            $booked = [];
+            $bookedFor = function ($row) use (&$booked) {
+                return $booked[$row->id] ??= $this->bookedInfo($row->id);
+            };
 
             if ($request->filled('kategori')) {
                 $data->where(function ($q) use ($request) {
@@ -61,13 +59,15 @@ class FollowUpController extends Controller
                 ->editColumn('klinik_nama', fn ($row) => $row->klinik_nama ? Klinik::shortName($row->klinik_nama) : null)
                 ->editColumn('klinik_logo', fn ($row) => Klinik::logoUrl($row->klinik_logo))
                 ->addColumn('tanggal', fn ($row) => $row->created_at ? $row->created_at->format('d/m/Y H:i') : '-')
-                ->editColumn('visit_date', fn ($row) => $row->visit_date ? \Carbon\Carbon::parse($row->visit_date)->format('d/m/Y') : null)
+                ->addColumn('visit_date', fn ($row) => ($date = $bookedFor($row)['visit_date']) ? \Carbon\Carbon::parse($date)->format('d/m/Y') : null)
                 // Booked with a jenis kunjungan the kategori do not aim at: still Sukses, marked "jenis lain"
                 ->addColumn('jenis_lain', fn ($row) => $row->status_booking === 'Sukses'
-                    ? FollowUp::jenisLainLabel(json_decode($row->getRawOriginal('kategori'), true) ?: [], $row->booked_jenis)
+                    ? FollowUp::jenisLainLabel(json_decode($row->getRawOriginal('kategori'), true) ?: [], $bookedFor($row)['booked_jenis'])
                     : null)
                 // Invoice total of the booked visit (Sukses only)
-                ->editColumn('booked_omset', fn ($row) => $row->status_booking === 'Sukses' && $row->booked_omset !== null ? (float) $row->booked_omset : null)
+                ->addColumn('booked_omset', fn ($row) => $row->status_booking === 'Sukses' && ($omset = $bookedFor($row)['booked_omset']) !== null ? (float) $omset : null)
+                // Counting rows needs none of the selected columns
+                ->ignoreSelectsInCountQuery()
                 // Daftarkan opens the registration modal on the layanan the kategori aim at
                 ->addColumn('daftar_mode', fn ($row) => FollowUp::modeFor(json_decode($row->getRawOriginal('kategori'), true) ?: []))
                 ->make(true);
@@ -107,6 +107,28 @@ class FollowUpController extends Controller
         $counts = SaranFollowUp::counts($request->input('klinik_id') ?: null);
 
         return response()->json(['per_alasan' => $counts, 'total' => array_sum($counts)]);
+    }
+
+    /** visit_date (visit registered from it), booked_jenis and booked_omset of one follow up: one query by id. */
+    private function bookedInfo($id): array
+    {
+        $row = FollowUp::query()->whereKey($id)
+            ->select('marketing_follow_ups.id')
+            ->addSelect(['visit_date' => \App\Models\ERM\Visitation::select('tanggal_visitation')
+                ->where('referral_type', \App\Models\ERM\Pasien::REFERRAL_TYPE_FOLLOW_UP)
+                ->whereColumn('referralable_id', DB::raw('CAST(marketing_follow_ups.id AS CHAR)'))
+                ->orderByDesc('tanggal_visitation')
+                ->limit(1)])
+            ->withBookedJenis()
+            ->withBookedOmset()
+            ->toBase()
+            ->first();
+
+        return [
+            'visit_date' => $row->visit_date ?? null,
+            'booked_jenis' => $row->booked_jenis ?? null,
+            'booked_omset' => $row->booked_omset ?? null,
+        ];
     }
 
     /** Follow ups created within start_date..end_date (whole days, today when not given). */
@@ -248,18 +270,32 @@ class FollowUpController extends Controller
     public function countToday(Request $request)
     {
         $query = $this->filtered(FollowUp::query(), $request);
-        $count = $query->count();
         $baseQuery = $query;
-        $countDirespon = (clone $baseQuery)->where('status_respon', 'Direspon')->count();
-        $countTidakDirespon = (clone $baseQuery)->where('status_respon', 'Tidak Direspon')->count();
-        $countMenungguRespon = (clone $baseQuery)->where('status_respon', 'Menunggu')->count();
+
+        // Every count in one pass over the range (was one query per count)
+        $kategoriKeys = array_keys(FollowUp::KATEGORI);
+        $sums = ["COUNT(*) as total",
+            "SUM(status_respon = 'Direspon') as direspon", "SUM(status_respon = 'Tidak Direspon') as tidak_direspon",
+            "SUM(status_respon = 'Menunggu') as menunggu_respon",
+            "SUM(status_booking = 'Batal') as batal", "SUM(status_booking = 'Menunggu') as menunggu", "SUM(status_booking = 'Sukses') as sukses"];
+        $bindings = [];
+        foreach ($kategoriKeys as $i => $kategori) {
+            $sums[] = "SUM(JSON_CONTAINS(kategori, ?)) as k$i";
+            $bindings[] = json_encode($kategori);
+        }
+        $totals = (clone $baseQuery)->selectRaw(implode(', ', $sums), $bindings)->toBase()->first();
+
+        $count = (int) $totals->total;
+        $countDirespon = (int) $totals->direspon;
+        $countTidakDirespon = (int) $totals->tidak_direspon;
+        $countMenungguRespon = (int) $totals->menunggu_respon;
         $percentDirespon = $count > 0 ? round($countDirespon / $count * 100, 1) : 0;
         $percentTidakDirespon = $count > 0 ? round($countTidakDirespon / $count * 100, 1) : 0;
         $percentMenungguRespon = $count > 0 ? round($countMenungguRespon / $count * 100, 1) : 0;
         
-        $countBatal = (clone $baseQuery)->where('status_booking', 'Batal')->count();
-        $countMenunggu = (clone $baseQuery)->where('status_booking', 'Menunggu')->count();
-        $countSukses = (clone $baseQuery)->where('status_booking', 'Sukses')->count();
+        $countBatal = (int) $totals->batal;
+        $countMenunggu = (int) $totals->menunggu;
+        $countSukses = (int) $totals->sukses;
         // Sukses: booked with a jenis kunjungan the kategori do not aim at ("jenis lain") + omset of the booked visits
         $suksesRows = $countSukses ? (clone $baseQuery)->where('status_booking', 'Sukses')
             ->select('marketing_follow_ups.kategori', 'marketing_follow_ups.sales_id')->withBookedJenis()->get() : collect();
@@ -275,8 +311,8 @@ class FollowUpController extends Controller
         
         // Kategori counts (JSON field)
         $perKategori = [];
-        foreach (array_keys(FollowUp::KATEGORI) as $kategori) {
-            $perKategori[$kategori] = (clone $baseQuery)->whereJsonContains('kategori', $kategori)->count();
+        foreach ($kategoriKeys as $i => $kategori) {
+            $perKategori[$kategori] = (int) $totals->{"k$i"};
         }
 
         // Per klinik ignores the klinik filter so every klinik stays visible; "none" = not set yet

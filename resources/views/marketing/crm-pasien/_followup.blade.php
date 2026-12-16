@@ -573,56 +573,75 @@ window.crmPasien.inits.followup = function () {
     }
 
     // Stats follow the date range only, so a stat stays readable while it filters the table
-    function updateStats() {
-        $.get("{{ route('marketing.followup.count-today') }}", dateParams(), function (res) {
-            $('#followUpCount').text(res.count);
-            $('#followUpRangeLabel').text(rangeLabel());
-            $('#followUpDirespon').text(res.direspon);
-            $('#followUpTidakDirespon').text(res.tidak_direspon);
-            $('#followUpDiresponPercent').text(res.percent_direspon + '%');
-            $('#followUpTidakDiresponPercent').text(res.percent_tidak_direspon + '%');
-            $('#followUpMenungguRespon').text(res.menunggu_respon ?? 0);
-            $('#followUpMenungguResponPercent').text((res.percent_menunggu_respon ?? 0) + '%');
-            $('#bookingSukses').text(res.sukses ?? 0);
-            $('#bookingMenunggu').text(res.menunggu ?? 0);
-            $('#bookingBatal').text(res.batal ?? 0);
-            var jenisLain = res.sukses_jenis_lain || 0;
-            $('#bookingJenisLain').text(jenisLain);
-            $('#bookingSesuai').text((res.sukses || 0) - jenisLain);
-            $('#bookingJenisLainWrap').toggleClass('d-none', !jenisLain);
-            $('#bookingOmset').text(crm.rupiah(res.omset));
-
-            var share = function (n) { return res.count ? n / res.count * 100 : 0; };
-            var num = function (n) { return '<span class="crm-breakdown-num"><b>' + (n || 0) + '</b></span>'; };
-
-            // Per klinik ignores the klinik filter; the filtered one is highlighted, the others dimmed
-            var selectedKlinik = $('#klinikFilter').val();
-            var klinikTotal = (res.per_klinik || []).reduce(function (sum, k) { return sum + k.jumlah; }, 0);
-            $('#klinikStats').html((res.per_klinik || []).map(function (k) {
-                var state = !selectedKlinik ? '' : (String(k.id) === selectedKlinik ? ' is-active' : ' is-dim');
-                var label = k.id === 'none' ? crm.klinikNone : crm.klinikLabel(crm.esc(k.nama), k.color, k.logo);
-                return breakdownRow(label, num(k.jumlah),
-                    klinikTotal ? k.jumlah / klinikTotal * 100 : 0, k.color,
-                    'data-klinik="' + crm.esc(k.id) + '" role="button" tabindex="0" title="Filter ' + crm.esc(k.nama) + '"', 'is-link' + state);
-            }).join(''));
-
-            var selectedKategori = $('#kategoriFilter').val() || [];
-            $('#kategoriStats').html($.map(res.per_kategori || {}, function (count, kategori) {
-                var state = !selectedKategori.length ? '' : (selectedKategori.indexOf(kategori) !== -1 ? ' is-active' : ' is-dim');
-                var dot = '<span class="crm-dot" style="background:' + crm.kategoriHex[kategori] + '"></span>';
-                return breakdownRow(dot + crm.esc(kategori), num(count), share(count), crm.kategoriHex[kategori],
-                    'data-kategori="' + crm.esc(kategori) + '" role="button" tabindex="0"', 'is-link' + state);
-            }).join(''));
-
-            // Follow ups sent and bookings won; the bar is the conversion
-            var sales = (res.top_sales || []).map(function (sale, i) {
-                var nums = '<span class="crm-breakdown-num"><b>' + sale.jumlah + '</b></span>'
-                    + '<span class="crm-breakdown-num ' + (sale.booking ? 'text-success' : 'crm-muted') + '"><b>' + sale.booking + '</b> <small>' + sale.persen + '%</small></span>'
-                    + (sale.omset ? '<span class="crm-breakdown-num text-success" title="Omset dari follow up"><small>' + crm.rupiah(sale.omset) + '</small></span>' : '');
-                return breakdownRow('<span class="crm-rank">' + (i + 1) + '</span><span title="' + crm.esc(sale.nama) + '">' + crm.esc(sale.nama) + '</span>', nums, null);
-            });
-            $('#topSalesList').html(sales.join('') || '<li class="crm-muted small">Belum ada</li>');
+    // Stats depend on tanggal + klinik only: kategori, status, paging and sorting redraw the last result without a request
+    var statsKey = null, statsRes = null, statsXhr = null;
+    function updateStats(force) {
+        var params = dateParams();
+        var key = JSON.stringify(params);
+        if (!force && key === statsKey) {
+            if (statsRes) renderStats(statsRes);
+            return;
+        }
+        statsKey = key;
+        if (statsXhr) statsXhr.abort();
+        statsXhr = $.get("{{ route('marketing.followup.count-today') }}", params, function (res) {
+            statsRes = res;
+            renderStats(res);
+        }).fail(function (xhr) {
+            if (xhr.statusText !== 'abort') statsKey = null;
         });
+    }
+    // A saved / edited / deleted follow up changes the stats too
+    crm.followUpStatsStale = function () { statsKey = null; };
+
+    function renderStats(res) {
+        $('#followUpCount').text(res.count);
+        $('#followUpRangeLabel').text(rangeLabel());
+        $('#followUpDirespon').text(res.direspon);
+        $('#followUpTidakDirespon').text(res.tidak_direspon);
+        $('#followUpDiresponPercent').text(res.percent_direspon + '%');
+        $('#followUpTidakDiresponPercent').text(res.percent_tidak_direspon + '%');
+        $('#followUpMenungguRespon').text(res.menunggu_respon ?? 0);
+        $('#followUpMenungguResponPercent').text((res.percent_menunggu_respon ?? 0) + '%');
+        $('#bookingSukses').text(res.sukses ?? 0);
+        $('#bookingMenunggu').text(res.menunggu ?? 0);
+        $('#bookingBatal').text(res.batal ?? 0);
+        var jenisLain = res.sukses_jenis_lain || 0;
+        $('#bookingJenisLain').text(jenisLain);
+        $('#bookingSesuai').text((res.sukses || 0) - jenisLain);
+        $('#bookingJenisLainWrap').toggleClass('d-none', !jenisLain);
+        $('#bookingOmset').text(crm.rupiah(res.omset));
+
+        var share = function (n) { return res.count ? n / res.count * 100 : 0; };
+        var num = function (n) { return '<span class="crm-breakdown-num"><b>' + (n || 0) + '</b></span>'; };
+
+        // Per klinik ignores the klinik filter; the filtered one is highlighted, the others dimmed
+        var selectedKlinik = $('#klinikFilter').val();
+        var klinikTotal = (res.per_klinik || []).reduce(function (sum, k) { return sum + k.jumlah; }, 0);
+        $('#klinikStats').html((res.per_klinik || []).map(function (k) {
+            var state = !selectedKlinik ? '' : (String(k.id) === selectedKlinik ? ' is-active' : ' is-dim');
+            var label = k.id === 'none' ? crm.klinikNone : crm.klinikLabel(crm.esc(k.nama), k.color, k.logo);
+            return breakdownRow(label, num(k.jumlah),
+                klinikTotal ? k.jumlah / klinikTotal * 100 : 0, k.color,
+                'data-klinik="' + crm.esc(k.id) + '" role="button" tabindex="0" title="Filter ' + crm.esc(k.nama) + '"', 'is-link' + state);
+        }).join(''));
+
+        var selectedKategori = $('#kategoriFilter').val() || [];
+        $('#kategoriStats').html($.map(res.per_kategori || {}, function (count, kategori) {
+            var state = !selectedKategori.length ? '' : (selectedKategori.indexOf(kategori) !== -1 ? ' is-active' : ' is-dim');
+            var dot = '<span class="crm-dot" style="background:' + crm.kategoriHex[kategori] + '"></span>';
+            return breakdownRow(dot + crm.esc(kategori), num(count), share(count), crm.kategoriHex[kategori],
+                'data-kategori="' + crm.esc(kategori) + '" role="button" tabindex="0"', 'is-link' + state);
+        }).join(''));
+
+        // Follow ups sent and bookings won; the bar is the conversion
+        var sales = (res.top_sales || []).map(function (sale, i) {
+            var nums = '<span class="crm-breakdown-num"><b>' + sale.jumlah + '</b></span>'
+                + '<span class="crm-breakdown-num ' + (sale.booking ? 'text-success' : 'crm-muted') + '"><b>' + sale.booking + '</b> <small>' + sale.persen + '%</small></span>'
+                + (sale.omset ? '<span class="crm-breakdown-num text-success" title="Omset dari follow up"><small>' + crm.rupiah(sale.omset) + '</small></span>' : '');
+            return breakdownRow('<span class="crm-rank">' + (i + 1) + '</span><span title="' + crm.esc(sale.nama) + '">' + crm.esc(sale.nama) + '</span>', nums, null);
+        });
+        $('#topSalesList').html(sales.join('') || '<li class="crm-muted small">Belum ada</li>');
     }
 
     crm.dateRangePicker($('#dateRange'), range.start, range.end, function (start, end) {
@@ -813,7 +832,7 @@ window.crmPasien.inits.followup = function () {
                 type: 'POST',
                 data: { _method: 'PATCH', status_respon: result.value },
                 success: function (res) {
-                    table.ajax.reload(null, false);
+                    crm.reload('followup');
                     Swal.fire({ icon: 'success', title: res.message, timer: 1200, showConfirmButton: false });
                 },
                 error: function () {
@@ -841,7 +860,7 @@ window.crmPasien.inits.followup = function () {
                 url: '/marketing/followup/' + id,
                 type: 'DELETE',
                 success: function (res) {
-                    table.ajax.reload(null, false);
+                    crm.reload('followup');
                     crm.reload('pasien');
                     Swal.fire({ icon: 'success', title: res.message, timer: 1500, showConfirmButton: false });
                 },

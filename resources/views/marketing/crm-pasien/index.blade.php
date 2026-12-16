@@ -279,6 +279,8 @@ $(function () {
 
     // Reloads a tab's table (keeping its page) when that tab has been opened
     crm.reload = function (name) {
+        // Data changed: the Follow Up stats must be fetched again, not reused
+        if (name === 'followup' && crm.followUpStatsStale) crm.followUpStatsStale();
         if (tables[name]) tables[name].ajax.reload(null, false);
     };
 
