@@ -1,7 +1,7 @@
 <!-- Modal: Daftarkan Pasien (Rawat Jalan) -->
 <link rel="stylesheet" href="{{ asset('css/erm-rawatjalan-modal.css') }}?v={{ filemtime(public_path('css/erm-rawatjalan-modal.css')) }}">
 
-<div class="modal fade" id="modalDaftarKunjunganRawatJalan" tabindex="-1" role="dialog" aria-labelledby="modalDaftarKunjunganRawatJalanLabel" aria-hidden="true">
+<div class="modal fade rj-m rj-m-jadwal" id="modalDaftarKunjunganRawatJalan" tabindex="-1" role="dialog" aria-labelledby="modalDaftarKunjunganRawatJalanLabel" aria-hidden="true">
     <div class="modal-dialog" role="document">
         <form id="form-daftar-kunjungan-rawatjalan">
             @csrf
@@ -12,7 +12,7 @@
             <input type="hidden" name="pasien_baru" id="rj_pasien_baru" value="0">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="modalDaftarKunjunganRawatJalanLabel">Daftarkan Kunjungan Pasien</h5>
+                    <div class="rj-m-head"><span class="rj-m-icon" id="modalDaftarKunjunganRawatJalan-icon"><i class="fas fa-user-plus"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalDaftarKunjunganRawatJalanLabel">Daftarkan Kunjungan Pasien</h5><div class="rj-modal-sub" id="modalDaftarKunjunganRawatJalan-sub"></div></div></div>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true"><i class="la la-times"></i></span>
                     </button>

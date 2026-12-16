@@ -36,6 +36,9 @@
     .alur-step-late { font-size: 11px; font-weight: 700; color: #dc3545; white-space: nowrap; }
     :root.theme-dark .alur-step-late { color: #f87171; }
     .alur-badge-sub { font-weight: 500; opacity: .8; }
+    /* Stage detail (e.g. "tagihan kosong") as a quiet line under the badge, so the badge stays short */
+    .alur-badge-note { font-size: 11px; line-height: 15px; opacity: .65; white-space: nowrap; }
+    .alur-tahap .alur-badge-note { flex-basis: 100%; }
     .alur-list-name { display: flex; align-items: center; gap: 6px; }
     /* Empty stage: faint tint, greyed text, not clickable */
     .alur-step.is-zero, .alur-step.is-zero:hover { --tint: 6%; cursor: default; }
@@ -44,7 +47,7 @@
     /* Stage badge in table cells: soft tint of the stage colour, text in a deeper shade of it; minutes after a thin divider */
     .alur-tahap { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
     .alur-badge { --alur: #6c757d; display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px;
-        font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; cursor: pointer;
+        font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; cursor: pointer;
         background: rgba(128,128,128,.14); background: color-mix(in srgb, var(--alur) 14%, transparent);
         color: var(--alur); color: color-mix(in srgb, var(--alur) 78%, #000); }
     :root.theme-dark .alur-badge { background: color-mix(in srgb, var(--alur) 24%, transparent); color: color-mix(in srgb, var(--alur) 55%, #fff); }
@@ -112,7 +115,7 @@
     #modalAlurPelayanan .alur-row { cursor: pointer; }
 </style>
 
-<div class="modal fade" id="modalAlurPelayanan" tabindex="-1" role="dialog" aria-hidden="true">
+<div class="modal fade rj-m rj-m-jadwal" id="modalAlurPelayanan" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
@@ -125,7 +128,7 @@
             <div class="modal-body" id="alur-modal-body"></div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" id="alur-modal-back" style="display:none;"><i class="fas fa-arrow-left mr-1"></i>Kembali</button>
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>
@@ -180,9 +183,10 @@ window.AlurPelayanan = (function ($) {
         var sub = info.sub && SUBS[info.sub];
         var title = st.desc + (sub ? ' — ' + sub.desc : '') + (info.sejak ? ' — sejak ' + info.sejak : '') + (info.menit != null ? ' (' + durasi(info.menit) + ')' : '') + '. Klik untuk timeline.';
         return '<span class="alur-badge' + (late ? ' is-late' : '') + '" style="--alur:' + st.color + ';" title="' + esc(title) + '">'
-            + '<span class="alur-badge-name">' + esc(st.label) + (sub ? ' <span class="alur-badge-sub">· ' + esc(sub.label) + '</span>' : '') + '</span>'
+            + '<span class="alur-badge-name">' + esc(st.label) + '</span>'
             + (info.menit != null ? '<span class="alur-menit">' + esc(durasi(info.menit)) + '</span>' : '')
             + '</span>'
+            + (sub ? '<span class="alur-badge-note">' + esc(sub.label) + '</span>' : '')
             + (showLab !== false && info.lab_pending > 0 && info.tahap !== 'menunggu_hasil_lab' ? '<span class="alur-chip-lab" title="Permintaan lab belum selesai"><i class="fas fa-flask"></i>Lab ' + info.lab_pending + '</span>' : '');
     }
 
@@ -228,6 +232,8 @@ window.AlurPelayanan = (function ($) {
             var id = $(this).attr('data-alur-vid');
             if (cache[id]) $(this).html(cellHtml(id, cache[id], !$(this).attr('data-alur-nolab')));
         });
+        // Pages with a scrolling DataTable re-align their header once the badges have their real width
+        $(document).trigger('alur:filled');
     }
 
     /** Build the panel once; the page's own children (side counters) move into the header and keep their handlers. */
@@ -273,7 +279,8 @@ window.AlurPelayanan = (function ($) {
             if (key !== 'selesai') aktif += n;
             return stepHtml(key, n, late[key] || 0, subCounts);
         });
-        $strip.find('.alur-meta').text(aktif + ' dalam proses · ' + (counts.selesai || 0) + ' selesai');
+        $strip.find('.alur-meta').text(aktif + ' dalam proses · ' + (counts.selesai || 0) + ' selesai'
+            + (counts.tidak_datang ? ' · ' + counts.tidak_datang + ' tidak datang' : ''));
         $strip.find('.alur-flow').html(steps.join(''));
     }
 

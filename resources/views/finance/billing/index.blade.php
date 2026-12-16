@@ -7,27 +7,27 @@
 @section('content')
 <div class="container-fluid">
     <div class="row mb-2">
-        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center">
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center billing-header">
             <div>
                 <h3 class="mb-0 font-weight-bold">Daftar Billing</h3>
                 <div class="text-muted small">Kelola billing kunjungan mingguan: filter data dan proses pembayaran.</div>
             </div>
-            <div class="d-flex align-items-center">
+            <div class="d-flex align-items-center billing-header-actions">
                 <div class="btn-group btn-group-sm" role="group" aria-label="Header actions">
                     @include('erm.partials.daftar-kunjungan-dropdown')
                     @hasanyrole('Kasir|Admin|Finance')
                     <button id="btn-riwayat-transaksi" type="button" class="btn btn-outline-secondary" title="Riwayat Transaksi">
-                        <i class="fas fa-receipt mr-1"></i> Riwayat Transaksi
+                        <i class="fas fa-receipt mr-1"></i><span class="btn-text"> Riwayat Transaksi</span>
                     </button>
                     @endhasanyrole
                     <button id="btn-retur-pembelian" type="button" class="btn btn-outline-secondary" title="Retur Penjualan (pasien)">
-                        <i class="fas fa-undo-alt mr-1"></i> Retur
+                        <i class="fas fa-undo-alt mr-1"></i><span class="btn-text"> Retur</span>
                         <span id="retur-pending-badge" class="badge badge-danger ml-1" style="display:none;" title="Menunggu approval">0</span>
                     </button>
                     <button id="btn-merchandise-stock-out" type="button" class="btn btn-outline-secondary" title="Keluar Merchandise">
-                        <i class="fas fa-gift mr-1"></i> Merchandise
+                        <i class="fas fa-gift mr-1"></i><span class="btn-text"> Merchandise</span>
                     </button>
-                    <button id="btn-send-farmasi-notif" type="button" class="btn btn-outline-secondary" title="Kirim Notif ke Farmasi"><i class="fas fa-bell mr-1"></i> Kirim Notif ke Farmasi</button>
+                    <button id="btn-send-farmasi-notif" type="button" class="btn btn-outline-secondary" title="Kirim Notif ke Farmasi"><i class="fas fa-bell mr-1"></i><span class="btn-text"> Kirim Notif ke Farmasi</span></button>
                     <button id="btn-old-notifs-finance" type="button" class="btn btn-outline-secondary" title="Lihat Notifikasi Lama" aria-label="Lihat Notifikasi Lama">
                         <i class="fas fa-history"></i>
                     </button>
@@ -63,6 +63,32 @@
         @media (max-width: 1199.98px) {
             .billing-top { flex-direction: column; }
             .billing-stats { flex-basis: auto; max-width: 460px; }
+        }
+        /* The theme's page-content is inline-block inside a flex item: it grew to the widest row (filters, alur strip)
+           and pushed the whole page sideways on small laptops. Keep it to the window; the table scrolls inside. */
+        .page-wrapper { min-width: 0; }
+        .page-content { display: block; width: 100%; }
+        /* Header: title and actions wrap; small screens show the action icons only (text in the tooltip) */
+        .billing-header { gap: .5rem; }
+        .billing-header-actions .btn-group { flex-wrap: wrap; }
+        /* Filters: a fixed width each on wide screens, grid-like on tablets / phones */
+        .billing-filter-search { flex: 1 1 180px; max-width: 250px; }
+        .billing-filter-sel { flex: 0 0 170px; }
+        .billing-filter-date { flex: 0 0 200px; }
+        .billing-filter-status { flex: 0 0 145px; }
+        .billing-filter-cara { flex: 0 0 160px; }
+        @media (max-width: 991.98px) {
+            .billing-filters { justify-content: flex-start !important; }
+            .billing-filters > .billing-filter { flex: 1 1 calc(33.333% - .5rem); max-width: none; }
+            .billing-filters > .billing-filter-search { flex-basis: 100%; }
+        }
+        @media (max-width: 767.98px) {
+            .billing-header-actions .btn-text { display: none; }
+            .billing-header-actions .btn-group > .btn i { margin-right: 0 !important; }
+            .billing-filters > .billing-filter { flex: 1 1 calc(50% - .5rem); }
+            .billing-filters > .billing-filter-search, .billing-filters > .billing-filter-date { flex-basis: 100%; }
+            .billing-stats { max-width: none; }
+            .billing-tabs-row #billingTabs { flex: 1 1 100% !important; }
         }
     </style>
     {{-- Alur Pelayanan on top (same as Rawat Jalan / E-Resep), invoice status summary beside it --}}
@@ -156,6 +182,7 @@
                         /* Tahap pelayanan badge + status pembayaran side by side under the invoice number */
                         /* One line: [tahap badge][lab/icons] ● status bayar, never wrapping inside the cell */
                         .invoice-cell.alur-cell { min-width: 300px; }
+                        @media (max-width: 767.98px) { .invoice-cell.alur-cell { min-width: 0; } .billing-total-cell { min-width: 170px; } }
                         .billing-status-row { display: flex; align-items: center; flex-wrap: nowrap; gap: 10px; white-space: nowrap; }
                         .billing-status-row .alur-tahap { margin: 0; flex-wrap: nowrap; flex: 0 0 auto; }
                         .billing-status-row .alur-icons { flex-basis: auto; flex-wrap: nowrap; }
@@ -183,7 +210,7 @@
                         @keyframes blinking-animation { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
                     </style>
 
-                    <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: .5rem;">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between billing-tabs-row" style="gap: .5rem;">
                         <ul class="nav nav-tabs mb-0" id="billingTabs" role="tablist" style="flex:0 0 auto;">
                             <li class="nav-item" role="presentation">
                                 <a class="nav-link active" id="billing-tab-umum" data-toggle="tab" href="#billing-umum" role="tab" aria-controls="billing-umum" aria-selected="true">
@@ -197,27 +224,27 @@
                             </li>
                         </ul>
 
-                        <div class="d-flex flex-wrap align-items-center justify-content-end" style="gap: .5rem; flex:1 1 auto;">
-                            <div class="d-flex align-items-center" style="flex:1 1 180px; max-width: 250px;">
+                        <div class="d-flex flex-wrap align-items-center justify-content-end billing-filters" style="gap: .5rem; flex:1 1 auto;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-search">
                                 <input type="search" id="billing-search" class="form-control form-control-sm w-100" placeholder="Cari pasien / no. RM / no. invoice…" aria-label="Cari pasien, no. RM atau no. invoice" autocomplete="off">
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-sel">
                                 <select id="filter-dokter" class="form-control form-control-sm w-100">
                                     <option value="">Semua Dokter</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 170px;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-sel">
                                 <select id="filter-klinik" class="form-control form-control-sm w-100">
                                     <option value="">Semua Klinik</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 200px;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-date">
                                 <div class="input-group input-group-sm w-100">
                                     <input type="text" class="form-control form-control-sm" id="daterange" placeholder="Pilih Rentang Tanggal" readonly>
                                     <span class="input-group-text"><i class="ti-calendar"></i></span>
                                 </div>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 145px;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-status">
                                 <select id="filter-status" class="form-control form-control-sm w-100">
                                     <option value="belum">Belum Transaksi</option>
                                     <option value="belum_lunas">Belum Lunas</option>
@@ -227,7 +254,7 @@
                                     <option value="">Status: Semua</option>
                                 </select>
                             </div>
-                            <div class="d-flex align-items-center" style="flex:0 0 160px;">
+                            <div class="d-flex align-items-center billing-filter billing-filter-cara">
                                 <select id="filter-cara-bayar" class="form-control form-control-sm w-100" title="Cara bayar: dari metode invoice dan uang yang diterima (pelunasan piutang / item tambahan ikut)">
                                     <option value="">Cara bayar: Semua</option>
                                     <option value="tunai">Tunai</option>
@@ -640,10 +667,13 @@
             // the Asuransi tab starts hidden: skip its first request, it loads when the tab is opened
             deferLoading: deferInitialLoad ? 0 : null,
             autoWidth: false,
-            fixedColumns: {
-                left: 1,
-                right: 2
-            },
+            // Pinned columns take ~800px (Invoice + Total + Aksi): only pin what still leaves room to scroll the rest
+            fixedColumns: (function() {
+                var w = $('#billingTabs').closest('.card-body').width() || window.innerWidth;
+                if (w >= 1300) return { left: 1, right: 2 };
+                if (w >= 760) return { left: 0, right: 1 };
+                return { left: 0, right: 0 };
+            })(),
             // own search box lives in the filter row: no "f" here
             dom: "<'row'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'>>" + "<'row'<'col-sm-12'tr>>" + "<'row'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
             drawCallback: function() {
@@ -1055,6 +1085,19 @@
         }).on('hidden.bs.dropdown', '.billing-print-menu', function() {
             $(this).closest('td').removeClass('billing-menu-open');
         });
+
+        // Header follows the body: the Alur badges fill in after the draw and the window can be resized / rotated,
+        // both change column widths after DataTables measured them
+        if (window.ResizeObserver) {
+            [billingTableUmum, billingTableAsuransi].forEach(function(t) {
+                if (!t) return;
+                var timer = null;
+                new ResizeObserver(function() {
+                    clearTimeout(timer);
+                    timer = setTimeout(function() { if ($(t.table().node()).is(':visible')) t.columns.adjust(); }, 120);
+                }).observe(t.table().node());
+            });
+        }
 
         // Adjust columns when switching tabs (DataTables needs this for hidden tables)
         $('#billingTabs a[data-toggle="tab"]').on('shown.bs.tab', function() {

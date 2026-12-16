@@ -5,18 +5,8 @@ if (document.getElementById('rawatjalan-table')) {
     // Rawat Jalan polls itself (rawatjalans/assets/index_js) into the same queue, with the unread badge.
 } else {
 window.soundEnabled = false;
-$(function() {
-    Swal.fire({
-        title: 'Aktifkan Notifikasi Suara?',
-        text: 'Klik OK untuk mengaktifkan suara notifikasi. Anda hanya perlu melakukan ini sekali.',
-        icon: 'question',
-        confirmButtonText: 'OK'
-    }).then(() => {
-        var audio = new Audio('/sounds/confirm.mp3');
-        audio.play();
-        window.soundEnabled = true;
-    });
-});
+// Sound for incoming notifications: asks only when the browser still blocks it (erm.partials.notif-queue)
+$(function() { if (window.BelovaNotifQueue && BelovaNotifQueue.ensureSound) BelovaNotifQueue.ensureSound(); });
 
 if (window.__ermPerawatNotifTimer) {
     clearInterval(window.__ermPerawatNotifTimer);

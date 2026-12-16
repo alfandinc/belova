@@ -1,12 +1,10 @@
 <!-- Modal Screening Vaksin -->
-<div class="modal fade" id="modalScreeningVaksin" tabindex="-1" role="dialog" aria-labelledby="modalScreeningVaksinTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+<div class="modal fade rj-m rj-m-vaksin" id="modalScreeningVaksin" tabindex="-1" role="dialog" aria-labelledby="modalScreeningVaksinTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-success">
-                <h5 class="modal-title text-white" id="modalScreeningVaksinTitle">
-                    <i class="fas fa-syringe mr-2"></i><span id="screening-vaksin-modal-title">Screening Vaksin</span>
-                </h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalScreeningVaksin-icon"><i class="fas fa-syringe"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalScreeningVaksinTitle"><span id="screening-vaksin-modal-title">Screening Vaksin</span></h5><div class="rj-modal-sub" id="modalScreeningVaksin-sub">Diisi sebelum vaksin diberikan</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -178,7 +176,7 @@
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
                     <i class="fas fa-times mr-1"></i>Batal
                 </button>
                 <button type="button" class="btn btn-success" id="btn-simpan-screening-vaksin">
@@ -190,14 +188,12 @@
 </div>
 
 <!-- Modal View Screening Vaksin -->
-<div class="modal fade" id="modalViewScreeningVaksin" tabindex="-1" role="dialog" aria-labelledby="modalViewScreeningVaksinTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl" role="document">
+<div class="modal fade rj-m rj-m-vaksin" id="modalViewScreeningVaksin" tabindex="-1" role="dialog" aria-labelledby="modalViewScreeningVaksinTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-info text-white">
-                <h5 class="modal-title" id="modalViewScreeningVaksinTitle">
-                    <i class="fas fa-syringe mr-2"></i>Data Screening Vaksin
-                </h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalViewScreeningVaksin-icon"><i class="fas fa-syringe"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalViewScreeningVaksinTitle">Data Screening Vaksin</h5><div class="rj-modal-sub" id="modalViewScreeningVaksin-sub">Jawaban pasien sebelum vaksin</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -258,10 +254,10 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
                     <i class="fas fa-times mr-1"></i>Tutup
                 </button>
-                <button type="button" class="btn btn-warning" id="btn-edit-screening-vaksin">
+                <button type="button" class="btn btn-primary" id="btn-edit-screening-vaksin">
                     <i class="fas fa-edit mr-1"></i>Edit Screening
                 </button>
             </div>

@@ -112,7 +112,10 @@
     <script src="{{ asset('dastone/plugins/datatables/dataTables.bootstrap4.min.js') }}"></script>
     <script src="{{ asset('dastone/plugins/datatables/dataTables.responsive.min.js') }}"></script>
     <script src="{{ asset('dastone/plugins/datatables/responsive.bootstrap4.min.js') }}"></script>
+    {{-- Pages without charts set @section('no_charts', '1') to skip ApexCharts (~450 KB) --}}
+    @unless(View::hasSection('no_charts'))
     <script src="{{ asset('dastone/plugins/apex-charts/apexcharts.min.js') }}"></script>
+    @endunless
     {{-- <script src="{{ asset('dastone/default/assets/pages/jquery.analytics_dashboard.init.js') }}"></script> --}}
     <script src="{{ asset('dastone/default/assets/js/app.js') }}"></script>
     {{-- One notification poller per browser instead of per tab (used by farmasi/perawat/lab/rawat jalan polling) --}}

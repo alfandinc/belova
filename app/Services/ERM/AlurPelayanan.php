@@ -31,12 +31,14 @@ class AlurPelayanan
         'menunggu_perawat' => ['Terdaftar', '#64748b', 'fas fa-user-nurse', 'Sudah terdaftar, asesmen perawat belum diisi'],
         'menunggu_dokter' => ['Menunggu Dokter', '#d39e00', 'fas fa-hourglass-half', 'Asesmen perawat selesai, pasien belum masuk ruang dokter'],
         'diperiksa_dokter' => ['Diperiksa Dokter', '#1d63ed', 'fas fa-user-md', 'Pasien di ruang dokter, pemeriksaan belum disimpan'],
-        'tindakan' => ['Menjalani Tindakan', '#db2777', 'fas fa-hand-holding-medical', 'Ada tindakan dan belum dibayar (termasuk yang sudah selesai ditindak dan sedang ke kasir)'],
-        'menunggu_farmasi' => ['Menunggu Farmasi', '#6f42c1', 'fas fa-prescription-bottle-alt', 'Resep belum disubmit farmasi'],
+        'tindakan' => ['Menjalani Tindakan', '#db2777', 'fas fa-stethoscope', 'Ada tindakan dan belum dibayar (termasuk yang sudah selesai ditindak dan sedang ke kasir)'],
+        'menunggu_farmasi' => ['Menunggu Farmasi', '#6f42c1', 'fas fa-pills', 'Resep belum disubmit farmasi'],
         'menunggu_kasir' => ['Menunggu Kasir', '#e8590c', 'fas fa-cash-register', 'Belum ditransaksikan kasir'],
         'menunggu_hasil_lab' => ['Menunggu Hasil Lab', '#0891b2', 'fas fa-flask', 'Sudah dibayar, hasil lab belum keluar'],
         'selesai' => ['Selesai', '#20a374', 'fas fa-check-circle', 'Sudah dibayar, resep dilayani, hasil lab (jika ada) keluar'],
         'dibatalkan' => ['Dibatalkan', '#6c757d', 'fas fa-ban', 'Kunjungan dibatalkan'],
+        // Not in the strip flow: the day has passed and the patient never arrived (no asesmen perawat)
+        'tidak_datang' => ['Tidak Datang', '#94a3b8', 'fas fa-user-times', 'Tanggal kunjungan sudah lewat dan pasien tidak datang (asesmen perawat belum diisi)'],
     ];
 
     /** Sub-states shown inside a stage: key => [stage, label, meaning] */
@@ -61,6 +63,8 @@ class AlurPelayanan
 
         return "(CASE"
             . " WHEN {$v}.status_kunjungan = " . Visitation::STATUS_DIBATALKAN . " THEN 'dibatalkan'"
+            . " WHEN {$diPoli} AND COALESCE({$v}.status_kunjungan, 0) = 0 AND COALESCE({$v}.status_dokumen, '') = ''"
+            . " AND {$v}.tanggal_visitation < '" . now()->toDateString() . "' THEN 'tidak_datang'"
             . " WHEN {$diPoli} AND COALESCE({$v}.status_dokumen, '') = '' THEN 'menunggu_perawat'"
             . " WHEN {$diPoli} AND NOT ({$masuk}) THEN 'menunggu_dokter'"
             . " WHEN {$diPoli} THEN 'diperiksa_dokter'"
@@ -219,6 +223,8 @@ class AlurPelayanan
         foreach (self::STRIP_STAGES as $key) {
             $counts[$key] = (int) ($rows[$key] ?? 0);
         }
+        // Shown next to "dalam proses / selesai", not as a step
+        $counts['tidak_datang'] = (int) ($rows['tidak_datang'] ?? 0);
 
         return $counts;
     }
@@ -484,7 +490,7 @@ class AlurPelayanan
             // Terdaftar: no timer until the perawat starts (registration time is not the arrival time:
             // booked last night / days before); once started, the timer runs from mulai dilayani
             $belumDilayani = $r->tahap === 'menunggu_perawat' && empty($times['mulai']);
-            $r->menit = ($sinceAt && $sinceAt->isToday() && !$belumDilayani && !in_array($r->tahap, ['selesai', 'dibatalkan'], true))
+            $r->menit = ($sinceAt && $sinceAt->isToday() && !$belumDilayani && !in_array($r->tahap, ['selesai', 'dibatalkan', 'tidak_datang'], true))
                 ? (int) Carbon::parse($since)->diffInMinutes($now)
                 : null;
 

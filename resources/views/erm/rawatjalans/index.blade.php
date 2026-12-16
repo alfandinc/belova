@@ -1,5 +1,7 @@
 ﻿@extends('layouts.erm.app')
 @section('title', 'ERM | Rawat Jalan')
+{{-- no charts here: skip ApexCharts --}}
+@section('no_charts', '1')
 @section('navbar')
     @include('layouts.erm.navbar')
 @endsection  
@@ -14,12 +16,12 @@
 @include('erm.partials.modal-reschedule')
 @include('erm.rawatjalans.partials.modal-daftar-kunjungan')
 
-<div class="modal fade" id="modalKalenderAntrian" tabindex="-1" role="dialog" aria-labelledby="modalKalenderAntrianLabel" aria-hidden="true">
+<div class="modal fade rj-m rj-m-jadwal" id="modalKalenderAntrian" tabindex="-1" role="dialog" aria-labelledby="modalKalenderAntrianLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="modalKalenderAntrianLabel">Kalender Antrian</h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalKalenderAntrian-icon"><i class="fas fa-calendar-alt"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalKalenderAntrianLabel">Kalender Antrian</h5><div class="rj-modal-sub" id="modalKalenderAntrian-sub">Klik tanggal untuk melihat kunjungannya</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -56,152 +58,177 @@
 {{-- Screening Batuk modals are lazy-loaded on-demand to keep initial page HTML light --}}
 
 <div class="container-fluid">
-    <!-- Page-Title -->
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="page-title-box">
-                <div class="row">
-                    <div class="col">
-                        <ol class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="javascript:void(0);">ERM</a></li>
-                            <li class="breadcrumb-item active">Rawat Jalan</li>
-                        </ol>
-                    </div><!--end col-->
-                </div><!--end row-->                                                              
-            </div><!--end page-title-box-->
-        </div><!--end col-->
-    </div><!--end row-->
-    <!-- end page title end breadcrumb -->
+    {{-- Header like Daftar Billing: title left, small actions right (Daftarkan Kunjungan is the one solid button) --}}
+    <div class="row mb-2">
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center rj-header">
+            <div>
+                <h3 class="mb-0 font-weight-bold">Rawat Jalan</h3>
+                <div class="text-muted small">Daftar kunjungan pasien: status pelayanan, dokumen, dan pendaftaran.</div>
+            </div>
+            <div class="d-flex align-items-center rj-header-actions">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Aksi rawat jalan">
+                    @include('erm.partials.daftar-kunjungan-dropdown')
+                    <button type="button" class="btn btn-outline-secondary" id="btn-queue-calendar" title="Kalender antrian">
+                        <i class="fas fa-calendar-alt mr-1"></i><span class="btn-text"> Antrian</span>
+                    </button>
+                    @if (auth()->user() && auth()->user()->hasRole('Dokter'))
+                        {{-- Buka Pintu / Panggil Perawat sit in the filter bar, right of Klinik --}}
+                    @elseif (auth()->check())
+                        <button type="button" id="btn-notification-history" class="btn btn-outline-secondary position-relative" title="Riwayat notifikasi">
+                            <i class="fas fa-bell mr-1"></i><span class="btn-text"> Notifikasi</span>
+                            <span id="notification-unread-badge" class="badge badge-danger ml-1" style="display:none;">0</span>
+                        </button>
+                        <button type="button" id="btn-merchandise-stock-out" class="btn btn-outline-secondary" title="Keluar merchandise">
+                            <i class="fas fa-gift mr-1"></i><span class="btn-text"> Merchandise</span>
+                        </button>
+                    @endif
+                </div>
+            </div>
+        </div>
+    </div>
 
     {{-- Lab/Rujuk/Visitation list modals are lazy-loaded on-demand --}}
 
-    {{-- Alur Pelayanan on top (shared with Billing / E-Resep); Lab / Rujuk / Batal stay as side counters (filled by updateStats) --}}
-    <div data-alur-strip="card">
-        <button type="button" class="alur-side stat-card-clickable" data-status="lab_permintaan">Lab <b id="stat-lab-permintaan">{{ $stats['lab_permintaan'] ?? 0 }}</b></button>
-        <button type="button" class="alur-side stat-card-clickable" data-status="rujuk">Rujuk <b id="stat-rujuk">{{ $stats['rujuk'] ?? 0 }}</b></button>
-        <button type="button" class="alur-side stat-card-clickable" data-status="dibatalkan">Batal <b id="stat-dibatalkan">{{ $stats['dibatalkan'] }}</b></button>
+    <style>
+        .rj-header { gap: .5rem; }
+        .rj-header-actions .btn-group { flex-wrap: wrap; }
+        /* Alur Pelayanan strip (left) + jenis kunjungan box (right), same layout as Billing's status box */
+        .rj-top { display: flex; gap: 12px; align-items: stretch; margin-bottom: 1rem; }
+        .rj-top-alur { flex: 1 1 auto; min-width: 0; }
+        .rj-top .alur-strip { margin-bottom: 0; height: 100%; }
+        .rj-jenis-box { flex: 0 0 360px; margin: 0; padding: 12px 16px; border: 1px solid rgba(128,128,128,.22); border-radius: 10px; box-shadow: none;
+            display: flex; flex-direction: column; justify-content: center; }
+        .rj-jenis-box .rj-jenis-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+        /* one row per jenis: label left, count right; Semua as the total line on top */
+        .rj-jenis-chip { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; padding: 3px 0;
+            border: 0; border-top: 1px solid rgba(128,128,128,.12); background: transparent; color: inherit; font: inherit; font-size: 13px; line-height: 18px;
+            text-align: left; cursor: pointer; }
+        .rj-jenis-chip:hover .rj-jenis-label { text-decoration: underline; }
+        .rj-jenis-chip:focus-visible { outline: 2px solid rgba(128,128,128,.6); outline-offset: 1px; }
+        .rj-jenis-chip .rj-jenis-count { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .rj-jenis-chip.rj-jenis-total { font-weight: 600; border-top: 0; border-bottom: 1px solid rgba(128,128,128,.3); margin-bottom: 1px; }
+        .rj-jenis-grid .rj-jenis-chip:nth-child(-n+2) { border-top: 0; }
+        .rj-jenis-chip.active .rj-jenis-label { font-weight: 600; color: var(--primary, #007bff); }
+        .rj-jenis-chip.is-empty:not(.active) { display: none; }
+        @media (max-width: 1199.98px) {
+            .rj-top { flex-direction: column; }
+            .rj-jenis-box { flex-basis: auto; max-width: 460px; }
+        }
+        @media (max-width: 767.98px) {
+            .rj-header-actions .btn-text { display: none; }
+            .rj-header-actions .btn-group > .btn i { margin-right: 0 !important; }
+            .rj-jenis-box { max-width: none; }
+        }
+    </style>
+    <div class="rj-top">
+        {{-- Alur Pelayanan (shared with Billing / E-Resep); Lab / Rujuk / Batal stay as side counters (filled by updateStats) --}}
+        <div class="rj-top-alur">
+            <div data-alur-strip="card">
+                <button type="button" class="alur-side stat-card-clickable" data-status="lab_permintaan">Lab <b id="stat-lab-permintaan">{{ $stats['lab_permintaan'] ?? 0 }}</b></button>
+                <button type="button" class="alur-side stat-card-clickable" data-status="rujuk">Rujuk <b id="stat-rujuk">{{ $stats['rujuk'] ?? 0 }}</b></button>
+                <button type="button" class="alur-side stat-card-clickable" data-status="dibatalkan">Batal <b id="stat-dibatalkan">{{ $stats['dibatalkan'] }}</b></button>
+            </div>
+        </div>
+        {{-- Jenis kunjungan filter (counts from the table response); click a row to filter, the chosen one in bold blue --}}
+        @php $rjJenisFilters = \App\Models\ERM\Visitation::rawatJalanFilters(); @endphp
+        <div class="card rj-jenis-box" id="rj-jenis-chips" role="group" aria-label="Filter jenis kunjungan">
+            <button type="button" class="rj-jenis-chip rj-jenis-total active" data-jenis-filter="" title="Tampilkan semua jenis kunjungan">
+                <span class="rj-jenis-label">Semua kunjungan</span><span class="rj-jenis-count">-</span>
+            </button>
+            <div class="rj-jenis-grid">
+                @foreach($rjJenisFilters as $key => $filter)
+                    @continue($key === '')
+                    <button type="button" class="rj-jenis-chip" data-jenis-filter="{{ $key }}" title="Tampilkan {{ $filter['label'] }}">
+                        <span class="rj-jenis-label">{{ $filter['label'] }}</span><span class="rj-jenis-count"></span>
+                    </button>
+                @endforeach
+            </div>
+        </div>
     </div>
 
     <div class="card">
         <div class="card-body">
             <style>
-                /* One compact filter bar: tanggal range | dokter | klinik */
-                .rj-filterbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px; }
-                .rj-filter { display: flex; flex-direction: column; min-width: 0; }
-                .rj-filter > label { font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: .7; margin-bottom: 4px; }
+                /* Compact filter bar like Daftar Billing: small controls, no visible labels */
+                .rj-filterbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 12px; }
+                .rj-filter { display: flex; align-items: center; min-width: 0; }
                 .rj-filter-tanggal { flex: 0 0 auto; }
-                .rj-filter-dokter { flex: 2 1 280px; }
-                .rj-filter-klinik { flex: 1 1 220px; }
-                .rj-daterange { display: flex; align-items: center; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; overflow: hidden; }
-                .rj-daterange input { border: 0 !important; box-shadow: none !important; background: transparent; width: 150px; height: 36px; }
+                .rj-filter-dokter { flex: 0 1 260px; }
+                .rj-filter-klinik { flex: 0 1 170px; }
+                .rj-filter-dokter > .select2-container, .rj-filter-klinik > .select2-container { width: 100% !important; }
+                .rj-filter-dokter-actions { flex: 0 0 auto; gap: .5rem; margin-left: auto; }
+                .rj-filter-dokter-actions .btn { white-space: nowrap; }
+                .rj-daterange { display: flex; align-items: center; border: 1px solid rgba(128,128,128,.35); border-radius: 4px; overflow: hidden; height: 31px; }
+                .rj-daterange input { border: 0 !important; box-shadow: none !important; background: transparent; width: 135px; height: 29px; padding: 0 8px; font-size: 13px; }
                 .rj-daterange span { opacity: .5; padding: 0 2px; }
-                .rj-filterbar .select2-container .select2-selection--single { height: 38px; }
-                .rj-filter-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-                .rj-filter-actions .btn { height: 38px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-                .rj-filter-dokter { flex: 2 1 220px; }
-                .rj-filter-klinik { flex: 1 1 180px; }
+                .rj-filterbar .select2-container .select2-selection--single { height: 31px; font-size: 13px; }
+                .rj-filterbar .select2-container .select2-selection--single .select2-selection__rendered { line-height: 29px; }
+                .rj-filterbar .select2-container .select2-selection--single .select2-selection__arrow { height: 29px; }
+                @media (max-width: 767.98px) {
+                    .rj-filter-tanggal, .rj-filter-dokter, .rj-filter-klinik, .rj-filter-dokter-actions { flex: 1 1 100%; margin-left: 0; }
+                    .rj-daterange { width: 100%; }
+                    .rj-daterange input { width: auto; flex: 1 1 0; min-width: 0; }
+                    .rj-filter-dokter-actions .btn { flex: 1 1 0; }
+                }
             </style>
             <div class="rj-filterbar">
                 <div class="rj-filter rj-filter-tanggal">
-                    <label for="filter_start_date">Tanggal</label>
-                    <div class="rj-daterange">
-                        <input type="date" id="filter_start_date" class="form-control" aria-label="Dari tanggal" />
+                    <label for="filter_start_date" class="sr-only">Tanggal</label>
+                    {{-- Two plain date inputs on purpose: the start date is typed directly to look up older visits --}}
+                    <div class="rj-daterange" title="Rentang tanggal kunjungan">
+                        <input type="date" id="filter_start_date" class="form-control form-control-sm" aria-label="Dari tanggal" />
                         <span>–</span>
-                        <input type="date" id="filter_end_date" class="form-control" aria-label="Sampai tanggal" />
+                        <input type="date" id="filter_end_date" class="form-control form-control-sm" aria-label="Sampai tanggal" />
                     </div>
                 </div>
                 {{-- Show dokter filter to everyone, but pre-select logged-in Dokter when available --}}
                 <div class="rj-filter rj-filter-dokter">
-                    <label for="filter_dokter">Dokter</label>
-                    <select id="filter_dokter" class="form-control select2">
+                    <label for="filter_dokter" class="sr-only">Dokter</label>
+                    <select id="filter_dokter" class="form-control form-control-sm select2">
                         <option value="">Semua Dokter</option>
-                        @foreach($dokters as $dokter)
-                            <option value="{{ $dokter->id }}" data-kliniks="{{ implode(',', $dokter->klinik_ids ?? []) }}" {{ isset($defaultDokterId) && $defaultDokterId == $dokter->id ? 'selected' : '' }}>{{ $dokter->user->name ?? '-' }} - {{ $dokter->spesialisasi->nama ?? '-' }}</option>
+                        {{-- Grouped per spesialisasi (the group label replaces the "- spesialisasi" suffix) --}}
+                        @foreach($dokters->sortBy(fn ($d) => $d->user->name ?? '')->groupBy(fn ($d) => $d->spesialisasi->nama ?? 'Lainnya')->sortKeys() as $spesNama => $spesDokters)
+                            <optgroup label="{{ $spesNama }}">
+                                @foreach($spesDokters as $dokter)
+                                    <option value="{{ $dokter->id }}" data-kliniks="{{ implode(',', $dokter->klinik_ids ?? []) }}" {{ isset($defaultDokterId) && $defaultDokterId == $dokter->id ? 'selected' : '' }}>{{ $dokter->user->name ?? '-' }}</option>
+                                @endforeach
+                            </optgroup>
                         @endforeach
                     </select>
                 </div>
                 <div class="rj-filter rj-filter-klinik">
-                    <label for="filter_klinik">Klinik</label>
-                    <select id="filter_klinik" class="form-control select2">
+                    <label for="filter_klinik" class="sr-only">Klinik</label>
+                    <select id="filter_klinik" class="form-control form-control-sm select2">
                         <option value="">Semua Klinik</option>
                         @foreach($kliniks as $klinik)
-                            <option value="{{ $klinik->id }}">{{ $klinik->nama }}</option>
+                            <option value="{{ $klinik->id }}" data-logo="{{ \App\Models\ERM\Klinik::logoUrl($klinik->logo ?? null) }}">{{ $klinik->nama }}</option>
                         @endforeach
                     </select>
                 </div>
-                {{-- Page actions sit on the filter row, aligned right --}}
-                <div class="rj-filter-actions">
-                    <div class="btn-group" role="group" aria-label="Dokter room actions">
-                        @if (auth()->user() && auth()->user()->hasRole('Dokter'))
-                            <button id="btn-buka-pintu" class="btn btn-danger">
-                                <i class="fas fa-door-open"></i> Buka Pintu
-                            </button>
-                            <button id="btn-panggil-perawat" class="btn btn-warning">
-                                <i class="fas fa-bell"></i> Panggil Perawat
-                            </button>
-                        @elseif (auth()->check())
-                            <button id="btn-notification-history" class="btn btn-warning position-relative">
-                                <i class="fas fa-bell"></i> Notification
-                                <span id="notification-unread-badge" class="badge badge-danger position-absolute" style="top:-6px; right:-6px; min-width:18px; height:18px; line-height:18px; padding:0 4px; font-size:10px; border-radius:999px; display:none;">0</span>
-                            </button>
-                            <button id="btn-merchandise-stock-out" class="btn btn-info">
-                                <i class="fas fa-gift"></i> Merchandise
-                            </button>
-                        @endif
-                    </div>
-                    <div class="btn-group" role="group" aria-label="Rawat jalan actions">
-                        <button type="button" class="btn btn-primary" id="btn-queue-calendar">
-                            <i class="fas fa-calendar-alt"></i> Antrian
+                @if (auth()->user() && auth()->user()->hasRole('Dokter'))
+                    <div class="rj-filter rj-filter-dokter-actions">
+                        <button type="button" id="btn-buka-pintu" class="btn btn-sm btn-danger" title="Minta perawat membukakan pintu untuk pasien">
+                            <i class="fas fa-door-open mr-1"></i> Buka Pintu
                         </button>
-                        @include('erm.partials.daftar-kunjungan-dropdown')
+                        <button type="button" id="btn-panggil-perawat" class="btn btn-sm btn-warning" title="Panggil perawat ke ruang dokter">
+                            <i class="fas fa-bell mr-1"></i> Panggil Perawat
+                        </button>
                     </div>
-                </div>
-            </div>
-            {{-- Jenis kunjungan filter: outlined until chosen, filled when chosen (--chip = jenis colour); count from the server --}}
-            @php
-                $jenisChipColors = \App\Models\ERM\Visitation::TYPE_COLORS;
-            @endphp
-            <style>
-                /* Neutral chips: the jenis colour is only a dot; the chosen one gets a light tint of it */
-                .rj-jenis-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; border-top: 1px solid rgba(128,128,128,.18); }
-                .rj-jenis-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(128,128,128,.28); color: inherit; background: transparent;
-                    font-weight: 500; border-radius: 6px; padding: 3px 10px; font-size: 0.8rem; box-shadow: none !important; }
-                .rj-jenis-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--chip); }
-                .rj-jenis-chip[data-jenis-filter=""]::before { display: none; }
-                .rj-jenis-chip:hover { color: inherit; background: rgba(128,128,128,.10); }
-                .rj-jenis-chip.active, .rj-jenis-chip.active:hover { color: inherit; font-weight: 600; border-color: var(--chip);
-                    background: rgba(128,128,128,.12); background: color-mix(in srgb, var(--chip) 14%, transparent); }
-                .rj-jenis-chip .rj-jenis-count { margin-left: 0; opacity: .55; font-variant-numeric: tabular-nums; }
-                .rj-jenis-chip.is-empty:not(.active) { display: none; }
-            </style>
-            <div class="rj-jenis-chips mb-3" id="rj-jenis-chips" role="group" aria-label="Filter jenis kunjungan">
-                @foreach(\App\Models\ERM\Visitation::rawatJalanFilters() as $key => $filter)
-                    @php
-                        $chipColor = match (true) {
-                            $key === '' => '#64748b',
-                            $key === 'klinis' => '#0f766e',
-                            default => $jenisChipColors[$filter['types'][0]] ?? '#64748b',
-                        };
-                    @endphp
-                    <button type="button" class="btn btn-sm rj-jenis-chip{{ $key === '' ? ' active' : '' }}" data-jenis-filter="{{ $key }}" style="--chip: {{ $chipColor }};">
-                        {{ $filter['label'] }}<span class="rj-jenis-count"></span>
-                    </button>
-                @endforeach
+                @endif
             </div>
             <table class="table table-bordered w-100" id="rawatjalan-table">
                 <thead>
                     <tr>
                         <th>#</th>
                         <th>Status</th>
-                        <th>Nama Pasien</th>
-                        <th>Informasi Pasien</th>
-                        <th>Tanggal Kunjungan</th>
-                        @if (empty($isDokter))
+                        <th>Pasien</th>
+                        <th>Kunjungan</th>
+                        @if (!empty($isDokter))
+                            <th>Diagnosa</th>
+                        @else
                             <th>Dokter</th>
                         @endif
-                        <th>Metode Bayar</th>
-                        <th>Referral</th>
-                        <!-- Selesai Asesmen column removed; will show under Dokumen -->
+                        <th>Bayar / Referral</th>
                         <th>Dokumen</th>
                     </tr>
                 </thead>
@@ -214,7 +241,9 @@
 @section('scripts')
 <script src="{{ asset('dastone/vendor/datatable/FixedColumns-4.3.0/js/dataTables.fixedColumns.min.js') }}"></script>
 @include('erm.partials.alur-pelayanan')
-<script src="{{ route('erm.rawatjalans.assets.js') }}?v={{ filemtime(resource_path('views/erm/rawatjalans/assets/index_js.blade.php')) }}"></script>
+<script src="{{ asset('js/moment-locale-id.js') }}?v={{ filemtime(public_path('js/moment-locale-id.js')) }}"></script>
+{{-- v = hash of everything the script is rendered with (per user), so the browser can cache it --}}
+<script src="{{ route('erm.rawatjalans.assets.js') }}?v={{ $assetsJsVersion }}"></script>
 @endsection
 
 

@@ -240,142 +240,6 @@
     text-decoration: none !important;
 }
 
-.manage-pasien-modal .modal-dialog {
-    max-width: 1060px;
-}
-
-.manage-pasien-modal .modal-content {
-    border: 0;
-    border-radius: 18px;
-    overflow: hidden;
-    background: linear-gradient(180deg, #f8fbff 0%, #fdfefe 100%);
-    box-shadow: 0 22px 60px rgba(15, 23, 42, 0.18);
-}
-
-.manage-pasien-modal .modal-header {
-    border-bottom: 1px solid #e7eef8;
-    background: linear-gradient(180deg, #f1f6fd 0%, #f8fbff 100%);
-    padding: 18px 26px;
-}
-
-.manage-pasien-modal .modal-title {
-    color: #1e3a5f;
-    font-weight: 700;
-    letter-spacing: 0.01em;
-}
-
-.manage-pasien-modal .close {
-    color: #6b7a90;
-    opacity: 0.85;
-    text-shadow: none;
-}
-
-.manage-pasien-modal .modal-body {
-    padding: 22px 26px 18px;
-}
-
-.manage-pasien-summary {
-    background: #ffffff;
-    border: 1px solid #e6edf7;
-    border-radius: 16px;
-    padding: 18px 20px;
-    box-shadow: 0 10px 24px rgba(148, 163, 184, 0.12);
-}
-
-.manage-pasien-summary__name {
-    color: #22324a;
-    font-size: 1.45rem;
-    font-weight: 800;
-    line-height: 1.1;
-}
-
-.manage-pasien-summary__meta {
-    margin-top: 6px;
-    color: #7b8aa0;
-    font-size: 0.92rem;
-    font-weight: 600;
-}
-
-.manage-pasien-panel {
-    height: 100%;
-    background: #ffffff;
-    border: 1px solid #e6edf7;
-    border-radius: 16px;
-    padding: 18px 18px 8px;
-    box-shadow: 0 10px 24px rgba(148, 163, 184, 0.11);
-}
-
-.manage-pasien-panel--accent {
-    background: linear-gradient(180deg, #ffffff 0%, #f9fcff 100%);
-}
-
-.manage-pasien-panel__title {
-    margin-bottom: 16px;
-    color: #5b6f89;
-    font-size: 0.78rem;
-    font-weight: 800;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-.manage-pasien-modal .form-group {
-    margin-bottom: 1.1rem;
-}
-
-.manage-pasien-modal label {
-    margin-bottom: 0.42rem;
-    color: #41556f;
-    font-size: 0.82rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.manage-pasien-modal .form-control {
-    min-height: 46px;
-    border: 1px solid #d9e4f2;
-    border-radius: 12px;
-    background: #fcfdff;
-    color: #22324a;
-    box-shadow: none;
-    transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
-}
-
-.manage-pasien-modal textarea.form-control {
-    min-height: 112px;
-    resize: vertical;
-}
-
-.manage-pasien-modal .form-control:focus {
-    border-color: #93c5fd;
-    background: #ffffff;
-    box-shadow: 0 0 0 0.18rem rgba(147, 197, 253, 0.2);
-}
-
-.manage-pasien-modal .modal-footer {
-    border-top: 1px solid #e7eef8;
-    background: #f6f9fd;
-    padding: 16px 26px;
-}
-
-.manage-pasien-modal .modal-footer .btn {
-    min-width: 88px;
-    border-radius: 10px;
-    font-weight: 700;
-    box-shadow: none;
-}
-
-.manage-pasien-modal .modal-footer .btn-secondary {
-    background: #c7d3e7;
-    border-color: #c7d3e7;
-    color: #27405f;
-}
-
-.manage-pasien-modal .modal-footer .btn-primary {
-    background: linear-gradient(180deg, #4a8df6 0%, #2563eb 100%);
-    border-color: #2563eb;
-}
-
 .rawatjalan-toolbar {
     display: flex;
     align-items: center;
@@ -435,118 +299,6 @@
     text-transform: uppercase;
     color: #5f6c8c;
     text-align: center;
-}
-
-.queue-calendar-day {
-    min-height: 118px;
-    border: 1px solid #dbe4f0;
-    border-radius: 14px;
-    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
-}
-
-.queue-calendar-day-breakdown {
-    margin-top: auto;
-    display: grid;
-    gap: 2px;
-    font-size: 0.72rem;
-    line-height: 1.2;
-    color: #5f6c8c;
-}
-
-.queue-calendar-day-breakdown small {
-    display: block;
-}
-
-.queue-calendar-day.is-empty {
-    background: #f5f7fb;
-    border-style: dashed;
-    box-shadow: none;
-}
-
-.queue-calendar-day.is-today {
-    border-color: #facc15;
-    background: linear-gradient(180deg, #fffbea 0%, #fef3c7 100%);
-    box-shadow: 0 10px 24px rgba(234, 179, 8, 0.18);
-}
-
-.queue-calendar-day.is-today .queue-calendar-day-number,
-.queue-calendar-day.is-today .queue-calendar-day-value {
-    color: #a16207;
-}
-
-.queue-calendar-day.is-today .queue-calendar-visit-count {
-    background: linear-gradient(135deg, #eab308, #facc15);
-    color: #fff;
-}
-
-.queue-calendar-day.is-past {
-    border-color: #86efac;
-    background: linear-gradient(180deg, #f0fdf4 0%, #dcfce7 100%);
-}
-
-.queue-calendar-day.is-past .queue-calendar-day-number,
-.queue-calendar-day.is-past .queue-calendar-day-value {
-    color: #15803d;
-}
-
-.queue-calendar-day.is-past .queue-calendar-visit-count {
-    background: linear-gradient(135deg, #16a34a, #22c55e);
-    color: #fff;
-}
-
-.queue-calendar-day.is-busy {
-    border-color: #bfdbfe;
-}
-
-.queue-calendar-day-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.queue-calendar-day-number {
-    font-size: 1rem;
-    font-weight: 700;
-    color: #233556;
-}
-
-.queue-calendar-day-name {
-    font-size: 0.72rem;
-    color: #7c8aa5;
-}
-
-.queue-calendar-visit-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #2563eb, #4f8bff);
-    color: #fff;
-    font-size: 1rem;
-    font-weight: 700;
-    flex: 0 0 auto;
-}
-
-.queue-calendar-day-label {
-    font-size: 0.73rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #73819c;
-}
-
-.queue-calendar-day-value {
-    font-size: 1.55rem;
-    font-weight: 700;
-    line-height: 1.1;
-    color: #1d4ed8;
 }
 
 /* Smooth blinking animation for lab and tindakan icons */
@@ -684,22 +436,6 @@
 }
 
 @media (max-width: 768px) {
-    .manage-pasien-modal .modal-body,
-    .manage-pasien-modal .modal-header,
-    .manage-pasien-modal .modal-footer {
-        padding-left: 16px;
-        padding-right: 16px;
-    }
-
-    .manage-pasien-summary__name {
-        font-size: 1.15rem;
-    }
-
-    .manage-pasien-panel {
-        padding: 16px 14px 6px;
-        border-radius: 14px;
-    }
-
     .stat-card {
         border-radius: 12px !important;
     }
@@ -762,11 +498,6 @@
         width: 100%;
     }
 
-    .queue-calendar-day {
-        min-height: 108px;
-        padding: 10px;
-        border-radius: 12px;
-    }
 }
 
 @media (max-width: 576px) {
@@ -867,3 +598,215 @@
 .rj-row-menunggu .rawatjalan-patient-name-text { color: #ca8a04; }
 :root.theme-dark .rj-row-diperiksa .rawatjalan-patient-name-text { color: #fbbf24; }
 :root.theme-dark .rj-row-menunggu .rawatjalan-patient-name-text { color: #fde047; }
+
+/* ---- 2026-12 UI pass ---- */
+/* Name colour by status is kept on purpose (user's choice 2026-12-16): orange = diperiksa dokter, yellow = (perawat) asesmen perawat done */
+/* Pinned Dokumen header in the same colour as the other headers (was bright blue in dark mode) */
+:root.theme-dark { --rawatjalan-fixed-header-bg: #333950; }
+/* Patient data warnings: one quiet amber hint instead of blinking red */
+.rj-data-warning { color: #d97706; font-size: 12px; }
+:root.theme-dark .rj-data-warning { color: #fbbf24; }
+.rawatjalan-patient-address.rj-address-missing { color: #b45309; font-weight: 500; font-style: italic; }
+:root.theme-dark .rawatjalan-patient-address.rj-address-missing { color: #f5c26b; }
+/* "Belum review": a small outlined pin, so the red of Red Flag stays reserved for real warnings */
+.rj-review-pin { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid rgba(128,128,128,.45); color: #94a3b8; font-size: 10px; margin-right: 3px; vertical-align: middle; }
+/* Antrian column: number when there is one, a quiet dash for visits without a queue (e.g. beli produk) */
+.rj-antrian-none { opacity: .35; }
+#rawatjalan-table td:first-child { text-align: center; font-variant-numeric: tabular-nums; }
+/* DataTables controls in sentence case (the theme uppercases every label) */
+#rawatjalan-table_wrapper .dataTables_length label,
+#rawatjalan-table_wrapper .dataTables_filter label,
+#rawatjalan-table_wrapper .dataTables_info { text-transform: none; letter-spacing: normal; font-weight: 400; }
+
+/* ---- Plain report look (same as Billing): no coloured discs, no blinking, colour only for real warnings ---- */
+.rj-flag { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid rgba(128,128,128,.45); color: inherit; opacity: .75; font-size: 10px; margin-left: 3px; vertical-align: middle; }
+.rj-flag-faint { opacity: .45; }
+.rj-flag-danger { border-color: #dc2626; color: #dc2626; opacity: 1; }
+:root.theme-dark .rj-flag-danger { border-color: #f87171; color: #f87171; }
+.rawatjalan-patient-child-icon, .rawatjalan-patient-birthday-icon {
+    background: transparent !important; color: inherit !important; border: 1px solid rgba(128,128,128,.45); opacity: .75; font-size: 10px; }
+.rj-new { display: inline-block; margin-left: 4px; padding: 0 5px; border: 1px solid rgba(128,128,128,.45); border-radius: 4px;
+    font-size: 10px; font-weight: 600; line-height: 15px; vertical-align: middle; }
+.rj-edit-link { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 22px; border-radius: 4px;
+    color: inherit; opacity: .45; font-size: 11px; text-decoration: none !important; }
+.rj-edit-link:hover, .rj-edit-link:focus { opacity: 1; color: inherit; background: rgba(128,128,128,.14); }
+.rj-main { font-weight: 600; }
+.rj-sub { font-size: 12px; font-weight: 400; opacity: .7; }
+.rj-sub .rj-text-warn, .rj-text-warn { color: #b45309; opacity: 1; }
+:root.theme-dark .rj-text-warn { color: #f5c26b; }
+
+/* Member flags only (VIP/Familia/Black Card): solid coloured circle, white glyph */
+.rj-flag.rj-flag-color { border: 0 !important; color: #fff !important; opacity: 1 !important; }
+.rj-flag.rj-flag-color i { color: #fff !important; font-size: 11px; }
+
+/* Type hierarchy in the table: only the patient name is bold (the row's anchor);
+   everything else regular weight, secondary lines smaller and muted */
+.rawatjalan-patient-name-text { font-weight: 600; }
+.rawatjalan-patient-birth-row { font-weight: 400; }
+.rj-main { font-weight: 400; }
+/* Dark theme: theme's muted cell grey (#7286a2) is too faint for a work table; lift body text, name brightest */
+:root.theme-dark #rawatjalan-table tbody td { color: #c5cddb; }
+:root.theme-dark #rawatjalan-table tbody tr:not(.rj-row-diperiksa):not(.rj-row-menunggu) .rawatjalan-patient-name-text { color: #eef1f6; }
+
+/* Column widths follow columnDefs (tighter, fits 1920 without overlap); thin line marks the pinned Dokumen column when content scrolls under it */
+#rawatjalan-table_wrapper .rawatjalan-col-informasi { min-width: 220px; }
+#rawatjalan-table_wrapper th.dtfc-fixed-end, #rawatjalan-table_wrapper td.dtfc-fixed-end,
+#rawatjalan-table_wrapper th.dtfc-fixed-right, #rawatjalan-table_wrapper td.dtfc-fixed-right { box-shadow: inset 2px 0 0 rgba(128,128,128,.35) !important; }
+/* Text runs on one line (no wrapping): the table grows wider and slides sideways when more is needed.
+   Only the address wraps inside Informasi Pasien (it is clamped there). */
+#rawatjalan-table td { white-space: nowrap; }
+#rawatjalan-table td .rawatjalan-patient-address { white-space: normal; }
+/* All cells aligned to the top: every column starts on the same line, easier to read across a row */
+#rawatjalan-table_wrapper table.dataTable tbody td { vertical-align: top !important; }
+/* Status badge compact like Daftar Billing (same size there) */
+#rawatjalan-table .alur-badge { padding: 0 6px; border-radius: 5px; font-size: 11px; line-height: 17px; gap: 4px; }
+#rawatjalan-table .alur-badge .alur-menit { padding-left: 4px; }
+/* Flexible columns: no locked widths/min-widths (only Informasi keeps room for the wrapped address) */
+#rawatjalan-table_wrapper .rawatjalan-col-referral, #rawatjalan-table_wrapper .rj-col-status { min-width: 0; }
+#rawatjalan-table_wrapper .dataTables_scrollHead th { white-space: nowrap; }
+/* Pasien column (Informasi Pasien merged in): "No RM · umur" + small icons under the name */
+.pasien-notes-preview .rawatjalan-patient-child-icon,
+.pasien-notes-preview .rawatjalan-patient-birthday-icon,
+.pasien-notes-preview .rj-data-warning { margin-left: 5px; vertical-align: middle; }
+.rj-age { font-variant-numeric: tabular-nums; }
+/* Isi kunjungan state colours: green = selesai, yellow = berlangsung / belum disubmit, grey (default) = belum ada */
+.rj-isi-chip.rj-isi-ok, .rj-isi-chip.rj-isi-lab-done { color: #15803d; background: rgba(22, 163, 74, .14); }
+.rj-isi-chip.rj-isi-ok i, .rj-isi-chip.rj-isi-lab-done i { color: inherit; }
+:root.theme-dark .rj-isi-chip.rj-isi-ok, :root.theme-dark .rj-isi-chip.rj-isi-lab-done { color: #4ade80; background: rgba(74, 222, 128, .18); }
+.rj-isi-chip.rj-isi-warn { color: #a16207; background: rgba(234, 179, 8, .2); }
+:root.theme-dark .rj-isi-chip.rj-isi-warn { color: #fde047; background: rgba(253, 224, 71, .18); }
+/* Incomplete patient data: warning icon beside a red pen (Pasien column) */
+.rj-edit-link.rj-edit-warn { color: #dc2626 !important; opacity: 1; }
+.rj-edit-link.rj-edit-warn:hover { color: #dc2626 !important; background: rgba(220, 38, 38, .12); }
+:root.theme-dark .rj-edit-link.rj-edit-warn, :root.theme-dark .rj-edit-link.rj-edit-warn:hover { color: #f87171 !important; }
+.rj-edit-warn + *, .rj-data-warning + .rj-edit-link { margin-left: 2px; }
+/* Kunjungan: klinik logo left of date / jenis */
+.rj-kunj { display: flex; align-items: flex-start; gap: 8px; }
+.rj-kunj-body { flex: 1 1 auto; min-width: 0; }
+.rj-kunj-logo { flex: 0 0 auto; height: 22px; width: 36px; object-fit: contain; margin-top: 1px; }
+.rj-kunj-logo-none { display: inline-flex; align-items: center; justify-content: center; opacity: .4; font-size: 13px; }
+/* Klinik filter options with logo */
+.rj-klinik-opt { display: inline-flex; align-items: center; gap: 6px; }
+.rj-klinik-opt img { height: 18px; width: 28px; object-fit: contain; }
+/* Phone / tablet: Dokumen buttons as icons only (name stays in the tooltip), counts keep their size */
+@media (max-width: 991.98px) {
+    #rawatjalan-table td .btn-group .btn,
+    #rawatjalan-table td .btn-group > span.btn { font-size: 0; padding-left: 8px; padding-right: 8px; }
+    #rawatjalan-table td .btn-group .btn i { font-size: 13px; margin-right: 0 !important; }
+    #rawatjalan-table td .btn-group .btn .rj-btn-count { font-size: 10px; margin-left: 3px; }
+}
+/* "Baru" (first visit) as a small blue text tag */
+.rj-new { color: #1d63ed; border-color: rgba(29, 99, 237, .45); background: rgba(29, 99, 237, .08); font-weight: 600; }
+:root.theme-dark .rj-new { color: #93b4ff; border-color: rgba(147, 180, 255, .45); background: rgba(147, 180, 255, .12); }
+/* Diagnosa column: ICD-10 code as a small mono tag + name (long names cut with "…", full list in the tooltip) */
+.rj-dx { display: flex; align-items: baseline; gap: 6px; max-width: 260px; }
+.rj-dx-code { flex: 0 0 auto; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 0 5px; border-radius: 4px;
+    background: rgba(128,128,128,.14); }
+.rj-dx-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Modals: one look for every Rawat Jalan modal ===== */
+.rj-modal-headtext { min-width: 0; }
+/* Small section label inside a form */
+.rj-form-section { font-size: 13px; font-weight: 600; opacity: .75; display: flex; align-items: center; gap: 7px;
+    margin: 4px 0 8px; padding-bottom: 4px; border-bottom: 1px solid rgba(128,128,128,.18); }
+.rj-form-section:not(:first-child) { margin-top: 10px; }
+.rj-form-section > i { font-size: 12px; width: 14px; text-align: center; }
+
+/* Kelola Pasien: compact form like Daftarkan Kunjungan */
+.manage-pasien-modal .form-group { margin-bottom: .65rem; }
+.manage-pasien-modal label { font-size: 12.5px; font-weight: 500; margin-bottom: .2rem; }
+.manage-pasien-modal textarea.form-control { min-height: 0; resize: vertical; }
+@media (max-width: 991.98px) {
+    .manage-pasien-modal .col-lg-6 + .col-lg-6 .rj-form-section { margin-top: 10px; }
+}
+
+/* Lists inside modals: quiet table, groups separated by a stronger line */
+.rj-modal-table { font-size: 13px; }
+.rj-modal-table thead th { font-size: 11.5px; font-weight: 600; opacity: .7; border-top: 0; border-bottom-width: 1px; white-space: nowrap; }
+.rj-modal-table td { vertical-align: top; }
+.rj-modal-table tr.rj-group-start td { border-top: 1px solid rgba(128,128,128,.35); }
+.rj-modal-table tbody tr:first-child td { border-top: 0; }
+.rj-strong, .rj-modal-table td.rj-strong { font-weight: 600; }
+.rj-muted { font-size: 12px; opacity: .7; }
+
+/* Status pill (Indonesian labels) */
+.rj-st { display: inline-block; font-size: 11px; font-weight: 500; line-height: 1.5; padding: 0 7px; border-radius: 9px; white-space: nowrap; }
+.rj-st-wait { background: #dbeafe; color: #1d4ed8; }
+.rj-st-run  { background: #fef3c7; color: #a16207; }
+.rj-st-ok   { background: #dcfce7; color: #15803d; }
+.rj-st-off  { background: #e5e7eb; color: #4b5563; }
+:root.theme-dark .rj-st-wait { background: rgba(59,130,246,.18); color: #93c5fd; }
+:root.theme-dark .rj-st-run  { background: rgba(234,179,8,.18);  color: #fcd34d; }
+:root.theme-dark .rj-st-ok   { background: rgba(34,197,94,.18);  color: #86efac; }
+:root.theme-dark .rj-st-off  { background: rgba(148,163,184,.18); color: #cbd5e1; }
+
+/* Empty / loading / error state: same in every modal */
+.rj-modal-empty { text-align: center; padding: 28px 12px; font-size: 13px; opacity: .75; }
+.rj-modal-empty > i, .rj-modal-empty > .spinner-border { display: block; margin: 0 auto 8px; font-size: 22px; opacity: .55; }
+.rj-modal-empty > .spinner-border { opacity: 1; font-size: inherit; }
+
+/* Keluar Merchandise: long history scrolls inside the tab */
+#modalMerchandiseStockOut .tab-content { max-height: 60vh; overflow-y: auto; padding: 0 1rem 1rem 1rem; }
+#modalMerchandiseStockOut .tab-pane .modal-body { padding-top: .75rem; padding-bottom: .5rem; }
+
+/* Kalender Antrian: colour = how busy the day is, today = ring, click = open that date */
+.queue-calendar-day { appearance: none; -webkit-appearance: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+    min-height: 86px; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(128,128,128,.2);
+    background: transparent; display: flex; flex-direction: column; gap: 4px; transition: border-color .15s, box-shadow .15s; }
+.queue-calendar-day:hover { border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+.queue-calendar-day:focus { outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,.45); }
+.queue-calendar-day.is-empty { border-style: dashed; cursor: default; opacity: .4; }
+.queue-calendar-day.is-empty:hover { box-shadow: none; border-color: rgba(128,128,128,.2); }
+.queue-calendar-day-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.queue-calendar-day-number { font-size: 15px; font-weight: 600; margin-right: 4px; }
+.queue-calendar-day-name { font-size: 11px; opacity: .6; }
+.queue-calendar-visit-count { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.queue-calendar-day-breakdown { margin-top: auto; font-size: 11px; line-height: 1.3; opacity: .75; }
+.queue-calendar-day-breakdown small { display: block; font-size: inherit; }
+.queue-calendar-day.qc-lvl-0 .queue-calendar-visit-count { opacity: .3; font-weight: 400; }
+.queue-calendar-day.qc-lvl-1 { background: rgba(59,130,246,.06); }
+.queue-calendar-day.qc-lvl-2 { background: rgba(59,130,246,.13); }
+.queue-calendar-day.qc-lvl-3 { background: rgba(59,130,246,.22); }
+.queue-calendar-day.qc-lvl-4 { background: rgba(59,130,246,.34); }
+.queue-calendar-day.qc-lvl-1 .queue-calendar-visit-count,
+.queue-calendar-day.qc-lvl-2 .queue-calendar-visit-count,
+.queue-calendar-day.qc-lvl-3 .queue-calendar-visit-count,
+.queue-calendar-day.qc-lvl-4 .queue-calendar-visit-count { color: #1d4ed8; }
+:root.theme-dark .queue-calendar-day[class*="qc-lvl-"]:not(.qc-lvl-0) .queue-calendar-visit-count { color: #93c5fd; }
+.queue-calendar-day.is-past .queue-calendar-day-number { opacity: .55; }
+.queue-calendar-day.is-today { border-color: #f59e0b; box-shadow: inset 0 0 0 1px #f59e0b; }
+.queue-calendar-day.is-today .queue-calendar-day-name { color: #b45309; opacity: 1; font-weight: 500; }
+:root.theme-dark .queue-calendar-day.is-today .queue-calendar-day-name { color: #fbbf24; }
+.queue-calendar-grid { gap: 8px; }
+/* Phone: a list of busy days (+ today) instead of a 7-column grid */
+@media (max-width: 575.98px) {
+    .queue-calendar-grid { grid-template-columns: 1fr; gap: 6px; }
+    .queue-calendar-weekday, .queue-calendar-day.is-empty,
+    .queue-calendar-day.qc-lvl-0:not(.is-today) { display: none; }
+    .queue-calendar-day { min-height: 0; flex-direction: row; align-items: center; justify-content: space-between; }
+    .queue-calendar-day-head { flex: 1 1 auto; }
+    .queue-calendar-day-breakdown { margin-top: 0; display: flex; flex-wrap: wrap; gap: 0 8px; justify-content: flex-end; max-width: 55%; }
+}
+/* Dark theme: disabled area selects (Kabupaten/Kecamatan before a parent is picked) stay dark */
+:root.theme-dark .modal .select2-container--disabled .select2-selection { background-color: rgba(255,255,255,.04) !important; border-color: rgba(255,255,255,.08) !important; }
+:root.theme-dark .modal .select2-container--disabled .select2-selection__rendered { color: rgba(255,255,255,.4) !important; }
+
+/* Kelola Pasien: gender as two icon buttons (one click), loading state while data arrives */
+.rj-gender { display: flex; gap: 6px; }
+.rj-gender-opt { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: calc(1.5em + .75rem + 2px); padding: 0 8px; font-size: 13px; border-radius: 6px; cursor: pointer;
+    border: 1px solid rgba(128,128,128,.3); background: transparent; color: inherit; transition: background-color .15s, border-color .15s; }
+.rj-gender-opt i { font-size: 14px; opacity: .55; }
+.rj-gender-opt:hover { border-color: rgba(128,128,128,.55); }
+.rj-gender-opt:focus { outline: none; box-shadow: 0 0 0 2px rgba(59,130,246,.35); }
+.rj-gender-l.active { border-color: #2563eb; background: rgba(37,99,235,.1); color: #1d4ed8; font-weight: 600; }
+.rj-gender-p.active { border-color: #db2777; background: rgba(219,39,119,.1); color: #be185d; font-weight: 600; }
+.rj-gender-opt.active i { opacity: 1; }
+:root.theme-dark .rj-gender-l.active { background: rgba(59,130,246,.2); color: #93c5fd; }
+:root.theme-dark .rj-gender-p.active { background: rgba(236,72,153,.2); color: #f9a8d4; }
+.manage-pasien-modal.rj-loading .modal-body { opacity: .45; pointer-events: none; transition: opacity .15s; }
+.manage-pasien-modal.rj-loading .rj-m-icon i { animation: rj-pulse 1s ease-in-out infinite; }
+@keyframes rj-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .manage-pasien-modal.rj-loading .rj-m-icon i { animation: none; } }

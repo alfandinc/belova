@@ -1,12 +1,10 @@
 <!-- Modal Screening Batuk -->
-<div class="modal fade" id="modalScreeningBatuk" tabindex="-1" role="dialog" aria-labelledby="modalScreeningBatukTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+<div class="modal fade rj-m rj-m-batuk" id="modalScreeningBatuk" tabindex="-1" role="dialog" aria-labelledby="modalScreeningBatukTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-warning">
-                <h5 class="modal-title text-white" id="modalScreeningBatukTitle">
-                    <i class="fas fa-lungs mr-2"></i><span id="screening-modal-title">Screening Batuk</span>
-                </h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalScreeningBatuk-icon"><i class="fas fa-lungs"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalScreeningBatukTitle"><span id="screening-modal-title">Screening Batuk</span></h5><div class="rj-modal-sub" id="modalScreeningBatuk-sub">Diisi sebelum pasien diperiksa</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -399,7 +397,7 @@
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
                     <i class="fas fa-times mr-1"></i>Batal
                 </button>
                 <button type="button" class="btn btn-primary" id="btn-simpan-screening">
@@ -411,14 +409,12 @@
 </div>
 
 <!-- Modal View Screening Batuk -->
-<div class="modal fade" id="modalViewScreeningBatuk" tabindex="-1" role="dialog" aria-labelledby="modalViewScreeningBatukTitle" aria-hidden="true">
-    <div class="modal-dialog modal-xl" role="document">
+<div class="modal fade rj-m rj-m-batuk" id="modalViewScreeningBatuk" tabindex="-1" role="dialog" aria-labelledby="modalViewScreeningBatukTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-info text-white">
-                <h5 class="modal-title" id="modalViewScreeningBatukTitle">
-                    <i class="fas fa-lungs mr-2"></i>Data Screening Batuk
-                </h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalViewScreeningBatuk-icon"><i class="fas fa-lungs"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalViewScreeningBatukTitle">Data Screening Batuk</h5><div class="rj-modal-sub" id="modalViewScreeningBatuk-sub">Jawaban pasien saat pendaftaran</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -543,10 +539,10 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">
                     <i class="fas fa-times mr-1"></i>Tutup
                 </button>
-                <button type="button" class="btn btn-warning" id="btn-edit-screening">
+                <button type="button" class="btn btn-primary" id="btn-edit-screening">
                     <i class="fas fa-edit mr-1"></i>Edit Screening
                 </button>
             </div>

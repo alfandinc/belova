@@ -484,7 +484,7 @@ class EresepController extends Controller
 
             // Action buttons: Selesai only when the invoice was transacted but the resep is not yet served
             $buttons = '<a href="' . route('erm.eresepfarmasi.create', $id) . '" class="btn btn-sm btn-primary" style="font-weight:bold;" target="_blank" title="Buka resep">'
-                . '<i class="fas fa-prescription-bottle-alt mr-1"></i>Resep</a>';
+                . '<i class="fas fa-pills mr-1"></i>Resep</a>';
             if (trim((string) ($invoice->payment_method ?? '')) !== '' && (int) ($resep->status ?? 0) === 0) {
                 $buttons .= '<button type="button" class="btn btn-sm btn-success btn-selesai-resep" style="font-weight:bold;" data-url="' . route('erm.eresepfarmasi.selesai', ['visitation_id' => $id]) . '" title="Tandai resep selesai">'
                     . '<i class="fas fa-check mr-1"></i>Selesai</button>';

@@ -39,7 +39,7 @@ class RawatJalanController extends Controller
 
     /**
      * Add referral_patient_name / referral_employee_name / referral_dokter_name / referral_event_name
-     * subqueries to a visitation query (used with referralLabel()).
+     * subqueries to a visitation query (used with referralParts()).
      */
     private static function selectReferralNames($query)
     {
@@ -88,7 +88,8 @@ class RawatJalanController extends Controller
     /**
      * Human-readable referral label, e.g. "Marketplace: Shopee" or "Pasien: Budi (RM: 123)".
      */
-    private static function referralLabel($v): string
+    /** [type label, detail or null], e.g. ['Dokter', 'dr. Arie …'] */
+    private static function referralParts($v): array
     {
         $referralType = (string) ($v->referral_type ?? Pasien::REFERRAL_TYPE_WALK_IN);
 
@@ -101,14 +102,17 @@ class RawatJalanController extends Controller
         } elseif ($referralType === Pasien::REFERRAL_TYPE_EMPLOYEE && !empty($v->referral_employee_name)) {
             $detail = $v->referral_employee_name;
         } elseif ($referralType === Pasien::REFERRAL_TYPE_DOKTER && !empty($v->referral_dokter_name)) {
-            $detail = $v->referral_dokter_name;
+            // The "Dokter" label already says it: drop the titles ("dr." / "drg." in front, "Sp.PD, M.Kes" after the comma)
+            $nama = preg_replace('/^\s*(dr\.?|drg\.?|prof\.?)\s+/i', '', (string) $v->referral_dokter_name);
+            $nama = trim(explode(',', $nama)[0]);
+            $detail = $nama !== '' ? $nama : $v->referral_dokter_name;
         } elseif ($referralType === Pasien::REFERRAL_TYPE_EVENT && (!empty($v->referral_event_name) || !empty($v->referral_detail))) {
             $detail = $v->referral_event_name ?: $v->referral_detail;
         } elseif (!empty($v->referral_detail)) {
             $detail = ucwords(str_replace('_', ' ', (string) $v->referral_detail));
         }
 
-        return $detail ? $typeLabel . ': ' . $detail : $typeLabel;
+        return [$typeLabel, $detail];
     }
 
     private function normalizeOptionalFilterValue($value): ?string
@@ -179,6 +183,17 @@ class RawatJalanController extends Controller
             return response('Unauthenticated', 401);
         }
 
+        // Only per-user values are baked in (role, default dokter, lists); the URL carries their hash
+        // (assetsJsVersion), so the browser may keep this file instead of rendering it on every page open.
+        return response()
+            ->view('erm.rawatjalans.assets.index_js', $this->assetsJsData())
+            ->header('Content-Type', 'application/javascript; charset=UTF-8')
+            ->header('Cache-Control', 'private, max-age=86400');
+    }
+
+    /** The values index_js is rendered with: the dropdown lists and the logged-in user's role / dokter. */
+    private function assetsJsData(): array
+    {
         // + klinik ids (mapping, else the old klinik_id) so the Dokter filter follows the Klinik filter
         $dokters = Cache::remember('erm_dokters_list_klinik', 300, function() {
             return Dokter::select('id', 'user_id', 'spesialisasi_id', 'klinik_id')
@@ -190,24 +205,32 @@ class RawatJalanController extends Controller
                 });
         });
 
-        $metodeBayar = MetodeBayar::cachedList();
+        $user = Auth::user();
+        $isDokter = $user->hasRole('Dokter');
+        $defaultDokterId = $isDokter ? optional(Dokter::where('user_id', $user->id)->first())->id : null;
 
-        $role = Auth::user()->getRoleNames()->first();
-        $isDokter = Auth::user()->hasRole('Dokter');
+        return [
+            'dokters' => $dokters,
+            'metodeBayar' => MetodeBayar::cachedList(),
+            'role' => $user->getRoleNames()->first(),
+            'defaultDokterId' => $defaultDokterId,
+            'isDokter' => $isDokter,
+        ];
+    }
 
-        $defaultDokterId = null;
-        $currentUser = Auth::user();
-        if ($currentUser && $currentUser->hasRole('Dokter')) {
-            $myDokter = Dokter::where('user_id', $currentUser->id)->first();
-            if ($myDokter) {
-                $defaultDokterId = $myDokter->id;
-            }
-        }
+    /** Changes whenever index_js would render differently for this user: the file, the user / roles, the lists. */
+    private function assetsJsVersion(array $data): string
+    {
+        $user = Auth::user();
 
-        return response()
-            ->view('erm.rawatjalans.assets.index_js', compact('dokters', 'metodeBayar', 'role', 'defaultDokterId', 'isDokter'))
-            ->header('Content-Type', 'application/javascript; charset=UTF-8')
-            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        return substr(md5(json_encode([
+            filemtime(resource_path('views/erm/rawatjalans/assets/index_js.blade.php')),
+            $user->id,
+            $user->getRoleNames()->sort()->values(),
+            $data['defaultDokterId'],
+            $data['dokters']->map(fn ($d) => [$d->id, $d->user->name ?? null, $d->spesialisasi->nama ?? null, $d->klinik_ids]),
+            $data['metodeBayar'],
+        ])), 0, 12);
     }
 
     public function merchandiseStockOut(Request $request, MerchandiseStockService $stock)
@@ -655,15 +678,13 @@ class RawatJalanController extends Controller
             ->selectRaw('DATE(tanggal_visitation) as visit_date, jenis_kunjungan, COUNT(*) as total')
             ->whereIn('jenis_kunjungan', $allowedVisitTypes)
             ->where('status_kunjungan', '!=', 7)
-            ->whereDate('tanggal_visitation', '>=', $month->toDateString())
-            ->whereDate('tanggal_visitation', '<=', $monthEnd->toDateString());
+            ->whereBetween('tanggal_visitation', self::dateRange($month->toDateString(), $monthEnd->toDateString()));
 
         $completedQuery = DB::table('erm_visitations')
             ->selectRaw('DATE(tanggal_visitation) as visit_date, jenis_kunjungan, COUNT(*) as total')
             ->whereIn('jenis_kunjungan', $allowedVisitTypes)
             ->where('status_kunjungan', 2)
-            ->whereDate('tanggal_visitation', '>=', $month->toDateString())
-            ->whereDate('tanggal_visitation', '<=', $monthEnd->toDateString());
+            ->whereBetween('tanggal_visitation', self::dateRange($month->toDateString(), $monthEnd->toDateString()));
 
         if ($dokterFilter) {
             $query->where('dokter_id', $dokterFilter);
@@ -836,6 +857,8 @@ class RawatJalanController extends Controller
                         'erm_visitations.referralable_id as referralable_id',
 
                         'mb.nama as metode_bayar_nama',
+                        'kl.nama as nama_klinik',
+                        'kl.logo as klinik_logo',
                         'u.name as dokter_user_name',
                         's.id as spesialisasi_id',
                         's.nama as spesialisasi_nama',
@@ -853,7 +876,16 @@ class RawatJalanController extends Controller
                     ->selectRaw(Visitation::dokterDilewatiSql() . ' as dokter_dilewati')
                     ->selectRaw(Visitation::tindakanTanpaInformConsentSql() . ' as tindakan_tanpa_ic')
                     // Isi kunjungan strip (resep / rujuk / surat diagnosa) in the Dokumen column
-                    ->selectRaw('EXISTS(SELECT 1 FROM erm_resepdokter rd WHERE rd.visitation_id = erm_visitations.id) as has_resep')
+                    // Resep tile colour: grey = no resep yet, yellow = written (dokter / farmasi) but not submitted, green = submitted by farmasi
+                    ->selectRaw(\App\Services\ERM\AlurPelayanan::hasResepSql('erm_visitations') . ' as has_resep')
+                    ->selectRaw(\App\Services\ERM\AlurPelayanan::resepDoneSql('erm_visitations') . ' as resep_done')
+                    // Diagnosa column (Dokter page only): the dokter's diagnosa kerja ("KODE - Nama"), joined with "||"
+                    ->when(Auth::user() && Auth::user()->hasRole('Dokter'), fn ($q) => $q->selectRaw("(SELECT CONCAT_WS('||', NULLIF(dg.diagnosakerja_1, ''), NULLIF(dg.diagnosakerja_2, ''), NULLIF(dg.diagnosakerja_3, ''),
+                            NULLIF(dg.diagnosakerja_4, ''), NULLIF(dg.diagnosakerja_5, ''), NULLIF(dg.diagnosakerja_6, ''))
+                        FROM erm_asesmen_penunjang dg WHERE dg.visitation_id = erm_visitations.id ORDER BY dg.id DESC LIMIT 1) as diagnosa_list"))
+                    // Pembayaran tile: 0 = no invoice yet, 1 = invoice made (not fully paid), 2 = paid
+                    ->selectRaw("(SELECT CASE WHEN COUNT(*) = 0 THEN 0 WHEN SUM(COALESCE(fi.status, '') <> 'paid') = 0 THEN 2 ELSE 1 END
+                        FROM finance_invoices fi WHERE fi.visitation_id = erm_visitations.id) as invoice_state")
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_rujuks rj WHERE rj.visitation_id = erm_visitations.id) as has_rujuk')
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_suratdiagnosa sd WHERE sd.visitation_id = erm_visitations.id) as has_surat_diagnosa')
                     ->selectRaw("CASE WHEN EXISTS (
@@ -892,6 +924,7 @@ class RawatJalanController extends Controller
                     ->tap(fn ($q) => self::selectReferralNames($q))
                     ->leftJoin('erm_pasiens', 'erm_visitations.pasien_id', '=', 'erm_pasiens.id')
                     ->leftJoin('erm_metode_bayar as mb', 'erm_visitations.metode_bayar_id', '=', 'mb.id')
+                    ->leftJoin((new Klinik)->getTable() . ' as kl', 'erm_visitations.klinik_id', '=', 'kl.id')
                     ->leftJoin('erm_dokters as d', 'erm_visitations.dokter_id', '=', 'd.id')
                     ->leftJoin('users as u', 'd.user_id', '=', 'u.id')
                     ->leftJoin('erm_spesialisasis as s', 's.id', '=', Visitation::spesialisasiIdSql('d'))
@@ -923,8 +956,7 @@ class RawatJalanController extends Controller
                 }
             }
             if ($request->filled('start_date') && $request->filled('end_date')) {
-                $visitations->whereDate('erm_visitations.tanggal_visitation', '>=', $request->start_date)
-                    ->whereDate('erm_visitations.tanggal_visitation', '<=', $request->end_date);
+                $visitations->whereBetween('erm_visitations.tanggal_visitation', self::dateRange($request->start_date, $request->end_date));
             }
             if ($dokterFilter) {
                 $visitations->where('erm_visitations.dokter_id', $dokterFilter);
@@ -972,6 +1004,14 @@ class RawatJalanController extends Controller
                     $q->where('status','completed');
                 },
                 'riwayatTindakan as riwayat_tindakan_count',
+                // Tindakan finished = its SPK tindakan is completed
+                'riwayatTindakan as riwayat_tindakan_done_count' => function ($q) {
+                    $q->whereExists(function ($sq) {
+                        $sq->selectRaw('1')->from('erm_spk_tindakan as st')
+                            ->whereColumn('st.riwayat_tindakan_id', 'erm_riwayat_tindakan.id')
+                            ->where('st.status', 'completed');
+                    });
+                },
                 'suratIstirahats as surat_istirahat_count' => function ($q) {
                     $q->whereRaw('DATE(created_at) = DATE(erm_visitations.tanggal_visitation)');
                 },
@@ -1002,46 +1042,17 @@ class RawatJalanController extends Controller
                 })
                 ->addColumn('no_rm', function($v) { return $v->no_rm ?? '-'; })
                 ->addColumn('nama_pasien', function ($v) {
-                    $nama = $v->nama_pasien ?? '-';
-                    $icons = '';
-                    
-                    // Check patient age and render as a small badge instead of an icon
-                    if ($v->tanggal_lahir) {
-                        $birthDate = new \DateTime($v->tanggal_lahir);
-                        $today = new \DateTime();
-                        $age = $today->diff($birthDate)->y;
-                        // Use a badge for age; pink for <17, neutral for others
-                        if ($age < 17) {
-                            $icons .= ' <small class="badge" style="background-color:#ff69b4;color:#fff;margin-right:5px;" title="Pasien di bawah 17 tahun">' . $age . ' th</small>';
-                        } else {
-                            $icons .= ' <small class="badge badge-secondary" style="margin-right:5px;">' . $age . ' th</small>';
-                        }
-                    }
-                    
-                    // append a shopping-bag icon if pasien has merchandise
-                    $merchCount = intval($v->merchandise_count ?? 0);
-                    if ($merchCount > 0) {
-                        // Styled badge like other status icons: small colored square with white icon
-                        $icons .= ' <a href="#" class="ml-1 pasien-merch" data-pasien-id="' . $v->pasien_id . '" title="Lihat merchandise yang diterima">'
-                            . '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width:20px;height:20px;background-color:#1E90FF;border-radius:3px;color:#fff;">'
-                            . '<i class="fas fa-shopping-bag" style="font-size:11px;color:#fff"></i>'
-                            . '</span></a>';
-                    }
-                    // Show review status as a badge if pasien has been reviewed (status_review === 'sudah')
-                    if (isset($v->status_review) && strtolower($v->status_review) === 'sudah') {
-                        $icons .= ' <small class="badge badge-success" style="margin-right:5px;" title="Sudah Review">Sudah Review</small>';
-                    }
-                    // Return only the patient name here; badges (age, review, merch, RM) will
-                    // be rendered client-side so they appear under the name consistently.
-                    return $nama;
+                    // Only the name: flags (age, member, merchandise, review, ...) are drawn client-side
+                    return $v->nama_pasien ?? '-';
                 })
                 ->addColumn('tanggal', function ($v) {
                     return \Carbon\Carbon::parse($v->tanggal_visitation)->translatedFormat('j F Y');
                 })
                 ->addColumn('referral_display', function ($v) {
-                    return '<span class="d-inline-flex align-items-center">'
-                        . '<span class="font-weight-bold">' . e(self::referralLabel($v)) . '</span>'
-                        . '</span>';
+                    // Type on top, who referred as a small line under it
+                    [$type, $detail] = self::referralParts($v);
+                    return '<div class="rj-main">' . e($type) . '</div>'
+                        . ($detail ? '<div><small class="rj-sub">' . e($detail) . '</small></div>' : '');
                 })
                 ->addColumn('metode_bayar', function($v) { return $v->metode_bayar_nama ?? '-'; })
                 ->addColumn('spesialisasi', function ($v) {
@@ -1056,7 +1067,7 @@ class RawatJalanController extends Controller
                     // Dokter actions wait for the perawat's asesmen (vital signs, alergi) and show greyed out until then
                     $waitingForPerawat = $user->hasRole('Dokter') && !$user->hasRole('Perawat') && empty($v->status_dokumen);
                     $waitingButton = function (string $icon, string $label, string $title = 'Menunggu asesmen perawat') {
-                        return '<span class="btn btn-sm btn-light text-muted" style="font-weight:bold; cursor:not-allowed;" aria-disabled="true" title="' . e($title) . '"><i class="' . $icon . ' mr-1"></i>' . e($label) . '</span>';
+                        return '<span class="btn btn-sm btn-light text-muted" style="cursor:not-allowed;" aria-disabled="true" title="' . e($title) . '"><i class="' . $icon . ' mr-1"></i>' . e($label) . '</span>';
                     };
                     // Count inside the button (not a floating corner badge, which overlapped the next button)
                     $countBadge = fn (int $n) => $n > 0 ? '<span class="rj-btn-count">' . $n . '</span>' : '';
@@ -1068,56 +1079,57 @@ class RawatJalanController extends Controller
                         // visit); only old screening data stays viewable.
                         $visitationId = (string) $v->id;
                         if (!empty($v->has_screening_batuk)) {
-                            $actionButtons[] = '<button class="btn btn-sm btn-warning view-screening-btn" style="font-weight:bold;" title="Screening Batuk" data-visitation-id="' . $visitationId . '"><i class="fas fa-lungs"></i></button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-secondary view-screening-btn" title="Screening Batuk" data-visitation-id="' . $visitationId . '"><i class="fas fa-lungs"></i></button>';
                         }
                         if ($hasScreeningVaksin) {
-                            $actionButtons[] = '<button class="btn btn-sm btn-success view-screening-vaksin-btn" style="font-weight:bold;" title="Screening Vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe"></i></button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-secondary view-screening-vaksin-btn" title="Screening Vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe"></i></button>';
                         }
                     } elseif ($user->hasRole('Perawat')) {
                         $visitationId = (string) $v->id;
                         if (!empty($v->has_screening_batuk)) {
-                            $actionButtons[] = '<a href="' . route('erm.asesmenperawat.create', $v->id) . '" class="btn btn-sm btn-primary" style="font-weight:bold;" title="Dokumen"><i class="fas fa-file-alt mr-1"></i>Dokumen</a>';
-                            $actionButtons[] = '<button class="btn btn-sm btn-warning view-screening-btn" style="font-weight:bold;" title="Screening Batuk" data-visitation-id="' . $visitationId . '"><i class="fas fa-lungs"></i></button>';
+                            $actionButtons[] = '<a href="' . route('erm.asesmenperawat.create', $v->id) . '" class="btn btn-sm btn-primary" title="Dokumen"><i class="fas fa-file-alt mr-1"></i>Dokumen</a>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-secondary view-screening-btn" title="Screening Batuk" data-visitation-id="' . $visitationId . '"><i class="fas fa-lungs"></i></button>';
                         } else {
-                            $actionButtons[] = '<button class="btn btn-sm btn-primary screening-btn" style="font-weight:bold;" title="Dokumen" data-visitation-id="' . $visitationId . '"><i class="fas fa-file-alt mr-1"></i>Dokumen</button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-primary screening-btn" title="Dokumen" data-visitation-id="' . $visitationId . '"><i class="fas fa-file-alt mr-1"></i>Dokumen</button>';
                         }
                         // Screening vaksin belongs to Vaksin visits; other visits only keep a view button for old data
                         if ($hasScreeningVaksin) {
-                            $actionButtons[] = '<button class="btn btn-sm btn-success view-screening-vaksin-btn" style="font-weight:bold;" title="Screening Vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe"></i></button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-secondary view-screening-vaksin-btn" title="Screening Vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe"></i></button>';
                         } elseif ($isVaksinVisit) {
-                            $actionButtons[] = '<button class="btn btn-sm btn-outline-success blinking screening-vaksin-btn" style="font-weight:bold;" title="Screening Vaksin wajib diisi sebelum vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe mr-1"></i>Screening</button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-primary screening-vaksin-btn" title="Screening Vaksin wajib diisi sebelum vaksin" data-visitation-id="' . $visitationId . '"><i class="fas fa-syringe mr-1"></i>Screening</button>';
                         }
                         // "Tindakan saja" (asesmen dokter skipped in the asesmen perawat): the perawat records the tindakan
                         if (!empty($v->dokter_dilewati)) {
                             $tindakanCount = intval($v->riwayat_tindakan_count ?? 0);
-                            $actionButtons[] = '<a href="' . route('erm.tindakan.create', $v->id) . '" class="btn btn-sm btn-warning" style="font-weight:bold;" title="Tindakan saja (tanpa asesmen dokter)"><i class="fas fa-hand-holding-medical mr-1"></i>Tindakan' . $countBadge($tindakanCount) . '</a>';
+                            $actionButtons[] = '<a href="' . route('erm.tindakan.create', $v->id) . '" class="btn btn-sm btn-outline-secondary" title="Tindakan saja (tanpa asesmen dokter)"><i class="fas fa-stethoscope mr-1"></i>Tindakan' . $countBadge($tindakanCount) . '</a>';
                         }
                     } elseif ($user->hasRole('Dokter')) {
                         $tindakanUrl = route('erm.tindakan.create', $v->id);
                         $tindakanCount = intval($v->riwayat_tindakan_count ?? 0);
                         if ($v->status_dokumen === 'asesmen') {
                             $url = route('erm.asesmendokter.create', $v->id);
-                            $actionButtons[] = '<a href="' . $url . '" class="btn btn-sm btn-primary" style="font-weight:bold;" title="Asesmen"><i class="fas fa-user-md mr-1"></i>Asesmen</a>';
+                            $actionButtons[] = '<a href="' . $url . '" class="btn btn-sm btn-primary" title="Asesmen"><i class="fas fa-user-md mr-1"></i>Asesmen</a>';
                         } elseif ($v->status_dokumen === 'cppt') {
                             $url = route('erm.cppt.create', $v->id);
-                            $actionButtons[] = '<a href="' . $url . '" class="btn btn-sm btn-success" style="font-weight:bold;" title="CPPT"><i class="fas fa-notes-medical mr-1"></i>CPPT</a>';
+                            $actionButtons[] = '<a href="' . $url . '" class="btn btn-sm btn-primary" title="CPPT"><i class="fas fa-notes-medical mr-1"></i>CPPT</a>';
                         } elseif ($waitingForPerawat) {
                             $actionButtons[] = $waitingButton('fas fa-user-md', 'Asesmen');
                         }
                         // Tindakan already recorded stays reachable
                         if ($waitingForPerawat && $tindakanCount === 0) {
-                            $actionButtons[] = $waitingButton('fas fa-hand-holding-medical', 'Tindakan');
+                            $actionButtons[] = $waitingButton('fas fa-stethoscope', 'Tindakan');
                         } else {
-                            $actionButtons[] = '<a href="' . $tindakanUrl . '" class="btn btn-sm btn-warning" style="font-weight:bold;" title="Tindakan"><i class="fas fa-hand-holding-medical mr-1"></i>Tindakan' . $countBadge($tindakanCount) . '</a>';
+                            $actionButtons[] = '<a href="' . $tindakanUrl . '" class="btn btn-sm btn-outline-secondary" title="Tindakan"><i class="fas fa-stethoscope mr-1"></i>Tindakan' . $countBadge($tindakanCount) . '</a>';
                         }
                     } elseif ($user->hasRole('Admin') && $isClinicalVisit) {
                         // Admin (not Perawat / Dokter): every dokumen page of the visit, e.g. for checking and testing
                         $adminLink = function (string $url, string $icon, string $label, string $class) {
-                            return '<a href="' . $url . '" class="btn btn-sm ' . $class . '" style="font-weight:bold;" title="' . e($label) . ' (akses Admin)"><i class="' . $icon . ' mr-1"></i>' . e($label) . '</a>';
+                            return '<a href="' . $url . '" class="btn btn-sm ' . $class . '" title="' . e($label) . ' (akses Admin)"><i class="' . $icon . ' mr-1"></i>' . e($label) . '</a>';
                         };
-                        $actionButtons[] = $adminLink(route('erm.asesmenperawat.create', $v->id), 'fas fa-file-alt', 'As. Perawat', 'btn-outline-primary');
-                        $actionButtons[] = $adminLink(route('erm.asesmendokter.create', $v->id), 'fas fa-user-md', 'Asesmen', 'btn-primary');
-                        $actionButtons[] = $adminLink(route('erm.cppt.create', $v->id), 'fas fa-notes-medical', 'CPPT', 'btn-success');
+                        // Admin only opens the pages to check them: one neutral style, no workflow colours
+                        $actionButtons[] = $adminLink(route('erm.asesmenperawat.create', $v->id), 'fas fa-file-alt', 'As. Perawat', 'btn-outline-secondary');
+                        $actionButtons[] = $adminLink(route('erm.asesmendokter.create', $v->id), 'fas fa-user-md', 'Asesmen', 'btn-outline-secondary');
+                        $actionButtons[] = $adminLink(route('erm.cppt.create', $v->id), 'fas fa-notes-medical', 'CPPT', 'btn-outline-secondary');
                     }
 
                     // Slimming / Vaksin / MCU visit: shortcut to its own page, for every role only once the
@@ -1127,7 +1139,7 @@ class RawatJalanController extends Controller
                     if ($servicePage && $serviceBlockers) {
                         $actionButtons[] = $waitingButton($servicePage['icon'], $servicePage['label'], 'Menunggu ' . implode(' dan ', $serviceBlockers));
                     } elseif ($servicePage) {
-                        $actionButtons[] ='<a href="' . $servicePage['url'] . '" class="btn btn-sm" style="font-weight:bold; background:#6f42c1; color:#fff;" title="Buka halaman ' . e($servicePage['label']) . '"><i class="' . $servicePage['icon'] . ' mr-1"></i>' . e($servicePage['label']) . '</a>';
+                        $actionButtons[] ='<a href="' . $servicePage['url'] . '" class="btn btn-sm btn-outline-secondary" title="Buka halaman ' . e($servicePage['label']) . '"><i class="' . $servicePage['icon'] . ' mr-1"></i>' . e($servicePage['label']) . '</a>';
                     }
 
                     // Perawat "Masuk": the last perawat step. After the asesmen (and screening vaksin) the patient
@@ -1141,9 +1153,9 @@ class RawatJalanController extends Controller
                             $actionButtons[] = $waitingButton('fas fa-door-open', 'Masuk', 'Menunggu ' . implode(' dan ', $masukMissing));
                         } elseif ($masukAt) {
                             // Already in: shows the time; clicking only re-sends the notification
-                            $actionButtons[] = '<button class="btn btn-sm btn-success btn-notify-dokter-patient-enter" style="font-weight:bold;" title="Pasien masuk ruangan pukul ' . $masukAt . '. Klik untuk kirim ulang notifikasi ke dokter." data-resend="1"' . $masukData . '><i class="fas fa-check mr-1"></i>Masuk ' . $masukAt . '</button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-secondary btn-notify-dokter-patient-enter" title="Pasien masuk ruangan pukul ' . $masukAt . '. Klik untuk kirim ulang notifikasi ke dokter." data-resend="1"' . $masukData . '><i class="fas fa-check mr-1"></i>Masuk ' . $masukAt . '</button>';
                         } else {
-                            $actionButtons[] = '<button class="btn btn-sm btn-info btn-notify-dokter-patient-enter" style="font-weight:bold;" title="Pasien memasuki ruangan dokter: catat & beri tahu dokter"' . $masukData . '><i class="fas fa-door-open mr-1"></i>Masuk</button>';
+                            $actionButtons[] = '<button class="btn btn-sm btn-outline-primary btn-notify-dokter-patient-enter" title="Pasien memasuki ruangan dokter: catat & beri tahu dokter"' . $masukData . '><i class="fas fa-door-open mr-1"></i>Masuk</button>';
                         }
                     }
 
@@ -1151,10 +1163,11 @@ class RawatJalanController extends Controller
                     $allLabCompleted = $labCount > 0 && intval($v->lab_permintaan_completed_count ?? 0) === $labCount;
                     if ($user->hasAnyRole(['Lab', 'Admin']) && ($labCount > 0 || (int) $v->jenis_kunjungan === 3)) {
                         // Lab staff open the E-Lab page directly (replaces the old E-Lab visit list).
-                        // Solid colour, no blinking: pending = warning, all done = success, nothing yet = info.
-                        $labLinkClass = $labCount === 0 ? 'btn-info' : ($allLabCompleted ? 'btn-success' : 'btn-warning');
+                        // One solid button per row at most: the next step. Status itself shows in the Status column chips.
+                        // solid only while lab work is still open (the next thing to do); done / empty stays outlined
+                        $labLinkClass = ($labCount > 0 && !$allLabCompleted) ? 'btn-primary' : 'btn-outline-secondary';
                         $labTitle = $labCount === 0 ? 'Buka E-Lab' : ($allLabCompleted ? 'Semua permintaan lab selesai' : 'Ada permintaan lab belum selesai');
-                        $actionButtons[] = '<a href="' . route('erm.elab.create', $v->id) . '" class="btn btn-sm ' . $labLinkClass . '" style="font-weight:bold;" title="' . e($labTitle) . '"><i class="fas fa-flask mr-1"></i>E-Lab' . $countBadge($labCount) . '</a>';
+                        $actionButtons[] = '<a href="' . route('erm.elab.create', $v->id) . '" class="btn btn-sm ' . $labLinkClass . '" title="' . e($labTitle) . '"><i class="fas fa-flask mr-1"></i>E-Lab' . $countBadge($labCount) . '</a>';
                     }
                     // Other roles: lab result and surat are opened from their chips in the Status column (one place each)
 
@@ -1170,9 +1183,15 @@ class RawatJalanController extends Controller
                 // What this visit already contains (tindakan, lab, resep, rujuk, surat), so the perawat sees it at a glance
                 ->addColumn('isi_kunjungan', function ($v) {
                     $isiItems = [];
+                    // A no-show (clinical, day passed, never assessed) gets no grey "not yet" tiles
+                    $isNoShow = Visitation::isClinicalType($v->jenis_kunjungan)
+                        && (int) ($v->status_kunjungan ?? 0) === 0 && empty($v->status_dokumen)
+                        && substr((string) $v->tanggal_visitation, 0, 10) < now()->toDateString();
                     $tindakanCount = intval($v->riwayat_tindakan_count ?? 0);
                     if ($tindakanCount > 0) {
-                        $isiItems[] = ['fas fa-hand-holding-medical', 'Tindakan', $tindakanCount, 'tindakan'];
+                        // Yellow while running, green when every tindakan's SPK is completed
+                        $tindakanDone = intval($v->riwayat_tindakan_done_count ?? 0) >= $tindakanCount;
+                        $isiItems[] = ['fas fa-stethoscope', $tindakanDone ? 'Tindakan selesai' : 'Tindakan berlangsung', $tindakanCount, $tindakanDone ? 'ok' : 'warn'];
                     }
                     $tanpaInformConsent = intval($v->tindakan_tanpa_ic ?? 0);
                     $labCount = intval($v->lab_permintaan_count ?? 0);
@@ -1180,8 +1199,21 @@ class RawatJalanController extends Controller
                         $allLabCompleted = intval($v->lab_permintaan_completed_count ?? 0) === $labCount;
                         $isiItems[] = ['fas fa-flask', $allLabCompleted ? 'Lab selesai' : 'Lab', $labCount, $allLabCompleted ? 'lab-done' : 'lab'];
                     }
-                    if (!empty($v->has_resep)) {
-                        $isiItems[] = ['fas fa-prescription-bottle-alt', 'Resep', 0, 'resep'];
+                    if (!empty($v->resep_done)) {
+                        $isiItems[] = ['fas fa-pills', 'Resep sudah disubmit farmasi', 0, 'ok'];
+                    } elseif (!empty($v->has_resep)) {
+                        $isiItems[] = ['fas fa-pills', 'Resep belum disubmit farmasi', 0, 'warn'];
+                    } elseif (Visitation::isClinicalType($v->jenis_kunjungan) && !$isNoShow) {
+                        $isiItems[] = ['fas fa-pills', 'Belum ada resep', 0, 'resep'];
+                    }
+                    // Pembayaran: grey = belum ada invoice, yellow = invoice dibuat (belum lunas), green = sudah dibayar
+                    $invoiceState = (int) ($v->invoice_state ?? 0);
+                    if ($invoiceState === 2) {
+                        $isiItems[] = ['fas fa-money-bill-wave', 'Sudah dibayar', 0, 'ok'];
+                    } elseif ($invoiceState === 1) {
+                        $isiItems[] = ['fas fa-money-bill-wave', 'Invoice sudah dibuat, belum lunas', 0, 'warn'];
+                    } elseif (!$isNoShow) {
+                        $isiItems[] = ['fas fa-money-bill-wave', 'Belum transaksi', 0, 'bayar'];
                     }
                     if (!empty($v->has_rujuk)) {
                         $isiItems[] = ['fas fa-share-alt', 'Rujuk', 0, 'rujuk'];
@@ -1212,7 +1244,8 @@ class RawatJalanController extends Controller
                     foreach ($isiItems as [$icon, $label, $count, $kind]) {
                         $tooltip = $label . ($count > 0 ? ': ' . $count : '') . ($kind === 'lab' ? ' (belum selesai)' : '');
                         $inner = '<i class="' . $icon . '"></i>' . ($count > 1 ? '<b>' . $count . '</b>' : '');
-                        $cls = 'rj-isi-chip rj-isi-' . $kind;
+                        // Colour: green = done (surat made, lab / tindakan / resep finished), yellow = running, grey = not yet
+                        $cls = 'rj-isi-chip rj-isi-' . $kind . ($kind === 'surat' ? ' rj-isi-ok' : '');
                         if ($kind === 'lab' || $kind === 'lab-done') {
                             $tooltip .= '. Klik untuk lihat permintaan lab.';
                             $html .= '<button type="button" class="' . $cls . ' rj-isi-click lab-icon" data-visitation-id="' . e($v->id) . '" title="' . e($tooltip) . '" aria-label="' . e($tooltip) . '">' . $inner . '</button>';
@@ -1230,12 +1263,15 @@ class RawatJalanController extends Controller
                     }
                     return $html . '</div>';
                 })
+                // Klinik logo left of the Kunjungan cell (same as Billing / E-Resep)
+                ->addColumn('klinik_logo_url', fn ($v) => Klinik::logoUrl($v->klinik_logo ?? null))
                 ->addColumn('waktu_kunjungan', function ($v) {
                     return $v->waktu_kunjungan ? substr($v->waktu_kunjungan, 0, 5) : '-';
                 })
                 // Reduce JSON payload: keep only fields actually used by DataTables JS.
                 // Values still used inside the generated HTML (e.g. WA button) are embedded in `dokumen`.
                 ->removeColumn('status_dokumen')
+                ->removeColumn('klinik_logo')
                 ->removeColumn('metode_bayar_nama')
                 ->removeColumn('dokter_user_name')
                 ->removeColumn('spesialisasi_nama')
@@ -1267,36 +1303,28 @@ class RawatJalanController extends Controller
             'lab_permintaan' => '...',
         ];
 
-        // Cache dropdown lists to make page renders lighter
-        // + klinik ids (mapping, else the old klinik_id) so the Dokter filter follows the Klinik filter
-        $dokters = Cache::remember('erm_dokters_list_klinik', 300, function() {
-            return Dokter::select('id', 'user_id', 'spesialisasi_id', 'klinik_id')
-                ->with(['user:id,name', 'spesialisasi:id,nama', 'kliniks:id'])
-                ->get()
-                ->each(function ($dokter) {
-                    $ids = $dokter->kliniks->pluck('id')->all();
-                    $dokter->setAttribute('klinik_ids', $ids ?: array_filter([$dokter->klinik_id]));
-                });
-        });
+        // Same lists / user values as the page script (assets/index.js), whose URL carries their hash
+        $jsData = $this->assetsJsData();
+        $assetsJsVersion = $this->assetsJsVersion($jsData);
+        extract($jsData);
 
-        $metodeBayar = MetodeBayar::cachedList();
-
-        $kliniks = Cache::remember('erm_kliniks', 300, function() {
-            return Klinik::select('id', 'nama')->get();
+        // With logo for the Klinik filter (own cache key: 'erm_kliniks' is id + nama only elsewhere)
+        $kliniks = Cache::remember('erm_kliniks_logo', 300, function() {
+            return Klinik::select('id', 'nama', 'logo')->orderBy('nama')->get();
         });
-        $role = Auth::user()->getRoleNames()->first();
-        $isDokter = Auth::user()->hasRole('Dokter');
-        // Determine default dokter selection: if the logged-in user has Dokter role,
-        // default the filter to their Dokter record so the page shows their visits by default.
-        $defaultDokterId = null;
-        $currentUser = Auth::user();
-        if ($currentUser && $currentUser->hasRole('Dokter')) {
-            $myDokter = Dokter::where('user_id', $currentUser->id)->first();
-            if ($myDokter) {
-                $defaultDokterId = $myDokter->id;
-            }
-        }
-        return view('erm.rawatjalans.index', compact('dokters', 'metodeBayar', 'role', 'kliniks', 'stats', 'defaultDokterId', 'isDokter'));
+        return view('erm.rawatjalans.index', compact('dokters', 'metodeBayar', 'role', 'kliniks', 'stats', 'defaultDokterId', 'isDokter', 'assetsJsVersion'));
+    }
+
+    /**
+     * [from, to] as plain dates for whereBetween on tanggal_visitation (a DATE column): same rows as two
+     * whereDate() calls, but without DATE() around the column, so its index is used.
+     */
+    private static function dateRange($from, $to): array
+    {
+        return [
+            \Carbon\Carbon::parse($from)->toDateString(),
+            \Carbon\Carbon::parse($to)->toDateString(),
+        ];
     }
 
     /** Lab staff without a clinical / front-desk role: their list is narrowed to visits with lab work. */
@@ -1395,8 +1423,7 @@ class RawatJalanController extends Controller
                         SUM(CASE WHEN status_kunjungan = 2 THEN 1 ELSE 0 END) as sudah_diperiksa,
                         SUM(CASE WHEN status_kunjungan = 7 THEN 1 ELSE 0 END) as dibatalkan"
                     )
-                    ->whereDate('tanggal_visitation', '>=', $start)
-                    ->whereDate('tanggal_visitation', '<=', $end)
+                    ->whereBetween('tanggal_visitation', self::dateRange($start, $end))
                     ->when($dokterFilter, fn ($q) => $q->where('dokter_id', $dokterFilter))
                     ->when($klinikFilter, fn ($q) => $q->where('klinik_id', $klinikFilter));
                 $this->scopeRawatJalanVisits($query, $user);
@@ -1472,8 +1499,7 @@ class RawatJalanController extends Controller
     private function rujukStatsQuery($start, $end, $dokterFilter, $klinikFilter)
     {
         return Rujuk::whereHas('visitation', function ($q) use ($start, $end, $klinikFilter) {
-            $q->whereDate('tanggal_visitation', '>=', $start)
-                ->whereDate('tanggal_visitation', '<=', $end)
+            $q->whereBetween('tanggal_visitation', self::dateRange($start, $end))
                 ->when($klinikFilter, fn ($v) => $v->where('klinik_id', $klinikFilter));
         })->when($dokterFilter, function ($query) use ($dokterFilter) {
             $query->where(function ($r) use ($dokterFilter) {
@@ -1491,8 +1517,7 @@ class RawatJalanController extends Controller
     private function labStatsQuery($user, $start, $end, $dokterFilter, $klinikFilter)
     {
         return LabPermintaan::whereHas('visitation', function ($q) use ($user, $start, $end, $dokterFilter, $klinikFilter) {
-            $q->whereDate('tanggal_visitation', '>=', $start)
-                ->whereDate('tanggal_visitation', '<=', $end)
+            $q->whereBetween('tanggal_visitation', self::dateRange($start, $end))
                 ->when($dokterFilter, fn ($v) => $v->where('dokter_id', $dokterFilter))
                 ->when($klinikFilter, fn ($v) => $v->where('klinik_id', $klinikFilter));
             $this->scopeRawatJalanVisits($q, $user);
@@ -2464,8 +2489,7 @@ class RawatJalanController extends Controller
 
         // Date range filter
         if ($startDate && $endDate) {
-            $query->whereDate('tanggal_visitation', '>=', $startDate)
-                  ->whereDate('tanggal_visitation', '<=', $endDate);
+            $query->whereBetween('tanggal_visitation', self::dateRange($startDate, $endDate));
         }
 
         if ($dokterId) {

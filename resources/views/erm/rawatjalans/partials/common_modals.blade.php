@@ -1,204 +1,122 @@
 <!-- Rawat Jalan: Common modals (lazy-loaded to keep initial HTML light) -->
 
-<!-- Unified Manage Pasien Modal (copied from pasien index) -->
-<div class="modal fade manage-pasien-modal" id="modalManagePasien" tabindex="-1" role="dialog" aria-labelledby="modalManagePasienLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl" role="document">
+<!-- Unified Manage Pasien Modal: compact, footer stays visible (scrollable body) -->
+<div class="modal fade manage-pasien-modal rj-m rj-m-pasien" id="modalManagePasien" tabindex="-1" role="dialog" aria-labelledby="modalManagePasienLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <style>
-                /* Make merchandise modal tab content scrollable to handle long history lists */
-                #modalMerchandiseStockOut .tab-content {
-                    max-height: 60vh;
-                    overflow-y: auto;
-                    padding: 0 1rem 1rem 1rem;
-                }
-                /* Reduce extra vertical padding inside tab panes */
-                #modalMerchandiseStockOut .tab-pane .modal-body {
-                    padding-top: 0.75rem;
-                    padding-bottom: 0.5rem;
-                }
-            </style>
             <div class="modal-header">
-                <h5 class="modal-title" id="modalManagePasienLabel">Kelola Pasien</h5>
+                <div class="rj-m-head"><span class="rj-m-icon"><i class="fas fa-user-edit"></i></span><div class="rj-modal-headtext">
+                    <h5 class="modal-title" id="modalManagePasienLabel">Kelola Pasien</h5>
+                    <div class="rj-modal-sub"><span id="managePasienNama">-</span> · No. RM <span id="managePasienId">-</span></div>
+                </div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
-                <div class="manage-pasien-summary mb-4">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <div class="manage-pasien-summary__name" id="managePasienNama">-</div>
-                            <div class="manage-pasien-summary__meta">No. RM: <span id="managePasienId">-</span></div>
-                        </div>
-                    </div>
-                </div>
                 <form id="managePasienForm">
-                    <div class="row">
-                        <div class="col-lg-6 mb-4 mb-lg-0">
-                            <div class="manage-pasien-panel">
-                                <div class="manage-pasien-panel__title">Data Identitas</div>
-                                <div class="form-group">
-                                <label for="manage_identity_document">Dokumen Identitas</label>
-                                <select class="form-control" id="manage_identity_document" name="identity_document" required>
-                                    <option value="ktp">KTP</option>
-                                    <option value="sim">SIM</option>
-                                    <option value="paspor">Paspor</option>
-                                    <option value="kia">KIA</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="manage_identity_number">Nomor Identitas</label>
-                                <input type="text" class="form-control" id="manage_identity_number" name="identity_number" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="manage_nama">Nama Pasien</label>
-                                <input type="text" class="form-control" id="manage_nama" name="nama" required>
-                            </div>
-                            <div class="form-group">
-                                <label for="manage_tanggal_lahir">Tanggal Lahir</label>
-                                <input type="date" class="form-control" id="manage_tanggal_lahir" name="tanggal_lahir" required>
-                            </div>
-                            <div class="form-group mb-md-0">
-                                <label for="manage_gender">Gender</label>
-                                <select class="form-control" id="manage_gender" name="gender" required>
-                                    <option value="Laki-laki">Laki-laki</option>
-                                    <option value="Perempuan">Perempuan</option>
-                                </select>
-                            </div>
-                            </div>
+                    <div class="rj-form-section"><i class="fas fa-id-card"></i>Data identitas</div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-3">
+                            <label for="manage_identity_document">Dokumen</label>
+                            <select class="form-control" id="manage_identity_document" name="identity_document" required>
+                                <option value="ktp">KTP</option>
+                                <option value="sim">SIM</option>
+                                <option value="paspor">Paspor</option>
+                                <option value="kia">KIA</option>
+                            </select>
                         </div>
-                        <div class="col-lg-6">
-                            <div class="manage-pasien-panel manage-pasien-panel--accent">
-                                <div class="manage-pasien-panel__title">Alamat dan Kontak</div>
-                                <div class="form-group">
-                                <label for="manage_alamat">Alamat</label>
-                                <textarea class="form-control" id="manage_alamat" name="alamat" rows="3" required></textarea>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group col-md-6">
-                                    <label for="manage_province">Provinsi</label>
-                                    <select class="form-control" id="manage_province">
-                                        <option value="">Pilih Provinsi</option>
-                                    </select>
-                                </div>
-                                <div class="form-group col-md-6">
-                                    <label for="manage_regency">Kabupaten/Kota</label>
-                                    <select class="form-control" id="manage_regency" disabled>
-                                        <option value="">Pilih Kabupaten</option>
-                                    </select>
-                                </div>
-                                <div class="form-group col-md-6">
-                                    <label for="manage_district">Kecamatan</label>
-                                    <select class="form-control" id="manage_district" disabled>
-                                        <option value="">Pilih Kecamatan</option>
-                                    </select>
-                                </div>
-                                <div class="form-group col-md-6">
-                                    <label for="manage_village">Desa/Kelurahan</label>
-                                    <select class="form-control" id="manage_village" name="village" disabled>
-                                        <option value="">Pilih Desa</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-group mb-0">
-                                <label for="manage_no_hp">No. HP</label>
-                                <input type="text" class="form-control" id="manage_no_hp" name="no_hp" required>
-                            </div>
+                        <div class="form-group col-sm-5">
+                            <label for="manage_identity_number">Nomor Identitas</label>
+                            <input type="text" class="form-control" id="manage_identity_number" name="identity_number" required>
+                        </div>
+                        <div class="form-group col-sm-4">
+                            <label for="manage_no_hp">No. HP</label>
+                            <input type="text" class="form-control" id="manage_no_hp" name="no_hp" required>
+                        </div>
+                        <div class="form-group col-sm-5">
+                            <label for="manage_nama">Nama Pasien</label>
+                            <input type="text" class="form-control" id="manage_nama" name="nama" required>
+                        </div>
+                        <div class="form-group col-sm-3">
+                            <label for="manage_tanggal_lahir">Tanggal Lahir</label>
+                            <input type="date" class="form-control" id="manage_tanggal_lahir" name="tanggal_lahir" required>
+                        </div>
+                        <div class="form-group col-sm-4">
+                            <label id="manage_gender_label">Gender</label>
+                            {{-- One click instead of a dropdown; #manage_gender keeps the value for saving --}}
+                            <input type="hidden" id="manage_gender" name="gender" value="Laki-laki">
+                            <div class="rj-gender" role="radiogroup" aria-labelledby="manage_gender_label">
+                                <button type="button" class="rj-gender-opt rj-gender-l" data-gender="Laki-laki" role="radio" aria-checked="true"><i class="fas fa-mars"></i>Laki-laki</button>
+                                <button type="button" class="rj-gender-opt rj-gender-p" data-gender="Perempuan" role="radio" aria-checked="false"><i class="fas fa-venus"></i>Perempuan</button>
                             </div>
                         </div>
                     </div>
-                    <div class="manage-pasien-panel mt-4">
-                        <div class="manage-pasien-panel__title">Status</div>
-                        <div class="form-row">
-                            <div class="form-group col-md-4 mb-md-0">
-                                <label for="manage_status_pasien">Status Pasien</label>
-                                <select class="form-control" id="manage_status_pasien" name="status_pasien" required>
-                                    <option value="Regular">Regular</option>
-                                    <option value="VIP">VIP</option>
-                                    <option value="Familia">Familia</option>
-                                    <option value="Black Card">Black Card</option>
-                                    <option value="Red Flag">Red Flag</option>
-                                </select>
-                            </div>
-                            <div class="form-group col-md-4 mb-md-0">
-                                <label for="manage_status_akses">Status Akses</label>
-                                <select class="form-control" id="manage_status_akses" name="status_akses" required>
-                                    <option value="normal">Normal</option>
-                                    <option value="akses cepat">Akses Cepat</option>
-                                </select>
-                            </div>
-                            <div class="form-group col-md-4 mb-0">
-                                <label for="manage_status_review">Status Review</label>
-                                <select class="form-control" id="manage_status_review" name="status_review" required>
-                                    <option value="sudah">Sudah</option>
-                                    <option value="belum">Belum</option>
-                                </select>
-                            </div>
+
+                    <div class="rj-form-section"><i class="fas fa-map-marker-alt"></i>Alamat</div>
+                    <div class="form-group">
+                        <label for="manage_alamat">Alamat</label>
+                        <textarea class="form-control" id="manage_alamat" name="alamat" rows="2" required></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-sm-6">
+                            <label for="manage_province">Provinsi</label>
+                            <select class="form-control" id="manage_province">
+                                <option value="">Pilih Provinsi</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="manage_regency">Kabupaten/Kota</label>
+                            <select class="form-control" id="manage_regency" disabled>
+                                <option value="">Pilih Kabupaten</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="manage_district">Kecamatan</label>
+                            <select class="form-control" id="manage_district" disabled>
+                                <option value="">Pilih Kecamatan</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-sm-6">
+                            <label for="manage_village">Desa/Kelurahan</label>
+                            <select class="form-control" id="manage_village" name="village" disabled>
+                                <option value="">Pilih Desa</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="rj-form-section"><i class="fas fa-tags"></i>Status pasien</div>
+                    <div class="form-row">
+                        <div class="form-group col-md-4 mb-md-0">
+                            <label for="manage_status_pasien">Status Pasien</label>
+                            <select class="form-control" id="manage_status_pasien" name="status_pasien" required>
+                                <option value="Regular">Regular</option>
+                                <option value="VIP">VIP</option>
+                                <option value="Familia">Familia</option>
+                                <option value="Black Card">Black Card</option>
+                                <option value="Red Flag">Red Flag</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4 mb-md-0">
+                            <label for="manage_status_akses">Status Akses</label>
+                            <select class="form-control" id="manage_status_akses" name="status_akses" required>
+                                <option value="normal">Normal</option>
+                                <option value="akses cepat">Akses Cepat</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-4 mb-0">
+                            <label for="manage_status_review">Review Google Maps</label>
+                            <select class="form-control" id="manage_status_review" name="status_review" required>
+                                <option value="sudah">Sudah</option>
+                                <option value="belum">Belum</option>
+                            </select>
                         </div>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Tutup</button>
                 <button type="button" class="btn btn-primary" id="saveManagePasien">Simpan</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Edit Status Akses -->
-<div class="modal fade" id="modalEditStatusAkses" tabindex="-1" role="dialog" aria-labelledby="modalEditStatusAksesLabel" aria-hidden="true">
-    <div class="modal-dialog modal-sm" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="modalEditStatusAksesLabel">Edit Status Akses</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            <div class="modal-body">
-                <form id="editStatusAksesForm">
-                    <div class="form-group">
-                        <label for="edit_status_akses">Status Akses</label>
-                        <select class="form-control" id="edit_status_akses" name="status_akses" required>
-                            <option value="normal">Normal</option>
-                            <option value="akses cepat">Akses Cepat</option>
-                        </select>
-                    </div>
-                </form>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                <button type="button" class="btn btn-primary" id="saveEditStatusAkses">Simpan</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Edit Status Review -->
-<div class="modal fade" id="modalEditStatusReview" tabindex="-1" role="dialog" aria-labelledby="modalEditStatusReviewLabel" aria-hidden="true">
-    <div class="modal-dialog modal-sm" role="document">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="modalEditStatusReviewLabel">Edit Status Review</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            <div class="modal-body">
-                <form id="editStatusReviewForm">
-                    <div class="form-group">
-                        <label for="edit_status_review">Status Review</label>
-                        <select class="form-control" id="edit_status_review" name="status_review" required>
-                            <option value="sudah">Sudah</option>
-                            <option value="belum">Belum</option>
-                        </select>
-                    </div>
-                </form>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                <button type="button" class="btn btn-primary" id="saveEditStatusReview">Simpan</button>
             </div>
         </div>
     </div>
@@ -245,12 +163,12 @@ Terima kasih.
 </div>
 
 <!-- Modal: Lab Permintaan List -->
-<div class="modal fade" id="modalLabPermintaanList" tabindex="-1" role="dialog" aria-labelledby="modalLabPermintaanListTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+<div class="modal fade rj-m rj-m-lab" id="modalLabPermintaanList" tabindex="-1" role="dialog" aria-labelledby="modalLabPermintaanListTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-teal text-white" style="background:#109e7d;">
-                <h5 class="modal-title" id="modalLabPermintaanListTitle"><i class="fas fa-vials mr-2"></i>Permintaan Lab</h5>
-                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalLabPermintaanList-icon"><i class="fas fa-vials"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalLabPermintaanListTitle">Permintaan Lab</h5><div class="rj-modal-sub" id="modalLabPermintaanList-sub">Pemeriksaan lab yang diminta dokter</div></div></div>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
@@ -264,11 +182,11 @@ Terima kasih.
 </div>
 
 <!-- Modal for Rujuk List -->
-<div class="modal fade" id="modalRujukList" tabindex="-1" role="dialog" aria-labelledby="modalRujukListTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+<div class="modal fade rj-m rj-m-rujuk" id="modalRujukList" tabindex="-1" role="dialog" aria-labelledby="modalRujukListTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
-            <div class="modal-header bg-secondary text-white">
-                <h5 class="modal-title" id="modalRujukListTitle">Daftar Pasien Rujuk / Konsultasi</h5>
+            <div class="modal-header">
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalRujukList-icon"><i class="fas fa-share-square"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalRujukListTitle">Rujuk &amp; Konsultasi</h5><div class="rj-modal-sub" id="modalRujukList-sub">Rujukan dan konsultasi antar dokter</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -283,11 +201,11 @@ Terima kasih.
 </div>
 
 <!-- Modal for Visitation List by Stat -->
-<div class="modal fade" id="modalVisitationList" tabindex="-1" role="dialog" aria-labelledby="modalVisitationListTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+<div class="modal fade rj-m rj-m-batal" id="modalVisitationList" tabindex="-1" role="dialog" aria-labelledby="modalVisitationListTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalVisitationListTitle">Daftar Pasien</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalVisitationList-icon"><i class="fas fa-ban"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalVisitationListTitle">Daftar Pasien</h5><div class="rj-modal-sub" id="modalVisitationList-sub"></div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -301,18 +219,18 @@ Terima kasih.
     </div>
 </div>
 
-<div class="modal fade" id="modalNotificationHistory" tabindex="-1" role="dialog" aria-labelledby="modalNotificationHistoryTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
+<div class="modal fade rj-m rj-m-panggil" id="modalNotificationHistory" tabindex="-1" role="dialog" aria-labelledby="modalNotificationHistoryTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalNotificationHistoryTitle">Riwayat Notifikasi Dokter ke Perawat</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalNotificationHistory-icon"><i class="fas fa-bell"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalNotificationHistoryTitle">Riwayat Notifikasi</h5><div class="rj-modal-sub" id="modalNotificationHistory-sub">Panggilan dokter ke perawat</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
-                <div class="d-flex justify-content-end mb-3">
-                    <button type="button" class="btn btn-sm btn-outline-primary" id="btn-mark-all-notification-read" style="display:none;">
+                <div class="text-right">
+                    <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="btn-mark-all-notification-read" style="display:none;">
                         <i class="fas fa-check-double mr-1"></i>Tandai Semua Telah Dibaca
                     </button>
                 </div>
@@ -325,18 +243,18 @@ Terima kasih.
 </div>
 
 <!-- Modal: Pasien Merchandise -->
-<div class="modal fade" id="modalPasienMerch" tabindex="-1" role="dialog" aria-labelledby="modalPasienMerchTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+<div class="modal fade rj-m rj-m-pasien" id="modalPasienMerch" tabindex="-1" role="dialog" aria-labelledby="modalPasienMerchTitle" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalPasienMerchTitle">Merchandise Pasien</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalPasienMerch-icon"><i class="fas fa-shopping-bag"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalPasienMerchTitle">Merchandise Pasien</h5><div class="rj-modal-sub" id="modalPasienMerch-sub">Merchandise yang sudah diterima pasien</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
             <div class="modal-body">
-                <div id="pasien-merch-list">
-                    <table class="table table-sm table-striped" id="table-pasien-merch">
+                <div id="pasien-merch-list" class="table-responsive">
+                    <table class="table table-sm rj-modal-table mb-0" id="table-pasien-merch">
                         <thead>
                             <tr>
                                 <th>#</th>
@@ -355,17 +273,17 @@ Terima kasih.
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="modalMerchandiseStockOut" tabindex="-1" role="dialog" aria-labelledby="modalMerchandiseStockOutTitle" aria-hidden="true">
+<div class="modal fade rj-m rj-m-merch" id="modalMerchandiseStockOut" tabindex="-1" role="dialog" aria-labelledby="modalMerchandiseStockOutTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalMerchandiseStockOutTitle">Keluar Merchandise</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalMerchandiseStockOut-icon"><i class="fas fa-gift"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalMerchandiseStockOutTitle">Keluar Merchandise</h5><div class="rj-modal-sub" id="modalMerchandiseStockOut-sub">Berikan ke pasien atau catat untuk keperluan lain</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -420,7 +338,7 @@ Terima kasih.
                             </div>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                            <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Batal</button>
                             <button type="submit" class="btn btn-primary" id="btn-submit-merchandise-stock-out">Simpan</button>
                         </div>
                     </form>
@@ -439,7 +357,7 @@ Terima kasih.
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Tutup</button>
                     </div>
                 </div>
             </div>
@@ -448,11 +366,11 @@ Terima kasih.
 </div>
 
 <!-- Modal: Metode Bayar Edit -->
-<div class="modal fade" id="modalMetodeBayar" tabindex="-1" role="dialog" aria-labelledby="modalMetodeBayarTitle" aria-hidden="true">
+<div class="modal fade rj-m rj-m-bayar" id="modalMetodeBayar" tabindex="-1" role="dialog" aria-labelledby="modalMetodeBayarTitle" aria-hidden="true">
     <div class="modal-dialog modal-sm modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalMetodeBayarTitle">Ubah Metode Bayar</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalMetodeBayar-icon"><i class="fas fa-wallet"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalMetodeBayarTitle">Metode Bayar</h5><div class="rj-modal-sub" id="modalMetodeBayar-sub">Berlaku untuk kunjungan ini</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -475,7 +393,7 @@ Terima kasih.
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-primary" id="save-metode-bayar-btn">Simpan</button>
             </div>
             </form>
@@ -483,11 +401,11 @@ Terima kasih.
     </div>
 </div>
 
-<div class="modal fade" id="modalReferral" tabindex="-1" role="dialog" aria-labelledby="modalReferralTitle" aria-hidden="true">
+<div class="modal fade rj-m rj-m-referral" id="modalReferral" tabindex="-1" role="dialog" aria-labelledby="modalReferralTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalReferralTitle">Ubah Referral Kunjungan</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalReferral-icon"><i class="fas fa-user-friends"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalReferralTitle">Referral Kunjungan</h5><div class="rj-modal-sub" id="modalReferral-sub">Jika ini kunjungan pertama, sumber referral pasien ikut diperbarui</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -497,7 +415,6 @@ Terima kasih.
                     <input type="hidden" id="referral-visitation-id" name="visitation_id" />
                     <div class="form-group mb-3">
                         <label for="referral-type-select">Referral Kunjungan</label>
-                        <small class="form-text text-muted mt-0 mb-1">Hanya berlaku untuk kunjungan ini. Jika ini kunjungan pertama pasien, sumber referral pasien ikut diperbarui.</small>
                         <select id="referral-type-select" name="referral_type" class="form-control select2-referral-modal" required>
                             <option value="{{ \App\Models\ERM\Pasien::REFERRAL_TYPE_WALK_IN }}">Walk-in</option>
                             <option value="{{ \App\Models\ERM\Pasien::REFERRAL_TYPE_PASIEN }}">Pasien</option>
@@ -570,7 +487,7 @@ Terima kasih.
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-primary" id="save-referral-btn">Simpan</button>
                 </div>
             </form>
@@ -578,11 +495,11 @@ Terima kasih.
     </div>
 </div>
 
-<div class="modal fade" id="modalEditAntrian" tabindex="-1" role="dialog" aria-labelledby="modalEditAntrianTitle" aria-hidden="true">
+<div class="modal fade rj-m rj-m-jadwal" id="modalEditAntrian" tabindex="-1" role="dialog" aria-labelledby="modalEditAntrianTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="modalEditAntrianTitle">Edit Kunjungan</h5>
+                <div class="rj-m-head"><span class="rj-m-icon" id="modalEditAntrian-icon"><i class="fas fa-calendar-check"></i></span><div class="rj-modal-headtext"><h5 class="modal-title" id="modalEditAntrianTitle">Edit Kunjungan</h5><div class="rj-modal-sub" id="modalEditAntrian-sub">Ubah jadwal, dokter, atau cara bayar</div></div></div>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -590,10 +507,6 @@ Terima kasih.
             <form id="form-edit-antrian">
                 <div class="modal-body">
                     <input type="hidden" id="edit-antrian-visitation-id" name="visitation_id">
-                    <div class="form-group">
-                        <label for="edit-antrian-tanggal">Tanggal Kunjungan</label>
-                        <input type="date" class="form-control" id="edit-antrian-tanggal" name="tanggal_visitation" required>
-                    </div>
                     <div class="form-group">
                         <label for="edit-antrian-klinik-id">Klinik</label>
                         <select class="form-control select2-edit-antrian" id="edit-antrian-klinik-id" name="klinik_id" required>
@@ -608,14 +521,30 @@ Terima kasih.
                         <select class="form-control select2-edit-antrian" id="edit-antrian-dokter" name="dokter_id" required>
                             <option value="">Pilih Dokter</option>
                         </select>
+                        <small class="form-text text-muted" id="edit-antrian-spesialisasi-text"></small>
                     </div>
-                    <div class="form-group">
+                    {{-- Only shown when the dokter holds 2+ spesialisasi in this klinik (a real choice) --}}
+                    <div class="form-group d-none" id="edit-antrian-spesialisasi-group">
                         <label for="edit-antrian-spesialisasi">Spesialisasi</label>
                         <select class="form-control" id="edit-antrian-spesialisasi" name="spesialisasi_id" disabled>
                             <option value="">Pilih dokter dulu</option>
                         </select>
                     </div>
-                    <div class="form-group">
+                    <div class="form-row">
+                        <div class="form-group col-5">
+                            <label for="edit-antrian-tanggal">Tanggal</label>
+                            <input type="date" class="form-control" id="edit-antrian-tanggal" name="tanggal_visitation" required>
+                        </div>
+                        <div class="form-group col-4">
+                            <label for="edit-antrian-waktu">Waktu <span class="text-muted font-weight-normal">(opsional)</span></label>
+                            <input type="time" class="form-control" id="edit-antrian-waktu" name="waktu_kunjungan">
+                        </div>
+                        <div class="form-group col-3">
+                            <label for="edit-antrian-no">Antrian</label>
+                            <input type="number" min="1" class="form-control" id="edit-antrian-no" name="no_antrian" required>
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
                         <label for="edit-antrian-metode-bayar">Metode Bayar</label>
                         <select class="form-control select2-edit-antrian" id="edit-antrian-metode-bayar" name="metode_bayar_id" required>
                             <option value="">Pilih Metode Bayar</option>
@@ -628,19 +557,11 @@ Terima kasih.
                             @endforeach
                         </select>
                     </div>
-                    <div class="form-group">
-                        <label for="edit-antrian-no">Nomor Antrian</label>
-                        <input type="number" min="1" class="form-control" id="edit-antrian-no" name="no_antrian" required>
-                    </div>
-                    <div class="form-group mb-0">
-                        <label for="edit-antrian-waktu">Waktu Kunjungan</label>
-                        <input type="time" class="form-control" id="edit-antrian-waktu" name="waktu_kunjungan">
-                    </div>
                 </div>
                 <div class="modal-footer justify-content-between">
-                    <button type="button" class="btn btn-danger" id="btn-batalkan-kunjungan-modal">Batalkan Kunjungan</button>
+                    <button type="button" class="btn btn-outline-danger" id="btn-batalkan-kunjungan-modal">Batalkan Kunjungan</button>
                     <div>
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                        <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Batal</button>
                         <button type="submit" class="btn btn-primary" id="btn-save-edit-antrian">Simpan</button>
                     </div>
                 </div>

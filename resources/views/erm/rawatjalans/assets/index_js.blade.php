@@ -1,4 +1,101 @@
-﻿$(document).ready(function () {
+﻿// The page's CSRF token (this file is cached by the browser, so the token is not baked in)
+function rjCsrf() { return $('meta[name="csrf-token"]').attr('content') || ''; }
+
+// Shared look for the list modals (Lab, Rujuk, Batal, Notifikasi, Merchandise): same empty state,
+// Indonesian status badges, readable dates and dokter names without titles (like the Referral column)
+var rjModal = {
+    esc: function (v) {
+        if (!v && v !== 0) return '';
+        return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    },
+    empty: function (icon, text) {
+        return '<div class="rj-modal-empty"><i class="' + icon + '"></i><div>' + rjModal.esc(text) + '</div></div>';
+    },
+    error: function (text) {
+        return '<div class="rj-modal-empty text-danger"><i class="fas fa-exclamation-circle"></i><div>' + rjModal.esc(text) + '</div></div>';
+    },
+    loading: function () {
+        return '<div class="rj-modal-empty"><span class="spinner-border spinner-border-sm text-primary"></span><div>Memuat data...</div></div>';
+    },
+    // Server dates come as 'YYYY-MM-DD HH:mm(:ss)' or 'DD/MM/YYYY HH:mm'
+    parse: function (v) {
+        if (/T.*(Z|[+-]\d\d:?\d\d)$/.test(String(v))) return moment(String(v)); // ISO with zone (model JSON)
+        return moment(String(v), ['YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DD HH:mm', 'YYYY-MM-DDTHH:mm:ss', 'YYYY-MM-DD', 'DD/MM/YYYY HH:mm', 'DD/MM/YYYY']);
+    },
+    tanggal: function (v) {
+        if (!v) return '-';
+        var m = rjModal.parse(v);
+        return m.isValid() ? m.format('D MMM YYYY') : rjModal.esc(v);
+    },
+    waktu: function (v) {
+        if (!v) return '-';
+        var m = rjModal.parse(v);
+        return m.isValid() ? m.format('D MMM YYYY, HH:mm') : rjModal.esc(v);
+    },
+    jam: function (v) {
+        if (!v) return '-';
+        var m = rjModal.parse(v);
+        return m.isValid() ? m.format('HH:mm') : rjModal.esc(v);
+    },
+    dokter: function (v) {
+        var n = String(v || '').replace(/^\s*(dr\.?|drg\.?|prof\.?)\s+/i, '').split(',')[0].trim();
+        return rjModal.esc(n || v || '-');
+    },
+    // Same modal used for different lists (Batal / Riwayat): swap accent, icon, title and sub
+    identity: function (modalId, accent, icon, title, sub) {
+        var $m = $('#' + modalId);
+        $m.removeClass(function (i, c) { return (c.match(/(^|\s)rj-m-[a-z]+/g) || []).join(' '); }).addClass('rj-m rj-m-' + accent);
+        $('#' + modalId + '-icon').html('<i class="' + icon + '"></i>');
+        if (title !== null) $m.find('.modal-title').first().text(title);
+        $('#' + modalId + '-sub').text(sub || '');
+    },
+    labStatus: function (s) {
+        var map = {
+            requested: ['Diminta', 'rj-st-wait'],
+            processing: ['Diproses', 'rj-st-run'],
+            processed: ['Diproses', 'rj-st-run'],
+            completed: ['Selesai', 'rj-st-ok'],
+            cancelled: ['Batal', 'rj-st-off']
+        };
+        var x = map[String(s || '').toLowerCase()] || [s || '-', 'rj-st-off'];
+        return '<span class="rj-st ' + x[1] + '">' + rjModal.esc(x[0]) + '</span>';
+    }
+};
+
+// Lab list: one block per request (pasien + time), tests below; Diproses/Selesai/Durasi only when any test has them
+function rjLabDurasi(processedAt, completedAt) {
+    if (!processedAt || !completedAt) return '';
+    var p = rjModal.parse(processedAt), c = rjModal.parse(completedAt);
+    if (!p.isValid() || !c.isValid() || c.isBefore(p)) return '';
+    var sec = c.diff(p, 'seconds'), h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return h ? (h + ' j ' + m + ' m') : (m ? m + ' m' : (sec % 60) + ' d');
+}
+function rjRenderLabList(groups) {
+    var showPasien = groups.some(function (g) { return g.pasien; });
+    var showProses = groups.some(function (g) { return g.tests.some(function (t) { return t.processed_at || t.completed_at; }); });
+    var html = '<div class="table-responsive"><table class="table table-sm rj-modal-table mb-0"><thead><tr>'
+        + (showPasien ? '<th>Pasien</th>' : '') + '<th>Diminta</th><th>Pemeriksaan</th><th>Status</th>'
+        + (showProses ? '<th>Diproses</th><th>Selesai</th><th>Durasi</th>' : '') + '</tr></thead><tbody>';
+    groups.forEach(function (g) {
+        var n = g.tests.length || 1;
+        g.tests.forEach(function (t, i) {
+            html += '<tr' + (i === 0 ? ' class="rj-group-start"' : '') + '>';
+            if (i === 0) {
+                if (showPasien) html += '<td rowspan="' + n + '" class="rj-strong">' + rjModal.esc(g.pasien || '-') + '</td>';
+                html += '<td rowspan="' + n + '" class="text-nowrap">' + rjModal.waktu(g.diminta) + '</td>';
+            }
+            html += '<td>' + rjModal.esc(t.name || '-') + '</td><td>' + rjModal.labStatus(t.status) + '</td>';
+            if (showProses) {
+                html += '<td class="text-nowrap">' + (t.processed_at ? rjModal.jam(t.processed_at) : '-') + '</td>'
+                    + '<td class="text-nowrap">' + (t.completed_at ? rjModal.jam(t.completed_at) : '-') + '</td>'
+                    + '<td class="text-nowrap">' + rjModal.esc(t.durasi || '-') + '</td>';
+            }
+            html += '</tr>';
+        });
+    });
+    return html + '</tbody></table></div>';
+}
+$(document).ready(function () {
     function updateNotificationBadge(count) {
         var unreadCount = parseInt(count || 0, 10);
         var $badge = $('#notification-unread-badge');
@@ -32,7 +129,7 @@
     // Dokter: Send 'Perawat Buka Pintu' notification
     $('#btn-buka-pintu').click(function() {
         $.post('/erm/send-notif-perawat', {
-            _token: '{{ csrf_token() }}',
+            _token: rjCsrf(),
             message: 'Mohon buka pintu untuk pasien.'
         }, function(res) {
             if (res.success) {
@@ -50,7 +147,7 @@
     // Dokter: Send 'Panggil Perawat ke Ruang Dokter' notification
     $('#btn-panggil-perawat').click(function() {
         $.post('/erm/send-notif-perawat', {
-            _token: '{{ csrf_token() }}',
+            _token: rjCsrf(),
             message: 'Mohon datang ke ruang dokter.'
         }, function(res) {
             if (res.success) {
@@ -92,7 +189,7 @@
             }
 
             $.post('/erm/send-notif-dokter', {
-                _token: '{{ csrf_token() }}',
+                _token: rjCsrf(),
                 visitation_id: visitationId
             }, function(res) {
                 if (res.success) {
@@ -113,18 +210,8 @@
     @if (Auth::user()->hasAnyRole(['Perawat', 'Pendaftaran', 'Lab']) || !empty($isDokter))
     // Sound permission popup on page load
     window.soundEnabled = false;
-    $(function() {
-        Swal.fire({
-            title: 'Aktifkan Notifikasi Suara?',
-            text: 'Klik OK untuk mengaktifkan suara notifikasi. Anda hanya perlu melakukan ini sekali.',
-            icon: 'question',
-            confirmButtonText: 'OK'
-        }).then(() => {
-            var audio = new Audio('/sounds/confirm.mp3');
-            audio.play();
-            window.soundEnabled = true;
-        });
-    });
+    // Sound for incoming notifications: asks only when the browser still blocks it (erm.partials.notif-queue)
+    $(function() { if (window.BelovaNotifQueue && BelovaNotifQueue.ensureSound) BelovaNotifQueue.ensureSound(); });
 
     if (window.__rawatjalanPerawatNotifTimer) {
         clearInterval(window.__rawatjalanPerawatNotifTimer);
@@ -166,6 +253,7 @@
     $('#filter_start_date').val(today);
     $('#filter_end_date').val(today);
 
+
     // If server provided a default dokter id (logged-in Dokter), set the select value
     // now; Select2 will be initialized immediately after so we trigger change after init.
     @if(isset($defaultDokterId) && $defaultDokterId)
@@ -173,9 +261,18 @@
         $('#filter_dokter').val(__defaultDokterId);
     @endif
 
-    $('.select2').select2({
+    $('.select2').not('#filter_klinik').select2({
         width: '100%' 
     });
+    // Klinik filter shows each klinik's logo next to its name
+    function rjKlinikOption(opt) {
+        if (!opt.id) return opt.text;
+        var logo = $(opt.element).attr('data-logo');
+        var $o = $('<span class="rj-klinik-opt"></span>');
+        if (logo) $o.append($('<img alt="">').attr('src', logo));
+        return $o.append($('<span></span>').text(opt.text));
+    }
+    $('#filter_klinik').select2({ width: '100%', dropdownAutoWidth: true, templateResult: rjKlinikOption, templateSelection: rjKlinikOption });
 
     function escapeHtml(value) {
         return $('<div>').text(value == null ? '' : String(value)).html();
@@ -207,9 +304,12 @@
             html += '<div class="queue-calendar-day is-empty" aria-hidden="true"></div>';
         }
 
+        // Colour = how busy the day is (relative to the busiest day of the month), not past/future
+        var maxCount = parseInt(summary.max_visits || 0, 10);
         days.forEach(function(day) {
             var count = parseInt(day.count || 0, 10);
-            var classes = ['queue-calendar-day'];
+            var level = count <= 0 || maxCount <= 0 ? 0 : Math.max(1, Math.ceil((count / maxCount) * 4));
+            var classes = ['queue-calendar-day', 'qc-lvl-' + level];
             var breakdown = day && day.breakdown ? day.breakdown : {};
             var breakdownItems = [
                 renderBreakdownItem('Konsul', breakdown.konsultasi),
@@ -222,41 +322,25 @@
                 renderBreakdownItem('Vaksin', breakdown.vaksin),
                 renderBreakdownItem('MCU', breakdown.mcu)
             ].join('');
-            var detailHtml = breakdownItems
-                ? '<div class="queue-calendar-day-breakdown">' + breakdownItems + '</div>'
-                : '';
 
-            if (day.is_past) {
-                classes.push('is-past');
-            }
+            if (day.is_past) classes.push('is-past');
+            if (day.is_today) classes.push('is-today');
 
-            if (day.is_today) {
-                classes.push('is-today');
-            }
-
-            if (count > 0) {
-                classes.push('is-busy');
-            }
-
-            html += '<div class="' + classes.join(' ') + '">'
+            html += '<button type="button" class="' + classes.join(' ') + '" data-date="' + escapeHtml(day.date || '') + '" title="Lihat kunjungan tanggal ini">'
                 + '<div class="queue-calendar-day-head">'
-                + '<div>'
-                + '<div class="queue-calendar-day-number">' + escapeHtml(day.day) + '</div>'
-                + '<div class="queue-calendar-day-name">' + escapeHtml(day.weekday || '') + '</div>'
+                + '<div><span class="queue-calendar-day-number">' + escapeHtml(day.day) + '</span>'
+                + '<span class="queue-calendar-day-name">' + escapeHtml(day.weekday || '') + (day.is_today ? ' · Hari ini' : '') + '</span></div>'
+                + '<div class="queue-calendar-visit-count">' + (count > 0 ? escapeHtml(count) : '–') + '</div>'
                 + '</div>'
-                + '<div class="queue-calendar-visit-count">' + escapeHtml(count) + '</div>'
-                + '</div>'
-                + detailHtml
-                + '</div>';
+                + (breakdownItems ? '<div class="queue-calendar-day-breakdown">' + breakdownItems + '</div>' : '')
+                + '</button>';
         });
 
         html += '</div>';
 
         $('#queue-calendar-month-label').text(month.label || 'Kalender Antrian');
         $('#queue-calendar-summary').text(
-            'Total visit: ' + (summary.total_visits || 0)
-            + ' | Hari terisi: ' + (summary.active_days || 0)
-            + ' | Puncak harian: ' + (summary.max_visits || 0)
+            (summary.total_visits || 0) + ' kunjungan · ' + (summary.active_days || 0) + ' hari terisi · puncak ' + (summary.max_visits || 0) + '/hari'
         );
         $('#queue-calendar-content').html(html);
     }
@@ -267,7 +351,7 @@
 
         $('#queue-calendar-month-label').text('Bulan Ini');
         $('#queue-calendar-summary').text('Memuat data antrian...');
-        $('#queue-calendar-content').html('<div class="text-center text-muted py-5"><span class="spinner-border spinner-border-sm mr-2"></span>Memuat kalender antrian...</div>');
+        $('#queue-calendar-content').html(rjModal.loading());
 
         $.get('{{ route("erm.rawatjalans.queueCalendar") }}', {
             month: selectedMonth,
@@ -277,15 +361,15 @@
             renderQueueCalendar(response || {});
         }).fail(function(xhr) {
             $('#queue-calendar-summary').text('Gagal memuat data antrian.');
-            $('#queue-calendar-content').html('<div class="text-center text-danger py-5">Tidak dapat memuat kalender antrian.</div>');
+            $('#queue-calendar-content').html(rjModal.error('Tidak dapat memuat kalender antrian.'));
             console.error('Failed to load queue calendar', xhr);
         });
     }
 
     function notificationStatusBadge(isRead) {
         return isRead
-            ? '<span class="badge badge-success">Sudah Dibaca</span>'
-            : '<span class="badge badge-warning">Belum Dibaca</span>';
+            ? '<span class="rj-st rj-st-ok">Dibaca</span>'
+            : '<span class="rj-st rj-st-wait">Belum dibaca</span>';
     }
 
     function renderNotificationHistory(response) {
@@ -299,29 +383,29 @@
         }
 
         if (!rows.length) {
-            $('#notification-history-content').html('<div class="text-center text-muted">Belum ada riwayat notifikasi.</div>');
+            $('#notification-history-content').html(rjModal.empty('fas fa-bell-slash', 'Belum ada riwayat notifikasi.'));
             return;
         }
 
-        var html = '<div class="table-responsive"><table class="table table-bordered table-sm mb-0">'
-            + '<thead><tr><th style="width: 18%;">Waktu</th><th style="width: 16%;">Pengirim</th><th>Pesan</th><th style="width: 18%;">Status</th><th style="width: 14%;">Aksi</th></tr></thead><tbody>';
+        var html = '<div class="table-responsive"><table class="table table-sm rj-modal-table mb-0">'
+            + '<thead><tr><th>Waktu</th><th>Pengirim</th><th>Pesan</th><th>Status</th><th></th></tr></thead><tbody>';
 
         rows.forEach(function (item) {
             var statusHtml = notificationStatusBadge(item.is_read);
             if (item.is_read && item.read_at) {
-                statusHtml += '<div class="small text-muted mt-1">Dibaca: ' + escapeHtml(item.read_at) + '</div>';
+                statusHtml += '<div class="rj-muted mt-1">' + rjModal.waktu(item.read_at) + '</div>';
             }
 
             var actionHtml = item.is_read
-                ? '<span class="text-muted small">-</span>'
-                : '<button type="button" class="btn btn-sm btn-outline-success btn-mark-notification-read" data-notification-id="' + escapeHtml(item.id) + '">Tandai Dibaca</button>';
+                ? ''
+                : '<button type="button" class="btn btn-sm btn-outline-secondary text-nowrap btn-mark-notification-read" data-notification-id="' + escapeHtml(item.id) + '">Tandai Dibaca</button>';
 
             html += '<tr>'
-                + '<td>' + escapeHtml(item.created_at || '-') + '</td>'
-                + '<td>' + escapeHtml(item.sender || '-') + '</td>'
+                + '<td class="text-nowrap">' + rjModal.waktu(item.created_at) + '</td>'
+                + '<td class="text-nowrap">' + rjModal.dokter(item.sender) + '</td>'
                 + '<td>' + escapeHtml(item.message || '-') + '</td>'
                 + '<td>' + statusHtml + '</td>'
-                + '<td>' + actionHtml + '</td>'
+                + '<td class="text-right">' + actionHtml + '</td>'
                 + '</tr>';
         });
 
@@ -332,7 +416,7 @@
 
     function loadNotificationHistory() {
         ensureRawatJalanCommonModalsLoaded().done(function () {
-            $('#notification-history-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat data...</div>');
+            $('#notification-history-content').html(rjModal.loading());
             $('#btn-mark-all-notification-read').hide();
             $('#modalNotificationHistory').modal('show');
 
@@ -342,7 +426,7 @@
                 })
                 .fail(function () {
                     $('#btn-mark-all-notification-read').hide();
-                    $('#notification-history-content').html('<div class="text-center text-danger">Gagal memuat riwayat notifikasi.</div>');
+                    $('#notification-history-content').html(rjModal.error('Gagal memuat riwayat notifikasi.'));
                 });
         });
     }
@@ -688,7 +772,7 @@
         }
 
         $.post('{{ route("erm.rawatjalans.notification-mark-read") }}', {
-            _token: '{{ csrf_token() }}',
+            _token: rjCsrf(),
             notification_id: notificationId
         }).done(function (response) {
             updateNotificationBadge(response.unread_count || 0);
@@ -698,7 +782,7 @@
 
     $(document).on('click', '#btn-mark-all-notification-read', function () {
         $.post('{{ route("erm.rawatjalans.notification-mark-all-read") }}', {
-            _token: '{{ csrf_token() }}'
+            _token: rjCsrf()
         }).done(function (response) {
             updateNotificationBadge(response.unread_count || 0);
             loadNotificationHistory();
@@ -706,11 +790,24 @@
     });
 
     $('#btn-queue-calendar').on('click', function() {
-        if (!$('#queue-calendar-month-filter').val()) {
-            $('#queue-calendar-month-filter').val(moment().format('YYYY-MM'));
+        // Start on the month of the page filter and the dokter picked there
+        var filterStart = moment($('#filter_start_date').val(), 'YYYY-MM-DD');
+        $('#queue-calendar-month-filter').val((filterStart.isValid() ? filterStart : moment()).format('YYYY-MM'));
+        var pageDokter = String($('#filter_dokter').val() || '');
+        if ($('#queue-calendar-dokter-filter option[value="' + pageDokter + '"]').length) {
+            $('#queue-calendar-dokter-filter').val(pageDokter);
         }
         $('#modalKalenderAntrian').modal('show');
         loadQueueCalendar();
+    });
+
+    // Click a day: show that date's visits in the table
+    $(document).on('click', '#queue-calendar-content .queue-calendar-day[data-date]', function() {
+        var date = $(this).attr('data-date');
+        if (!date) return;
+        $('#filter_start_date').val(date);
+        $('#filter_end_date').val(date).trigger('change');
+        $('#modalKalenderAntrian').modal('hide');
     });
 
     $('#btn-refresh-queue-calendar').on('click', function() {
@@ -814,14 +911,75 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
         return $('#filter_klinik').val() || '__all__';
     }
 
+    // Patient details for the Pasien column: age (next to No RM), child / birthday / incomplete-data icons, address tooltip
+    function rjEsc(v) {
+        if (!v && v !== 0) return '';
+        return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+    }
+    function rjFlag(icon, title, extraClass) {
+        return '<span class="rj-flag' + (extraClass ? ' ' + extraClass : '') + '" title="' + rjEsc(title) + '"><i class="' + icon + '"></i></span>';
+    }
+    // Solid coloured round icon (white glyph), same look as the member flags
+    function rjColorFlag(icon, title, bg) {
+        return '<span class="rj-flag rj-flag-color" style="background-color:' + bg + ';" title="' + rjEsc(title) + '"><i class="' + icon + '"></i></span>';
+    }
+    function rjPasienInfo(row) {
+        var areaParts = [row.village_name, row.district_name, row.regency_name, row.province_name]
+            .map(function (part) { return (part || '').toString().trim(); });
+        var areaComplete = areaParts.every(function (part) { return part.length > 0; });
+
+        var missing = [];
+        if (!$.trim(row.identity_number || '')) missing.push('Dokumen Identitas');
+        if (!$.trim(row.nama_pasien || '')) missing.push('Nama');
+        if (!$.trim(row.tanggal_lahir || '')) missing.push('Tanggal Lahir');
+        if (!$.trim(row.gender || '')) missing.push('Gender');
+        if (!$.trim(row.alamat || '')) missing.push('Alamat');
+        if (!areaComplete) missing.push('Desa/Kecamatan/Kabupaten/Provinsi');
+        if (!$.trim(row.telepon_pasien || '')) missing.push('No. HP');
+
+        var ageText = '', birthTitle = '', icons = '', childIcon = '';
+        if (row.tanggal_lahir) {
+            var m = (typeof moment !== 'undefined') ? moment(row.tanggal_lahir, ['YYYY-MM-DD', moment.ISO_8601]) : null;
+            if (m && m.isValid()) {
+                var now = moment();
+                var years = now.diff(m, 'years');
+                ageText = years >= 1 ? years + ' th' : Math.max(0, now.diff(m, 'months')) + ' bln';
+                var bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+                birthTitle = 'Lahir ' + m.date() + ' ' + bulan[m.month()] + ' ' + m.year();
+                if (years < 17) childIcon = rjColorFlag('fas fa-baby-carriage', 'Pasien anak (' + ageText + ')', '#ec4899');
+                if (m.month() === now.month() && m.date() === now.date()) icons += '<span class="rawatjalan-patient-birthday-icon" title="Ulang tahun hari ini"><i class="fas fa-birthday-cake"></i></span>';
+            }
+        }
+        // Incomplete data is shown at the pen (red pen + warning icon next to it), not on the RM line
+        var missingText = missing.length ? 'Data pasien belum lengkap: ' + missing.join(', ') : '';
+        var address = areaComplete ? areaParts.join(', ')
+            : ($.trim(row.alamat || '') ? 'Alamat belum lengkap' : 'Alamat belum ditambahkan');
+        return { ageText: ageText, birthTitle: birthTitle, icons: icons, childIcon: childIcon, address: address, missingText: missingText };
+    }
+    // One day in the filter: the date repeats on every row, so the Kunjungan column shows only the time
+    function rjSingleDayFilter() {
+        var a = $('#filter_start_date').val(), b = $('#filter_end_date').val();
+        return !!a && a === b;
+    }
+
     let table = $('#rawatjalan-table').DataTable({
         processing: true,
         serverSide: true,
         scrollX: true,
         scrollCollapse: true,
         autoWidth: false,
-        fixedColumns: {
-            right: 1
+        // Dokumen pinned right only while the table is wide enough to still scroll the rest (not on phones / tablets)
+        fixedColumns: { right: ($('#rawatjalan-table').closest('.card-body').width() || window.innerWidth) >= 900 ? 1 : 0 },
+        language: {
+            processing: 'Memuat…',
+            lengthMenu: 'Tampilkan _MENU_ data',
+            search: 'Cari:',
+            info: '_START_–_END_ dari _TOTAL_ kunjungan',
+            infoEmpty: 'Tidak ada kunjungan',
+            infoFiltered: '(disaring dari _MAX_)',
+            zeroRecords: 'Tidak ada kunjungan yang cocok',
+            emptyTable: 'Belum ada kunjungan pada tanggal ini',
+            paginate: { first: 'Pertama', last: 'Terakhir', next: 'Berikutnya', previous: 'Sebelumnya' }
         },
         pageLength: 50, // Set default rows per page to 50
         ajax: {
@@ -834,7 +992,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                 d.jenis_filter = rjJenisFilter;
             }
         },
-        order: [[4, 'asc'], [0, 'asc']], // Tanggal ASC, Antrian ASC
+        order: [[3, 'asc'], [0, 'asc']], // Kunjungan ASC, Antrian ASC
         columns: [
             { 
                 data: 'antrian', 
@@ -844,9 +1002,12 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                 render: function(data, type, row, meta) {
                     if (isDokter) {
                         return meta.row + 1;
-                    } else {
-                        return data;
                     }
+                    // Visits without a queue number (beli produk, marketplace...) get a quiet dash
+                    if (type === 'display' && !$.trim($('<div>').html(data || '').text())) {
+                        return '<span class="rj-antrian-none" title="Tanpa nomor antrian">–</span>';
+                    }
+                    return data;
                 }
             },
             {
@@ -867,31 +1028,44 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                             var sp = getTxt(row.status_pasien);
                             var sa = getTxt(row.status_akses);
 
+                            // Patient flags: quiet outlined style (name in the tooltip); Red Flag in red.
+                            // Member types (VIP/Familia/Black Card) keep their colour on purpose: read at a glance
+                            function rjFlag(icon, title, extraClass){
+                                return '<span class="rj-flag' + (extraClass ? ' ' + extraClass : '') + '" title="' + title + '"><i class="' + icon + '"></i></span>';
+                            }
+                            function rjMemberFlag(icon, title, bg){
+                                return '<span class="rj-flag rj-flag-color" style="background-color:' + bg + ';" title="' + title + '"><i class="' + icon + '"></i></span>';
+                            }
                             function statusPasienIcon(val){
                                 var v = (val||'').toLowerCase();
-                                if (v.includes('vip')) return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #FFD700; border-radius: 50%;" title="VIP Member"><i class="fas fa-crown text-white" style="font-size: 11px;"></i></span>';
-                                if (v.includes('familia')) return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #32CD32; border-radius: 50%;" title="Familia Member"><i class="fas fa-users text-white" style="font-size: 11px;"></i></span>';
-                                if (v.includes('black')) return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #2F2F2F; border-radius: 50%;" title="Black Card Member"><i class="fas fa-credit-card text-white" style="font-size: 11px;"></i></span>';
-                                if (v.includes('red')) return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #FF0000; border-radius: 50%;" title="Red Flag"><i class="fas fa-exclamation-triangle text-white" style="font-size: 11px;"></i></span>';
+                                if (v.includes('vip')) return rjMemberFlag('fas fa-crown', 'VIP Member', '#FFD700');
+                                if (v.includes('familia')) return rjMemberFlag('fas fa-users', 'Familia Member', '#32CD32');
+                                if (v.includes('black')) return rjMemberFlag('fas fa-credit-card', 'Black Card Member', '#2F2F2F');
+                                if (v.includes('red')) return rjMemberFlag('fas fa-exclamation-triangle', 'Red Flag', '#dc2626');
                                 return '';
                             }
                             function statusAksesIcon(val){
                                 var v = (val||'').toLowerCase();
                                 if (v.includes('akses cepat') || v.includes('akses_cepat') || v.includes('akses-cep')) {
-                                    return '<span class="status-akses-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #007BFF; border-radius: 50%;" title="Akses Cepat"><i class="fas fa-wheelchair text-white" style="font-size: 11px;"></i></span>';
+                                    return rjMemberFlag('fas fa-wheelchair', 'Akses Cepat', '#007bff');
                                 }
                                 return '';
                             }
                             function employeeStatusIcon(employeeId){
                                 if (!employeeId) return '';
-                                return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #10b981; border-radius: 50%;" title="Employee"><i class="fas fa-id-badge text-white" style="font-size: 11px;"></i></span>';
+                                return rjMemberFlag('fas fa-id-badge', 'Karyawan', '#10b981');
                             }
                             function statusReviewIcon(val){
                                 // Only flag patients who have not reviewed yet
                                 if ((val||'').toLowerCase() === 'sudah') return '';
-                                return '<span class="status-pasien-icon d-inline-flex align-items-center justify-content-center" style="width: 20px; height: 20px; background-color: #FF0000; border-radius: 50%;" title="Belum Review"><i class="fas fa-map-marker-alt text-white" style="font-size: 11px;"></i></span>';
+                                return rjMemberFlag('fas fa-map-marker-alt', 'Belum review (Google Maps)', '#f97316');
                             }
-                            var statusBadgesInline = [statusPasienIcon(sp), statusAksesIcon(sa), employeeStatusIcon(row.employee_id), statusReviewIcon(row.status_review)].join('');
+                            // Merchandise the patient received: click opens the Merchandise Pasien list
+                            var merchCount = parseInt(row.merchandise_count || 0, 10);
+                            var merchIcon = merchCount > 0
+                                ? '<a href="#" class="pasien-merch" data-pasien-id="' + rjEsc(row.pasien_id) + '">' + rjMemberFlag('fas fa-shopping-bag', 'Merchandise diterima (' + merchCount + ') - klik untuk melihat', '#1e90ff') + '</a>'
+                                : '';
+                            var statusBadgesInline = [statusPasienIcon(sp), statusAksesIcon(sa), employeeStatusIcon(row.employee_id), statusReviewIcon(row.status_review), merchIcon].join('');
 
                             var patientName = $('<div>').text(data || '').html();
                             var catatanPasien = $.trim(row.catatan_pasien || '');
@@ -901,141 +1075,31 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                                 ? '<span class="rawatjalan-no-rm">' + $('<div>').text(row.no_rm).html() + '</span>'
                                 : '';
                             var newVisitBadgeHtml = parseInt(row.is_first_visit || 0, 10) === 1
-                                ? ' <span class="badge badge-primary blinking ml-1" style="font-size:10px; line-height:1; padding:3px 6px; border-radius:999px; vertical-align:middle;" title="Visit pertama pasien">NEW</span>'
+                                ? ' <span class="rj-new" title="Kunjungan pertama pasien di klinik ini">Baru</span>'
                                 : '';
-                            var notesHtml = (noRmHtml || catatanPasien)
-                                ? '<small class="pasien-notes-preview">' + noRmHtml + newVisitBadgeHtml
-                                    + (noRmHtml && catatanPasien ? ' - ' : '')
-                                    + $('<div>').text(catatanPasien).html() + '</small>'
+                            // Informasi Pasien merged in: "No RM · umur" + icons under the name, address in the name's tooltip
+                            var info = rjPasienInfo(row);
+                            patientLabelHtml = '<span class="rawatjalan-patient-name-text" title="' + rjEsc(info.address) + '">' + patientName + '</span>';
+                            var ageHtml = info.ageText
+                                ? '<span class="rj-age" title="' + rjEsc(info.birthTitle) + '">' + rjEsc(info.ageText) + '</span>'
                                 : '';
-                            var linkHtml = '<div class="d-inline-flex align-items-center font-weight-bold">' + patientLabelHtml + statusBadgesInline + '</div>';
+                            var notesHtml = '<small class="pasien-notes-preview">' + noRmHtml
+                                + (noRmHtml && ageHtml ? ' · ' : '') + ageHtml
+                                + info.icons
+                                + (catatanPasien ? ' - ' + $('<div>').text(catatanPasien).html() : '') + '</small>';
+                            var editTitle = info.missingText ? info.missingText + '. Klik untuk melengkapi.' : 'Edit data pasien';
+                            var editButtonHtml = row.pasien_id
+                                ? '<span class="d-inline-flex align-items-center ml-2">'
+                                    + '<a href="#" class="open-manage-modal rj-edit-link' + (info.missingText ? ' rj-edit-warn' : '') + '" data-id="' + rjEsc(row.pasien_id) + '" title="' + rjEsc(editTitle) + '" aria-label="' + rjEsc(editTitle) + '"><i class="fas fa-pen"></i></a>'
+                                  + '</span>'
+                                : '';
+                            var linkHtml = '<div class="d-flex align-items-start justify-content-between">'
+                                + '<div class="d-inline-flex align-items-center">' + patientLabelHtml + statusBadgesInline + info.childIcon + newVisitBadgeHtml + '</div>'
+                                + editButtonHtml + '</div>';
 
-                            let nameHtml = '<div class="d-flex flex-column">'
-                                           + linkHtml
-                                           + notesHtml
-                                           + '</div>';
-
-                            return nameHtml;
+                            return '<div class="d-flex flex-column">' + linkHtml + notesHtml + '</div>';
                         }
                 },
-            {
-                data: null,
-                name: 'tanggal_lahir',
-                searchable: false,
-                orderable: false,
-                render: function(data, type, row, meta) {
-                    function escapeHtml(unsafe) {
-                        if (!unsafe && unsafe !== 0) return '';
-                        return String(unsafe).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
-                    }
-
-                    function formatBirthDate(value) {
-                        if (!value) {
-                            return '-';
-                        }
-
-                        try {
-                            if (typeof moment !== 'undefined') {
-                                var m = moment(value, ['YYYY-MM-DD', moment.ISO_8601], true);
-                                if (!m.isValid()) {
-                                    m = moment(value);
-                                }
-                                if (m && m.isValid()) {
-                                    return m.format('D MMMM YYYY');
-                                }
-                            }
-                        } catch (e) {}
-
-                        var monthsId = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-                        var parsedDate = null;
-
-                        try {
-                            parsedDate = new Date(value);
-                            if (isNaN(parsedDate.getTime())) {
-                                parsedDate = null;
-                            }
-                        } catch (e) {
-                            parsedDate = null;
-                        }
-
-                        if (!parsedDate) {
-                            return escapeHtml(value);
-                        }
-
-                        return parsedDate.getDate() + ' ' + monthsId[parsedDate.getMonth()] + ' ' + parsedDate.getFullYear();
-                    }
-
-                    var pasienId = row.pasien_id || '';
-                    // Administrative area (desa, kecamatan, kabupaten, provinsi) must be complete
-                    var areaParts = [row.village_name, row.district_name, row.regency_name, row.province_name]
-                        .map(function(part){ return (part || '').toString().trim(); });
-                    var areaComplete = areaParts.every(function(part){ return part.length > 0; });
-
-                    var missingFields = [];
-                    if (!$.trim(row.identity_number || '')) missingFields.push('Dokumen Identitas');
-                    if (!$.trim(row.nama_pasien || '')) missingFields.push('Nama');
-                    if (!$.trim(row.tanggal_lahir || '')) missingFields.push('Tanggal Lahir');
-                    if (!$.trim(row.gender || '')) missingFields.push('Gender');
-                    if (!$.trim(row.alamat || '')) missingFields.push('Alamat');
-                    if (!areaComplete) missingFields.push('Desa/Kecamatan/Kabupaten/Provinsi');
-                    if (!$.trim(row.telepon_pasien || '')) missingFields.push('No. HP');
-
-                    var warningIconHtml = '';
-                    if (missingFields.length > 0) {
-                        var warningTitle = 'Data pasien belum lengkap: ' + missingFields.join(', ');
-                        warningIconHtml = '<span class="text-danger blinking" title="' + escapeHtml(warningTitle) + '"><i class="fas fa-exclamation-triangle"></i></span>';
-                    }
-
-                    var birthText = formatBirthDate(row.tanggal_lahir || '');
-                    var birthIconHtml = '';
-                    var birthdayIconHtml = '';
-
-                    try {
-                        if (row.tanggal_lahir) {
-                            var birth = new Date(row.tanggal_lahir);
-                            if (!isNaN(birth)) {
-                                var today = new Date();
-                                var age = today.getFullYear() - birth.getFullYear();
-                                var monthDiff = today.getMonth() - birth.getMonth();
-                                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) age--;
-                                if (!isNaN(age) && age < 17) {
-                                    birthIconHtml = '<span class="rawatjalan-patient-child-icon" title="Pasien anak"><i class="fas fa-baby-carriage"></i></span>';
-                                }
-                                if (birth.getMonth() === today.getMonth() && birth.getDate() === today.getDate()) {
-                                    birthdayIconHtml = '<span class="rawatjalan-patient-birthday-icon" title="Ulang tahun hari ini"><i class="fas fa-birthday-cake"></i></span>';
-                                }
-                            }
-                        }
-                    } catch(e) {}
-
-                    var birthHtml = '<div class="rawatjalan-patient-birth-row"><span class="rawatjalan-patient-birth-text">' + birthText + '</span>' + birthIconHtml + birthdayIconHtml + warningIconHtml + '</div>';
-                    var addressHtml;
-                    if (areaComplete) {
-                        var alamatText = areaParts.join(', ');
-                        var truncatedAlamat = alamatText;
-                        if (truncatedAlamat.length > 70) {
-                            truncatedAlamat = truncatedAlamat.substring(0, 70).trim() + '...';
-                        }
-                        addressHtml = '<small class="rawatjalan-patient-address" title="' + escapeHtml(alamatText) + '">' + escapeHtml(truncatedAlamat) + '</small>';
-                    } else {
-                        // Typed alamat without a desa is incomplete; no alamat at all is missing
-                        var addressMissingText = $.trim(row.alamat || '') ? 'Alamat belum lengkap' : 'Alamat belum ditambahkan';
-                        addressHtml = '<small class="rawatjalan-patient-address text-danger font-weight-bold">' + addressMissingText + '</small>';
-                    }
-
-                    var editButtonHtml = pasienId
-                        ? '<a href="#" class="open-manage-modal btn btn-xs btn-outline-primary ml-2" data-id="' + escapeHtml(pasienId) + '" title="Edit informasi pasien" style="padding:1px 6px; font-size:10px; line-height:1.4; flex:0 0 auto;"><i class="fas fa-pen"></i></a>'
-                        : '';
-
-                    return '<div class="d-flex flex-column">'
-                        + '<div class="d-flex align-items-start justify-content-between">'
-                        + birthHtml
-                        + editButtonHtml
-                        + '</div>'
-                        + addressHtml
-                        + '</div>';
-                }
-            },
             { 
                 data: 'tanggal', 
                 name: 'tanggal_visitation', 
@@ -1117,7 +1181,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                         }
                     }
 
-                    if (formattedDate) formattedDate = '<strong>' + formattedDate + '</strong>';
+                    if (formattedDate) formattedDate = '<span class="rj-main">' + formattedDate + '</span>';
 
                     var waktu = row.waktu_kunjungan || '';
                     var waktuText = '';
@@ -1140,31 +1204,31 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
 
                     var badgeHtml = [];
 
-                    if (parseInt(row.surat_istirahat_count || 0, 10) > 0) {
-                        badgeHtml.push(
-                            '<span class="badge badge-info mr-1 mb-1" title="Ada surat istirahat">' +
-                            '<i class="fas fa-file-medical mr-1"></i>Istirahat' +
-                            '</span>'
-                        );
-                    }
+                    // Surat istirahat is shown as the green surat icon in the Status column, not repeated here
 
-                    var tanggalPrimaryHtml = '<div>' + formattedDate + (waktuText ? ' - ' + $('<div>').text(waktuText).html() : '') + '</div>';
+                    // One-day filter: only the time (no time → the jenis line moves up as the first line)
+                    var tanggalPrimaryHtml = rjSingleDayFilter()
+                        ? (waktuText ? '<div><span class="rj-main">' + $('<div>').text(waktuText).html() + '</span></div>' : '')
+                        : '<div>' + formattedDate + (waktuText ? ' - ' + $('<div>').text(waktuText).html() : '') + '</div>';
 
                     // Jenis kunjungan as small coloured text under the date (like the dokter's spesialisasi;
                     // colours shared with the jenis filter chips)
                     // One line: "Vaksin - (icon) Belum datang"; the status part only for clinical visits
                     var jenisInfo = RJ_JENIS_KUNJUNGAN[String(row.jenis_kunjungan)];
-                    var statusInfo = rjVisitStatus(row);
+                    // Visit status (Selesai / Tidak datang / Menunggu dokter) is the Status badge now, not repeated here
+                    var statusInfo = null;
                     var jenisStatusParts = [];
                     if (jenisInfo) {
-                        jenisStatusParts.push('<span style="color:' + jenisInfo.color + ';">' + $('<div>').text(jenisInfo.label).html() + '</span>');
+                        jenisStatusParts.push('<span>' + $('<div>').text(jenisInfo.label).html() + '</span>');
                     }
                     if (statusInfo) {
-                        jenisStatusParts.push('<span style="color:' + statusInfo.color + ';"><i class="' + statusInfo.icon + ' mr-1"></i>'
+                        jenisStatusParts.push('<span' + (statusInfo.label === 'Tidak datang' ? ' class="rj-text-warn"' : '') + '><i class="' + statusInfo.icon + ' mr-1"></i>'
                             + $('<div>').text(statusInfo.label).html() + '</span>');
                     }
-                    if (jenisStatusParts.length) {
-                        tanggalPrimaryHtml += '<div class="mt-1"><small class="font-weight-bold">'
+                    if (jenisStatusParts.length && !tanggalPrimaryHtml) {
+                        tanggalPrimaryHtml = '<div><span class="rj-main">' + jenisStatusParts.join('<span class="text-muted mx-1">-</span>') + '</span></div>';
+                    } else if (jenisStatusParts.length) {
+                        tanggalPrimaryHtml += '<div class="mt-1"><small class="rj-sub">'
                             + jenisStatusParts.join('<span class="text-muted mx-1">-</span>') + '</small></div>';
                     }
                     if (badgeHtml.length > 0) {
@@ -1183,7 +1247,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                             spesialisasi_id: row.spesialisasi_id || '',
                             metode_bayar_id: row.metode_bayar_id || ''
                         };
-                            var editTanggalButtonHtml = '<a href="#" class="btn btn-xs btn-outline-primary ml-2 btn-edit-antrian"'
+                            var editTanggalButtonHtml = '<a href="#" class="rj-edit-link ml-2 btn-edit-antrian" aria-label="Edit kunjungan"'
                                 + ' data-visitation-id="' + $('<div>').text(editPayload.visitation_id).html() + '"'
                                 + ' data-no-antrian="' + $('<div>').text(editPayload.no_antrian).html() + '"'
                                 + ' data-waktu-kunjungan="' + $('<div>').text(editPayload.waktu_kunjungan).html() + '"'
@@ -1192,18 +1256,44 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                                 + ' data-dokter-id="' + $('<div>').text(editPayload.dokter_id).html() + '"'
                                 + ' data-spesialisasi-id="' + $('<div>').text(editPayload.spesialisasi_id).html() + '"'
                                 + ' data-metode-bayar-id="' + $('<div>').text(editPayload.metode_bayar_id).html() + '"'
-                                + ' title="Edit kunjungan" style="padding:1px 6px; font-size:10px; line-height:1.4; flex:0 0 auto;"><i class="fas fa-pen"></i></a>';
+                                + ' title="Edit kunjungan"><i class="fas fa-pen"></i></a>';
                         tanggalHtml = '<div class="d-flex align-items-start justify-content-between">'
                             + '<div>' + tanggalPrimaryHtml + '</div>'
                             + editTanggalButtonHtml
                             + '</div>';
                     }
 
-                    // min-width on the content: DataTables widths are only hints and the table squeezes this column
-                    return '<div style="min-width:250px;">' + tanggalHtml + '</div>';
+                    // Klinik logo on the left (name in the tooltip), as on Billing
+                    var logoHtml = row.klinik_logo_url
+                        ? '<img src="' + rjEsc(row.klinik_logo_url) + '" class="rj-kunj-logo" alt="' + rjEsc(row.nama_klinik || '') + '" title="' + rjEsc(row.nama_klinik || '') + '">'
+                        : '<span class="rj-kunj-logo rj-kunj-logo-none" title="' + rjEsc(row.nama_klinik || '') + '"><i class="fas fa-clinic-medical"></i></span>';
+                    return '<div class="rj-kunj">' + logoHtml + '<div class="rj-kunj-body">' + tanggalHtml + '</div></div>';
                 }
             },
-            @if (empty($isDokter))
+            @if (!empty($isDokter))
+            {
+                // Diagnosa (ICD-10) from the dokter's asesmen, Dokter page only: code + name, first two shown, the rest in the tooltip
+                data: 'diagnosa_list',
+                name: 'diagnosa_list',
+                searchable: false,
+                orderable: false,
+                render: function (data, type) {
+                    var list = String(data || '').split('||').map(function (d) { return $.trim(d); }).filter(Boolean);
+                    if (type !== 'display') return list.join(', ');
+                    if (!list.length) return '<span class="rj-sub">–</span>';
+                    var line = function (d, i) {
+                        var m = d.match(/^([A-Z][0-9][0-9A-Z.]*)\s*-\s*(.*)$/);
+                        var code = m ? m[1] : '', name = m ? m[2] : d;
+                        return '<div class="rj-dx' + (i ? ' mt-1' : '') + '">'
+                            + (code ? '<span class="rj-dx-code">' + rjEsc(code) + '</span>' : '')
+                            + '<span class="rj-dx-name' + (i ? ' rj-sub' : '') + '">' + rjEsc(name) + '</span></div>';
+                    };
+                    var shown = list.slice(0, 2).map(line).join('');
+                    var more = list.length > 2 ? '<small class="rj-sub">+' + (list.length - 2) + ' lainnya</small>' : '';
+                    return '<div title="' + rjEsc(list.join('\n')) + '">' + shown + more + '</div>';
+                }
+            },
+            @else
             {
                 data: 'dokter_nama',
                 name: 'dokter_nama',
@@ -1223,13 +1313,17 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                     var spesHtml = '';
                     if (spes) {
                         var spesEsc = (''+spes).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-                        spesHtml = '<div class="mt-1"><small class="font-weight-bold ' + textClass + '">' + spesEsc + '</small></div>';
+                        spesHtml = '<div class="mt-1"><small class="rj-sub">' + spesEsc + '</small></div>';
                     }
-                    return '<div><strong>' + nama + '</strong>' + spesHtml + '</div>';
+                    // Name without the degrees ("dr. Wahyu Aji Wibowo"); the full name stays in the tooltip
+                    var namaFull = $('<div>').text(nama).html();
+                    var namaShort = $('<div>').text(String(nama).split(',')[0]).html();
+                    return '<div><span class="rj-main" title="' + namaFull + '">' + namaShort + '</span>' + spesHtml + '</div>';
                 }
             },
             @endif
             {
+                // Bayar / Referral in one column (every role, Dokter included): metode bayar on top, referral as a small line under it (each with its pen)
                 data: 'metode_bayar',
                 name: 'metode_bayar',
                 searchable: false,
@@ -1238,77 +1332,43 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                     var metode = data || '';
                     var metodeId = row.metode_bayar_id || '';
                     var visitationId = row.id || '';
+                    var metodeHtml = (!metode || metode === '-')
+                        ? '<span class="rj-main">-</span>'
+                        : '<span class="rj-main">' + rjEsc(metode) + '</span>';
+                    var metodePen = (!metode || metode === '-') ? '' :
+                        '<a href="#" class="metode-bayar-btn rj-edit-link ml-2" data-metode="' + rjEsc(metode) + '" data-metode-id="' + rjEsc(metodeId) + '" data-visitation-id="' + rjEsc(visitationId) + '" title="Edit metode bayar" aria-label="Edit metode bayar"><i class="fas fa-pen"></i></a>';
 
-                    if (!metode || metode === '-') {
-                        return '-';
-                    }
-
-                    var metodeText = $('<div>').text(metode).html();
-                    var metodeAttr = ('' + metode).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-                    return '<div class="d-flex flex-column">'
-                        + '<span class="d-inline-flex align-items-center">'
-                        + '<span class="font-weight-bold">' + metodeText + '</span>'
-                        + '</span>'
-                        + '<a href="#" class="small metode-bayar-btn mt-1" data-metode="' + metodeAttr + '" data-metode-id="' + metodeId + '" data-visitation-id="' + visitationId + '" style="text-decoration:none;">Edit metode bayar</a>'
-                    + '</div>';
-                }
-            },
-            {
-                data: 'referral_display',
-                name: 'referral_type',
-                searchable: false,
-                orderable: false,
-                render: function(data, type, row, meta) {
-                    var referralDisplay = data || 'Walk-in';
+                    var $ref = $('<div>').html(row.referral_display || '');
+                    var refType = $.trim($ref.find('.rj-main').text()) || 'Walk-in';
+                    var refDetail = $.trim($ref.find('.rj-sub').text());
                     var referralType = row.referral_type || 'walk_in';
-                    var referralDetail = row.referral_detail || '';
-                    var visitationId = row.id || '';
                     var referralableId = row.referralable_id || '';
-                    var referralPatientName = row.referral_patient_name || '';
-                    var referralEmployeeName = row.referral_employee_name || '';
-                    var referralDokterName = row.referral_dokter_name || '';
-                    var referralEventName = row.referral_event_name || '';
-
                     var referralSelectedText = '';
-                    if (referralType === 'pasien' && referralPatientName && referralableId) {
-                        referralSelectedText = referralPatientName + ' (RM: ' + referralableId + ')';
-                    } else if (referralType === 'employee' && referralEmployeeName) {
-                        referralSelectedText = referralEmployeeName;
-                    } else if (referralType === 'dokter' && referralDokterName) {
-                        referralSelectedText = referralDokterName;
-                    } else if (referralType === 'event' && referralEventName) {
-                        referralSelectedText = referralEventName;
+                    if (referralType === 'pasien' && row.referral_patient_name && referralableId) {
+                        referralSelectedText = row.referral_patient_name + ' (RM: ' + referralableId + ')';
+                    } else if (referralType === 'employee' && row.referral_employee_name) {
+                        referralSelectedText = row.referral_employee_name;
+                    } else if (referralType === 'dokter' && row.referral_dokter_name) {
+                        referralSelectedText = row.referral_dokter_name;
+                    } else if (referralType === 'event' && row.referral_event_name) {
+                        referralSelectedText = row.referral_event_name;
                     }
+                    var refPen = '<a href="#" class="edit-referral-link rj-edit-link ml-2" title="Edit referral" aria-label="Edit referral"'
+                        + ' data-visitation-id="' + rjEsc(visitationId) + '" data-referral-type="' + rjEsc(referralType) + '"'
+                        + ' data-referral-detail="' + rjEsc(row.referral_detail || '') + '" data-referralable-id="' + rjEsc(referralableId) + '"'
+                        + ' data-referral-selected-text="' + rjEsc(referralSelectedText) + '"><i class="fas fa-pen"></i></a>';
 
-                    return '<div class="d-flex flex-column">'
-                        + '<div>' + referralDisplay + '</div>'
-                        + '<a href="#" class="small edit-referral-link mt-1" data-visitation-id="' + $('<div>').text(visitationId).html() + '" data-referral-type="' + $('<div>').text(referralType).html() + '" data-referral-detail="' + $('<div>').text(referralDetail).html() + '" data-referralable-id="' + $('<div>').text(referralableId).html() + '" data-referral-selected-text="' + $('<div>').text(referralSelectedText).html() + '">Edit referral</a>'
-                        + '</div>';
+                    return '<div class="d-flex align-items-start justify-content-between">' + metodeHtml + metodePen + '</div>'
+                        + '<div class="d-flex align-items-start justify-content-between mt-1">'
+                        + '<small class="rj-sub" title="Referral">' + rjEsc(refType) + (refDetail ? ' · ' + rjEsc(refDetail) : '') + '</small>'
+                        + refPen + '</div>';
                 }
             },
             { data: 'dokumen', name: 'dokumen', searchable: false, orderable: false },
         ],
+        // No fixed widths: every column is as wide as its content (text stays on one line),
+        // so the table slides sideways only when a row really has long information
         columnDefs: [
-            @if (!empty($isDokter))
-            { targets: 0, width: "60px" },   // # (No)
-            { targets: 1, width: "180px" },  // Status (isi kunjungan)
-            { targets: 2, width: "280px" },  // Nama Pasien
-            { targets: 3, width: "260px", className: "rawatjalan-col-informasi" },  // Informasi Pasien
-            { targets: 4, width: "280px" },  // Tanggal Kunjungan
-            { targets: 5, width: "150px" },  // Metode Bayar
-            { targets: 6, width: "220px", className: "rawatjalan-col-referral" },  // Referral
-            { targets: 7, width: "320px" },  // Dokumen
-            @else
-            { targets: 0, width: "80px" },   // # (Antrian)
-            { targets: 1, width: "180px" },  // Status (isi kunjungan)
-            { targets: 2, width: "270px" },  // Nama Pasien
-            { targets: 3, width: "260px", className: "rawatjalan-col-informasi" },  // Informasi Pasien
-            { targets: 4, width: "260px" },  // Tanggal
-            { targets: 5, width: "220px" },  // Dokter
-            { targets: 6, width: "150px" },  // Metode Bayar
-            { targets: 7, width: "220px", className: "rawatjalan-col-referral" },  // Referral
-            { targets: 8, width: "320px" },  // Dokumen
-            @endif
         ],
         createdRow: function(row, data, dataIndex) {
     // Status colour only on the patient name (rawatjalans.css); the Status column shows the stage itself
@@ -1347,6 +1407,10 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
             // Empty types are hidden; Semua always stays
             $(this).toggleClass('is-empty', count === 0 && String($(this).data('jenis-filter')) !== '');
         });
+        // "Klinis" repeats a single clinical chip when only one clinical type has visits (e.g. all Konsultasi)
+        var klinisCount = parseInt(counts.klinis || 0, 10);
+        var sameAsOne = ['1', '7', '8', '9'].some(function (key) { return klinisCount > 0 && parseInt(counts[key] || 0, 10) === klinisCount; });
+        $('#rj-jenis-chips .rj-jenis-chip[data-jenis-filter="klinis"]').toggleClass('is-empty', klinisCount === 0 || sameAsOne);
     });
 
     $('#rj-jenis-chips').on('click', '.rj-jenis-chip', function () {
@@ -1395,6 +1459,20 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
     });
 
     queueRawatJalanTableLayoutSync();
+
+    // Status badges arrive after the draw and change column widths: re-align the header then
+    $(document).on('alur:filled', function () { if ($('#rawatjalan-table').is(':visible')) queueRawatJalanTableLayoutSync(); });
+
+    // Header follows the body when cell content changes size after the draw (Alur badges fill in later)
+    if (window.ResizeObserver) {
+        var rjLayoutTimer = null;
+        new ResizeObserver(function () {
+            clearTimeout(rjLayoutTimer);
+            rjLayoutTimer = setTimeout(function () {
+                if ($('#rawatjalan-table').is(':visible')) table.columns.adjust();
+            }, 120);
+        }).observe(table.table().node());
+    }
 
     // Prevent DataTables from showing blocking alert on AJAX errors; we'll handle errors gracefully
     $.fn.dataTable.ext.errMode = 'none';
@@ -1458,14 +1536,23 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
     // Dokter filter follows the Klinik filter (dokter klinik mapping). Bound before the reload handler below,
     // so a dokter that is not in the chosen klinik is cleared before the table reloads.
     var $filterDokter = $('#filter_dokter');
-    var filterDokterAll = $filterDokter.find('option').clone();
+    var filterDokterAll = $filterDokter.children().clone(); // "Semua Dokter" + one optgroup per spesialisasi
     function filterDokterByKlinik() {
         var klinikId = String($('#filter_klinik').val() || '');
         var current = String($filterDokter.val() || '');
-        $filterDokter.empty().append(filterDokterAll.filter(function () {
+        var inKlinik = function () {
             var kliniks = ',' + String($(this).attr('data-kliniks') || '') + ',';
-            return !this.value || !klinikId || kliniks.indexOf(',' + klinikId + ',') !== -1;
-        }).clone());
+            return !klinikId || kliniks.indexOf(',' + klinikId + ',') !== -1;
+        };
+        $filterDokter.empty();
+        filterDokterAll.each(function () {
+            var $node = $(this).clone();
+            if ($node.is('optgroup')) {
+                $node.children('option').filter(function () { return !inKlinik.call(this); }).remove();
+                if (!$node.children('option').length) return; // spesialisasi without a dokter in this klinik
+            }
+            $filterDokter.append($node);
+        });
         $filterDokter.val(current && $filterDokter.find('option[value="' + current + '"]').length ? current : '').trigger('change.select2');
     }
     $('#filter_klinik').on('change', filterDokterByKlinik);
@@ -1488,7 +1575,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
             // If user clicked the 'rujuk' stat, fetch rujuk list and show rujuk modal only
             if (status === 'rujuk') {
                 $('#modalRujukList').modal('show');
-                $('#rujuk-list-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat data...</div>');
+                $('#rujuk-list-content').html(rjModal.loading());
                 $.ajax({
                     url: '{{ route("erm.rawatjalans.rujuks") }}',
                     method: 'GET',
@@ -1500,26 +1587,29 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                     },
                     success: function(res2) {
                         if (res2.data && res2.data.length > 0) {
-                            let html = '<table class="table table-bordered"><thead><tr><th>Waktu</th><th>Nama Pasien</th><th>Dokter Pengirim</th><th>Dokter Tujuan</th><th>Jenis</th><th>Penunjang</th><th>Surat</th><th>Keterangan</th></tr></thead><tbody>';
+                            const suratTemplate = '{{ route("erm.rujuk.surat", ["id" => "__ID__"]) }}';
+                            let html = '<div class="table-responsive"><table class="table table-sm rj-modal-table mb-0"><thead><tr><th>Waktu</th><th>Pasien</th><th>Dari &rarr; Tujuan</th><th>Jenis</th><th>Keterangan</th><th></th></tr></thead><tbody>';
                             res2.data.forEach(function(item) {
-                                let waktu = new Date(item.created_at).toLocaleString();
-                                let pasien = item.pasien ? item.pasien.nama : '-';
-                                let dokterPengirim = item.dokter_pengirim_id && item.dokter_pengirim ? item.dokter_pengirim.user.name : '-';
-                                let dokterTujuan = item.dokter_tujuan_id && item.dokter_tujuan ? item.dokter_tujuan.user.name : '-';
-                                // Build surat link/button (opens printable page in new tab) using named route template to avoid prefix issues
-                                const suratTemplate = '{{ route("erm.rujuk.surat", ["id" => "__ID__"]) }}';
+                                const pasien = item.pasien ? item.pasien.nama : '-';
+                                const dari = item.dokter_pengirim && item.dokter_pengirim.user ? rjModal.dokter(item.dokter_pengirim.user.name) : '-';
+                                const ke = item.dokter_tujuan && item.dokter_tujuan.user ? rjModal.dokter(item.dokter_tujuan.user.name) : '-';
+                                const ket = [item.penunjang, item.keterangan].filter(Boolean).map(rjModal.esc).join(' &middot; ') || '-';
                                 const suratUrl = suratTemplate.replace('__ID__', item.id);
-                                const suratBtn = `<a href="${suratUrl}" target="_blank" class="btn btn-sm btn-secondary" title="Cetak Surat"><i class='fas fa-file-pdf'></i> Surat</a>`;
-                                html += `<tr><td>${waktu}</td><td>${pasien}</td><td>${dokterPengirim}</td><td>${dokterTujuan}</td><td>${item.jenis_permintaan}</td><td>${item.penunjang || '-'}</td><td>${suratBtn}</td><td>${item.keterangan || '-'}</td></tr>`;
+                                html += '<tr><td class="text-nowrap">' + rjModal.waktu(item.created_at) + '</td>'
+                                    + '<td class="rj-strong">' + rjModal.esc(pasien) + '</td>'
+                                    + '<td class="text-nowrap">' + dari + ' &rarr; ' + ke + '</td>'
+                                    + '<td>' + rjModal.esc(item.jenis_permintaan || '-') + '</td>'
+                                    + '<td class="rj-muted">' + ket + '</td>'
+                                    + '<td class="text-right"><a href="' + suratUrl + '" target="_blank" class="btn btn-sm btn-outline-secondary" title="Cetak surat"><i class="fas fa-file-pdf mr-1"></i>Surat</a></td></tr>';
                             });
-                            html += '</tbody></table>';
+                            html += '</tbody></table></div>';
                             $('#rujuk-list-content').html(html);
                         } else {
-                            $('#rujuk-list-content').html('<div class="text-center">Tidak ada data rujuk/konsultasi.</div>');
+                            $('#rujuk-list-content').html(rjModal.empty('fas fa-share-square', 'Tidak ada rujuk / konsultasi pada filter ini.'));
                         }
                     },
                     error: function() {
-                        $('#rujuk-list-content').html('<div class="text-danger text-center">Gagal memuat data rujuk.</div>');
+                        $('#rujuk-list-content').html(rjModal.error('Gagal memuat data rujuk.'));
                     }
                 });
                 return;
@@ -1527,8 +1617,9 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
 
             // Lab permintaan modal
             if (status === 'lab_permintaan') {
+                $('#modalLabPermintaanList-sub').text('Pemeriksaan lab yang diminta dokter');
                 $('#modalLabPermintaanList').modal('show');
-                $('#lab-permintaan-list-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat data...</div>');
+                $('#lab-permintaan-list-content').html(rjModal.loading());
                 $.ajax({
                     url: '{{ route("erm.rawatjalans.labpermintaan") }}',
                     method: 'GET',
@@ -1540,59 +1631,31 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                     },
                     success: function(res3) {
                         if (res3.data && res3.data.length) {
-                            let html = '<table class="table table-bordered table-sm"><thead><tr>' +
-                                       '<th>Waktu Diminta</th><th>Pasien</th><th>Pemeriksaan</th><th>Status</th><th>Diproses</th><th>Selesai</th><th>Durasi Proses</th>' +
-                                       '</tr></thead><tbody>';
-                            res3.data.forEach(function(item){
-                                (item.lab_tests || []).forEach(function(t, idx){
-                                    const s = (t.status || '-');
-                                    const badgeClass = s === 'completed' ? 'badge-success' : (s === 'requested' ? 'badge-info' : 'badge-light text-dark');
-                                    const processedAt = t.processed_at || '-';
-                                    const completedAt = t.completed_at || '-';
-
-                                    // Recompute duration simply: completed - processed
-                                    let dur = '-';
-                                    if (processedAt !== '-' && completedAt !== '-') {
-                                        // Parse timestamps (YYYY-MM-DD HH:MM:SS)
-                                        const p = new Date(processedAt.replace(' ', 'T'));
-                                        const c = new Date(completedAt.replace(' ', 'T'));
-                                        if (!isNaN(p.getTime()) && !isNaN(c.getTime()) && c.getTime() >= p.getTime()) {
-                                            const diffSec = Math.floor((c.getTime() - p.getTime()) / 1000);
-                                            const m = Math.floor(diffSec / 60);
-                                            const sRemain = diffSec % 60;
-                                            dur = m > 0 ? (m + 'm' + (sRemain ? ' ' + sRemain + 's' : '')) : (sRemain + 's');
-                                        } else {
-                                            dur = '0s';
-                                        }
-                                    }
-
-                                    html += '<tr>' +
-                                        '<td>' + (idx === 0 ? (item.created_at || '-') : '') + '</td>' +
-                                        '<td>' + (idx === 0 ? (item.pasien || '-') : '') + '</td>' +
-                                        '<td>' + t.name + '</td>' +
-                                        '<td><span class="badge ' + badgeClass + '">' + s + '</span></td>' +
-                                        '<td>' + processedAt + '</td>' +
-                                        '<td>' + completedAt + '</td>' +
-                                        '<td>' + dur + '</td>' +
-                                    '</tr>';
-                                });
-                            });
-                            html += '</tbody></table>';
-                            $('#lab-permintaan-list-content').html(html);
+                            $('#modalLabPermintaanList-sub').text(res3.data.length + ' permintaan pada filter tanggal ini');
+                            $('#lab-permintaan-list-content').html(rjRenderLabList((res3.data || []).map(function (g) {
+                                return { pasien: g.pasien, diminta: g.created_at, tests: (g.lab_tests || []).map(function (t) {
+                                    return { name: t.name, status: t.status, processed_at: t.processed_at, completed_at: t.completed_at, durasi: rjLabDurasi(t.processed_at, t.completed_at) };
+                                }) };
+                            })));
                         } else {
-                            $('#lab-permintaan-list-content').html('<div class="text-center">Tidak ada permintaan lab.</div>');
+                            $('#lab-permintaan-list-content').html(rjModal.empty('fas fa-vials', 'Tidak ada permintaan lab pada filter ini.'));
                         }
                     },
                     error: function() {
-                        $('#lab-permintaan-list-content').html('<div class="text-danger text-center">Gagal memuat data permintaan lab.</div>');
+                        $('#lab-permintaan-list-content').html(rjModal.error('Gagal memuat data permintaan lab.'));
                     }
                 });
                 return;
             }
 
             // otherwise show visitation list modal and fetch by status
+            if (status === 'dibatalkan') {
+                rjModal.identity('modalVisitationList', 'batal', 'fas fa-ban', 'Kunjungan Dibatalkan', 'Pulihkan bila terbatal tidak sengaja');
+            } else {
+                rjModal.identity('modalVisitationList', 'jadwal', 'fas fa-users', 'Daftar Pasien', '');
+            }
             $('#modalVisitationList').modal('show');
-            $('#visitation-list-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat data...</div>');
+            $('#visitation-list-content').html(rjModal.loading());
             $.ajax({
                 url: '{{ url("erm/rawatjalans/list-by-status") }}',
                 method: 'GET',
@@ -1605,29 +1668,30 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                 },
                 success: function(res) {
                     if (res.data && res.data.length > 0) {
-                        let html = '<table class="table table-bordered"><thead><tr><th>Nama Pasien</th><th>Dokter</th><th>Tanggal</th><th>No Antrian</th>';
+                        let html = '<div class="table-responsive"><table class="table table-sm rj-modal-table mb-0"><thead><tr><th>Pasien</th><th>Dokter</th><th>Tanggal</th><th>Antrian</th>';
                         if (status === 'dibatalkan') {
-                            html += '<th>Aksi</th>';
+                            html += '<th></th>';
                         }
                         html += '</tr></thead><tbody>';
                         res.data.forEach(function(item) {
-                            html += `<tr><td>${item.pasien_nama}</td><td>${item.dokter_nama}</td><td>${item.tanggal_visitation}</td><td>${item.no_antrian ?? '-'}</td>`;
+                            html += '<tr><td class="rj-strong">' + rjModal.esc(item.pasien_nama) + '</td><td>' + rjModal.dokter(item.dokter_nama) + '</td>'
+                                + '<td class="text-nowrap">' + rjModal.tanggal(item.tanggal_visitation) + '</td><td>' + rjModal.esc(item.no_antrian ?? '-') + '</td>';
                             if (status === 'dibatalkan') {
-                                html += `<td>
-                                    <button class="btn btn-sm btn-success restore-status-btn" data-id="${item.id}">Pulihkan</button>
-                                    <button class="btn btn-sm btn-danger force-delete-btn ml-1" data-id="${item.id}">Hapus Permanen</button>
-                                </td>`;
+                                html += '<td class="text-right text-nowrap">'
+                                    + '<button class="btn btn-sm btn-outline-primary restore-status-btn" data-id="' + rjModal.esc(item.id) + '"><i class="fas fa-undo mr-1"></i>Pulihkan</button>'
+                                    + '<button class="btn btn-sm btn-outline-danger force-delete-btn ml-2" data-id="' + rjModal.esc(item.id) + '" title="Hapus permanen"><i class="fas fa-trash-alt"></i></button>'
+                                    + '</td>';
                             }
                             html += '</tr>';
                         });
-                        html += '</tbody></table>';
+                        html += '</tbody></table></div>';
                         $('#visitation-list-content').html(html);
                     } else {
-                        $('#visitation-list-content').html('<div class="text-center">Tidak ada data kunjungan.</div>');
+                        $('#visitation-list-content').html(rjModal.empty(status === 'dibatalkan' ? 'fas fa-ban' : 'fas fa-users', status === 'dibatalkan' ? 'Tidak ada kunjungan yang dibatalkan pada filter ini.' : 'Tidak ada data kunjungan.'));
                     }
                 },
                 error: function() {
-                    $('#visitation-list-content').html('<div class="text-danger text-center">Gagal memuat data.</div>');
+                    $('#visitation-list-content').html(rjModal.error('Gagal memuat data.'));
                 }
             });
 
@@ -1640,18 +1704,18 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                     url: '{{ url("erm/rawatjalans/restore-status") }}',
                     method: 'POST',
                     data: {
-                        _token: '{{ csrf_token() }}',
+                        _token: rjCsrf(),
                         visitation_id: visitationId
                     },
                     success: function(res) {
-                        btn.removeClass('btn-success').addClass('btn-secondary').text('Berhasil');
+                        btn.text('Dipulihkan');
                         setTimeout(function(){
                             $('#modalVisitationList').modal('hide');
                             $('.stat-card-clickable[data-status="dibatalkan"]').click(); // refresh dibatalkan list
                         }, 1000);
                     },
                     error: function() {
-                        btn.prop('disabled', false).text('Pulihkan');
+                        btn.prop('disabled', false).html('<i class="fas fa-undo mr-1"></i>Pulihkan');
                         alert('Gagal memulihkan status');
                     }
                 });
@@ -1662,28 +1726,28 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                 var visitationId = $(this).data('id');
                 var btn = $(this);
                 if (!confirm('Hapus permanen kunjungan ini? Tindakan ini tidak dapat dibatalkan.')) return;
-                btn.prop('disabled', true).text('Menghapus...');
+                btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span>');
                 $.ajax({
                     url: '{{ route("erm.rawatjalans.forceDestroy") }}',
                     method: 'POST',
                     data: {
-                        _token: '{{ csrf_token() }}',
+                        _token: rjCsrf(),
                         visitation_id: visitationId
                     },
                     success: function(res) {
                         if (res.success) {
-                            btn.removeClass('btn-danger').addClass('btn-secondary').text('Dihapus');
+                            btn.text('Dihapus');
                             setTimeout(function(){
                                 $('#modalVisitationList').modal('hide');
                                 $('.stat-card-clickable[data-status="dibatalkan"]').click();
                             }, 800);
                         } else {
-                            btn.prop('disabled', false).text('Hapus Permanen');
+                            btn.prop('disabled', false).html('<i class="fas fa-trash-alt"></i>');
                             alert(res.message || 'Gagal menghapus kunjungan');
                         }
                     },
                     error: function(xhr) {
-                        btn.prop('disabled', false).text('Hapus Permanen');
+                        btn.prop('disabled', false).html('<i class="fas fa-trash-alt"></i>');
                         alert('Gagal menghapus kunjungan');
                     }
                 });
@@ -1750,36 +1814,21 @@ $(document).on('click','.lab-icon', function(e){
     const visitationId = $(this).data('visitation-id');
     if(!visitationId) return;
     ensureRawatJalanCommonModalsLoaded().done(function(){
+        $('#modalLabPermintaanList-sub').text('Pemeriksaan lab untuk kunjungan ini');
         $('#modalLabPermintaanList').modal('show');
-        $('#lab-permintaan-list-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat data...</div>');
+        $('#lab-permintaan-list-content').html(rjModal.loading());
         const labVisitationUrlTemplate = '{{ route('erm.rawatjalans.labpermintaan.visitation',['visitationId'=>'__VID__']) }}';
         const labVisitationUrl = labVisitationUrlTemplate.replace('__VID__', visitationId);
-        console.log('Fetching lab permintaan visitation', visitationId, labVisitationUrl);
         $.get(labVisitationUrl, function(res){
-            console.log('Lab permintaan response', res);
             if(res.data && res.data.length){
-                let html = '<table class="table table-bordered table-sm"><thead><tr><th>Pemeriksaan</th><th>Status</th><th>Requested</th><th>Diproses</th><th>Selesai</th><th>Durasi Proses</th></tr></thead><tbody>';
-                res.data.forEach(function(t){
-                    const s = t.status || '-';
-                    const badgeClass = s === 'completed' ? 'badge-success' : (s === 'requested' ? 'badge-info' : (s==='processed'?'badge-warning':'badge-light text-dark'));
-                    html += '<tr>' +
-                        '<td>'+ (t.lab_test || '-') +'</td>' +
-                        '<td><span class="badge '+badgeClass+'">'+s+'</span></td>' +
-                        '<td>'+ (t.requested_at || '-') +'</td>' +
-                        '<td>'+ (t.processed_at || '-') +'</td>' +
-                        '<td>'+ (t.completed_at || '-') +'</td>' +
-                        '<td>'+ (t.process_time_human || '-') +'</td>' +
-                    '</tr>';
-                });
-                html += '</tbody></table>';
-                $('#lab-permintaan-list-content').html(html);
+                $('#lab-permintaan-list-content').html(rjRenderLabList([{ pasien: null, diminta: (res.data[0] || {}).requested_at, tests: res.data.map(function (t) {
+                    return { name: t.lab_test, status: t.status, processed_at: t.processed_at, completed_at: t.completed_at, durasi: t.process_time_human };
+                }) }]));
             } else {
-                const vid = (res.meta && res.meta.visitation_id) ? res.meta.visitation_id : visitationId;
-                $('#lab-permintaan-list-content').html('<div class="text-center">Tidak ada permintaan lab untuk visitation ID '+vid+'.</div>');
-                console.warn('No lab permintaan found for visitation', vid, res);
+                $('#lab-permintaan-list-content').html(rjModal.empty('fas fa-vials', 'Belum ada permintaan lab untuk kunjungan ini.'));
             }
         }).fail(function(){
-            $('#lab-permintaan-list-content').html('<div class="text-center text-danger">Gagal memuat data.</div>');
+            $('#lab-permintaan-list-content').html(rjModal.error('Gagal memuat data permintaan lab.'));
             console.error('Failed to fetch lab permintaan visitation', visitationId);
         });
     });
@@ -1827,7 +1876,7 @@ function batalkanKunjungan(visitationId, btn) {
                 url: '/erm/rawatjalans/batalkan',
                 method: 'POST',
                 data: {
-                    _token: '{{ csrf_token() }}',
+                    _token: rjCsrf(),
                     visitation_id: visitationId
                 },
                 success: function(res) {
@@ -1867,6 +1916,9 @@ var editAntrianDokterSpesialisasis = {};
 function renderEditAntrianSpesialisasi(selectedSpesialisasiId) {
     var options = editAntrianDokterSpesialisasis[$('#edit-antrian-dokter').val()] || [];
     var $select = $('#edit-antrian-spesialisasi').empty();
+    // One spesialisasi = plain text under Dokter; a dropdown only when there is a real choice
+    $('#edit-antrian-spesialisasi-group').toggleClass('d-none', options.length < 2);
+    $('#edit-antrian-spesialisasi-text').text(options.length === 1 ? options[0].nama : '');
 
     if (!options.length) {
         $select.append('<option value="">' + ($('#edit-antrian-dokter').val() ? '-' : 'Pilih dokter dulu') + '</option>').prop('disabled', true);
@@ -2039,11 +2091,17 @@ function reloadRawatJalanTable(preservePaging) {
     dataTable.ajax.reload(null, preservePaging === undefined ? false : preservePaging);
 }
 
+// Warm up in idle time after the page settles, so the first click on a pen opens at once
+$(window).on('load', function () {
+    setTimeout(function () {
+        ensureRawatJalanCommonModalsLoaded();
+        manageAreaItems('/get-provinces');
+    }, 1500);
+});
+
 function ensureRawatJalanCommonModalsLoaded() {
     if (
         $('#modalManagePasien').length &&
-        $('#modalEditStatusAkses').length &&
-        $('#modalEditStatusReview').length &&
         $('#modalKonfirmasi').length &&
         $('#modalLabPermintaanList').length &&
         $('#modalRujukList').length &&
@@ -2064,7 +2122,7 @@ function ensureRawatJalanCommonModalsLoaded() {
 
     __rawatjalanCommonModalsLoading = $.get(__rawatjalanCommonModalsUrl)
         .done(function (html) {
-            $('#modalManagePasien, #modalEditStatusAkses, #modalEditStatusReview, #modalKonfirmasi, #modalLabPermintaanList, #modalRujukList, #modalVisitationList, #modalNotificationHistory, #modalPasienMerch, #modalMerchandiseStockOut, #modalMetodeBayar, #modalReferral, #modalEditAntrian').remove();
+            $('#modalManagePasien, #modalKonfirmasi, #modalLabPermintaanList, #modalRujukList, #modalVisitationList, #modalNotificationHistory, #modalPasienMerch, #modalMerchandiseStockOut, #modalMetodeBayar, #modalReferral, #modalEditAntrian').remove();
             $('body').append(html);
         })
         .always(function () {
@@ -2100,7 +2158,7 @@ $(document).on('click', '.rawatjalan-visit-history-link', function(e) {
     }
 
     ensureRawatJalanCommonModalsLoaded().done(function () {
-        $('#modalVisitationListTitle').text('Riwayat Kunjungan - ' + pasienNama);
+        rjModal.identity('modalVisitationList', 'pasien', 'fas fa-history', 'Riwayat Kunjungan', pasienNama);
         $('#modalVisitationList').modal('show');
         $('#visitation-list-content').html('<div class="text-center"><span class="spinner-border"></span> Memuat riwayat kunjungan...</div>');
 
@@ -2273,7 +2331,7 @@ $(document).on('submit', '#form-edit-antrian', function(e){
         url: '/erm/rawatjalans/edit-antrian',
         method: 'POST',
         data: {
-            _token: '{{ csrf_token() }}',
+            _token: rjCsrf(),
             visitation_id: visitationId,
             tanggal_visitation: tanggalKunjungan,
             klinik_id: klinikId,
@@ -2494,12 +2552,12 @@ $(document).on('click', '#btn-simpan-screening', function() {
     // Determine URL and method based on edit mode
     let url = '{{ route("erm.screening.batuk.store") }}';
     let method = 'POST';
-    let additionalData = '&_token={{ csrf_token() }}';
+    let additionalData = '&_token=' + encodeURIComponent(rjCsrf());
     
     if (editMode && screeningId) {
         url = '{{ url("erm/screening/batuk/update") }}/' + screeningId;
         method = 'PUT';
-        additionalData = '&_token={{ csrf_token() }}&_method=PUT';
+        additionalData = '&_token=' + encodeURIComponent(rjCsrf()) + '&_method=PUT';
     }
     
     // Save or update screening data via AJAX
@@ -2608,12 +2666,12 @@ $(document).on('click', '#btn-simpan-screening-vaksin', function() {
 
     let url = '{{ route("erm.screening.vaksin.store") }}';
     let method = 'POST';
-    let additionalData = '&_token={{ csrf_token() }}';
+    let additionalData = '&_token=' + encodeURIComponent(rjCsrf());
 
     if (editMode && screeningId) {
         url = '{{ url("erm/screening/vaksin/update") }}/' + screeningId;
         method = 'PUT';
-        additionalData = '&_token={{ csrf_token() }}&_method=PUT';
+        additionalData = '&_token=' + encodeURIComponent(rjCsrf()) + '&_method=PUT';
     }
 
     $.ajax({
@@ -2819,18 +2877,30 @@ function openManageModal(pasienId){
         return;
     }
     if (!pasienId) return;
-    $('#modalManagePasien').data('pasien-id', pasienId);
+    var $modal = $('#modalManagePasien');
+    // Open right away (feels instant); the form fills in when the data is back
+    var token = String(pasienId) + ':' + Date.now();
+    $modal.data('pasien-id', pasienId).data('load-token', token).data('original', null);
     initManageAreaSelect2();
+    $('#managePasienForm')[0].reset();
+    setManageGender('Laki-laki');
+    $('#managePasienNama').text('Memuat data pasien...');
+    $('#managePasienId').text(pasienId);
+    $modal.addClass('rj-loading');
+    $('#saveManagePasien').prop('disabled', true);
+    $modal.modal('show');
+
     $.when(
         $.get("{{ route('erm.pasien.show', '') }}/" + pasienId),
         loadManageAreaOptions('#manage_province', '/get-provinces', 'Pilih Provinsi')
     ).done(function(showResult){
+        if ($modal.data('load-token') !== token) return; // another patient was opened meanwhile
         let resp = showResult[0];
         $('#manage_identity_document').val(resp.identity_document || 'ktp');
         $('#manage_identity_number').val(resp.identity_number || '');
         $('#manage_nama').val(resp.nama || '');
         $('#manage_tanggal_lahir').val(resp.tanggal_lahir || '');
-        $('#manage_gender').val(resp.gender || 'Laki-laki');
+        setManageGender(resp.gender || 'Laki-laki');
         $('#manage_alamat').val(resp.alamat || '');
         $('#manage_no_hp').val(resp.no_hp || '');
         $('#manage_status_pasien').val(resp.status_pasien || 'Regular');
@@ -2839,13 +2909,30 @@ function openManageModal(pasienId){
         // remember what was loaded so saving only sends the fields that were changed
         let original = collectManagePasienFields();
         original.village = resp.village_id ? String(resp.village_id) : '';
-        $('#modalManagePasien').data('original', original);
+        $modal.data('original', original);
         setManagePasienArea(resp.village);
         $('#managePasienNama').text(resp.nama || '-');
         $('#managePasienId').text(resp.id || pasienId);
-        $('#modalManagePasien').modal('show');
+        $modal.removeClass('rj-loading');
+        $('#saveManagePasien').prop('disabled', false);
+    }).fail(function(){
+        if ($modal.data('load-token') !== token) return;
+        $modal.modal('hide');
+        Swal.fire({ icon: 'error', title: 'Gagal', text: 'Data pasien tidak dapat dimuat. Coba lagi.' });
     });
 }
+
+// Gender: two icon buttons; #manage_gender holds the value that is saved
+function setManageGender(value){
+    $('#manage_gender').val(value);
+    $('#modalManagePasien .rj-gender-opt').each(function(){
+        var on = $(this).attr('data-gender') === value;
+        $(this).toggleClass('active', on).attr('aria-checked', on ? 'true' : 'false');
+    });
+}
+$(document).on('click', '#modalManagePasien .rj-gender-opt', function(){
+    setManageGender($(this).attr('data-gender'));
+});
 
 // Turn the four area selects into searchable Select2 inputs (once per modal instance)
 function initManageAreaSelect2(){
@@ -2890,10 +2977,22 @@ function initManageAreaSelect2(){
 }
 
 // Fill an area <select> from one of the /get-* endpoints; resolves once the options are rendered
+// Area lists never change during the day: fetch each list once per page and reuse it
+var manageAreaCache = {};
+function manageAreaItems(url){
+    if (!manageAreaCache[url]) {
+        manageAreaCache[url] = $.get(url).fail(function(){ delete manageAreaCache[url]; });
+    }
+    return manageAreaCache[url];
+}
+
 function loadManageAreaOptions(selector, url, placeholder, selectedId){
     let $select = $(selector);
-    $select.html('<option value="">Loading...</option>').prop('disabled', true).trigger('change.select2');
-    return $.get(url).done(function(items){
+    var request = manageAreaItems(url);
+    if (request.state() !== 'resolved') {
+        $select.html('<option value="">Memuat...</option>').prop('disabled', true).trigger('change.select2');
+    }
+    return request.done(function(items){
         let options = '<option value="">' + placeholder + '</option>';
         (items || []).forEach(function(item){
             options += '<option value="' + item.id + '">' + $('<div>').text(item.name).html() + '</option>';
@@ -2928,9 +3027,11 @@ function setManageAreaParents(village){
     if (!province) return $.Deferred().resolve().promise();
 
     $('#manage_province').val(String(province.id)).trigger('change.select2');
-    return loadManageAreaOptions('#manage_regency', '/get-regencies/' + province.id, 'Pilih Kabupaten', regency.id).then(function(){
-        return loadManageAreaOptions('#manage_district', '/get-districts/' + regency.id, 'Pilih Kecamatan', district.id);
-    });
+    // Both lists are known from the village: load them side by side, not one after the other
+    return $.when(
+        loadManageAreaOptions('#manage_regency', '/get-regencies/' + province.id, 'Pilih Kabupaten', regency.id),
+        loadManageAreaOptions('#manage_district', '/get-districts/' + regency.id, 'Pilih Kecamatan', district.id)
+    );
 }
 
 // Pre-select the patient's stored province -> regency -> district -> village chain
@@ -3044,36 +3145,6 @@ $(document).on('click', '#saveManagePasien', function(){
     });
 });
 
-// Small edit-status handlers
-$(document).on('click', '.edit-status-akses-btn', function() {
-    let pasienId = $(this).data('pasien-id');
-    let currentStatus = $(this).data('current-status');
-    ensureRawatJalanCommonModalsLoaded().done(function(){
-        $('#edit_status_akses').val(currentStatus);
-        $('#modalEditStatusAkses').data('pasien-id', pasienId);
-        $('#modalEditStatusAkses').modal('show');
-    });
-});
-$(document).on('click', '#saveEditStatusAkses', function() {
-    let pasienId = $('#modalEditStatusAkses').data('pasien-id');
-    let newStatus = $('#edit_status_akses').val();
-    $.ajax({ url: '/erm/pasiens/' + pasienId + '/update-status-akses', type: 'POST', data: { _token: $('meta[name="csrf-token"]').attr('content'), status_akses: newStatus }, success: function(response) { if(response.success) { $('#modalEditStatusAkses').modal('hide'); $('#rawatjalan-table').DataTable().ajax.reload(); Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Status akses pasien berhasil diperbarui.', timer: 2000, showConfirmButton: false }); } } });
-});
-
-$(document).on('click', '.edit-status-review-btn', function() {
-    let pasienId = $(this).data('pasien-id');
-    let currentStatus = $(this).data('current-status');
-    ensureRawatJalanCommonModalsLoaded().done(function(){
-        $('#edit_status_review').val(currentStatus);
-        $('#modalEditStatusReview').data('pasien-id', pasienId);
-        $('#modalEditStatusReview').modal('show');
-    });
-});
-$(document).on('click', '#saveEditStatusReview', function() {
-    let pasienId = $('#modalEditStatusReview').data('pasien-id');
-    let newStatus = $('#edit_status_review').val();
-    $.ajax({ url: '/erm/pasiens/' + pasienId + '/update-status-review', type: 'POST', data: { _token: $('meta[name="csrf-token"]').attr('content'), status_review: newStatus }, success: function(response) { if(response.success) { $('#modalEditStatusReview').modal('hide'); $('#rawatjalan-table').DataTable().ajax.reload(); Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Status review pasien berhasil diperbarui.', timer: 2000, showConfirmButton: false }); } } });
-});
 {{-- Pasien Merchandise + Metode Bayar modals are lazy-loaded on-demand --}}
 
 // Handler for clicking shopping bag icon next to patient name
@@ -3090,23 +3161,23 @@ $(document).on('click', '.pasien-merch', function(e) {
                 var rows = '';
                 res.data.forEach(function(item, idx) {
                     var status = item.cancelled_at
-                        ? '<span class="badge badge-secondary">Dibatalkan</span><br><small>'
+                        ? '<span class="rj-st rj-st-off">Dibatalkan</span><div class="rj-muted mt-1">'
                             + escapeMerchandiseText(item.cancelled_at) + ' oleh ' + escapeMerchandiseText(item.cancelled_by || '-')
-                            + '<br>Alasan: ' + escapeMerchandiseText(item.cancel_reason || '-') + '</small>'
-                        : '<span class="badge badge-success">Diberikan</span>';
+                            + '<br>Alasan: ' + escapeMerchandiseText(item.cancel_reason || '-') + '</div>'
+                        : '<span class="rj-st rj-st-ok">Diberikan</span>';
                     rows += '<tr>' +
                         '<td>' + (idx + 1) + '</td>' +
                         '<td>' + (item.image_url ? '<img src="' + escapeMerchandiseText(item.image_url).replace(/"/g, '&quot;') + '" alt="" class="mr-2" style="width:32px;height:32px;object-fit:cover;border-radius:4px;">' : '') + escapeMerchandiseText((item.kode ? item.kode + ' - ' : '') + (item.nama || '-')) + '</td>' +
                         '<td>' + escapeMerchandiseText(item.description || '-') + '</td>' +
                         '<td>' + escapeMerchandiseText(item.quantity || '-') + '</td>' +
                         '<td>' + escapeMerchandiseText(item.notes || '-') + '</td>' +
-                        '<td>' + escapeMerchandiseText(item.given_at || '-') + '</td>' +
+                        '<td class="text-nowrap">' + rjModal.waktu(item.given_at) + '</td>' +
                         '<td>' + escapeMerchandiseText(item.given_by || '-') + '</td>' +
                         '<td>' + status + '</td>' +
                         '</tr>';
                 });
                 if (rows === '') {
-                    rows = '<tr><td colspan="8" class="text-center">Tidak ada merchandise.</td></tr>';
+                    rows = '<tr><td colspan="8">' + rjModal.empty('fas fa-shopping-bag', 'Belum ada merchandise untuk pasien ini.') + '</td></tr>';
                 }
                 $('#table-pasien-merch tbody').html(rows);
                 $('#modalPasienMerch').modal('show');
@@ -3143,7 +3214,7 @@ $(document).on('submit', '#form-metode-bayar', function(e){
     }
     var url = '{{ route("erm.rawatjalans.updateMetodeBayar") }}';
     $.post(url, {
-        _token: '{{ csrf_token() }}',
+        _token: rjCsrf(),
         visitation_id: visitationId,
         metode_bayar_id: metodeId
     }, function(res){
@@ -3313,7 +3384,7 @@ $(document).on('submit', '#form-referral', function(e){
     }
 
     $.post('{{ route("erm.rawatjalans.updateReferral") }}', {
-        _token: '{{ csrf_token() }}',
+        _token: rjCsrf(),
         visitation_id: visitationId,
         referral_type: referralType,
         referral_detail: referralDetail,

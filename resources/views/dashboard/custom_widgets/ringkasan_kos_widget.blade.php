@@ -111,6 +111,61 @@
         </div>
     </div>
 
+    {{-- Per kategori kamar: average occupancy, potensi pendapatan (kamar × harga bulanan × bulan) and realisasi --}}
+    @php($cs = $data['categoryStats'] ?? null)
+    @if ($cs)
+    <x-dash.section-head icon="grid" title="Okupansi & pendapatan per kategori kamar"
+        :sub="'Periode ini = ' . Fmt::num($cs['months'], 2) . ' bulan; okupansi dihitung ' . Fmt::num($cs['occDays']) . ' hari (s/d hari ini)'"
+        :aside="'Realisasi ' . ($cs['total']['achieved'] === null ? '–' : Fmt::pct($cs['total']['achieved'], 1)) . ' dari potensi'" />
+    @if (empty($cs['rows']))
+        <p class="dw-note mt-0">Belum ada kamar.</p>
+    @else
+        <div class="dw-table-wrap">
+            <table class="dw-grid-table">
+                <thead><tr>
+                    <th>Kategori</th>
+                    <th class="text-right">Kamar</th>
+                    <th class="text-right">Harga / bulan</th>
+                    <th class="text-right">Rata-rata okupansi</th>
+                    <th class="text-right">Potensi pendapatan</th>
+                    <th class="text-right">Realisasi</th>
+                    <th class="text-right">% potensi</th>
+                </tr></thead>
+                <tbody>
+                    @foreach ($cs['rows'] as $row)
+                        <tr>
+                            <td><span class="dw-cell-title">{{ $row['label'] }}</span></td>
+                            <td class="text-right"><span class="dw-cell-num">{{ Fmt::num($row['rooms']) }}</span></td>
+                            <td class="text-right">
+                                <span class="dw-cell-num">{{ $row['price'] === null ? '–' : Fmt::rp($row['price']) }}</span>
+                                @if ($row['price'] === null)<small class="text-muted d-block">belum ada harga</small>
+                                @elseif ($row['priceSource'])<small class="text-muted d-block">{{ $row['priceSource'] }}</small>@endif
+                            </td>
+                            <td class="text-right">
+                                <span class="dw-cell-num">{{ $row['occupancy'] === null ? '–' : Fmt::pct($row['occupancy'], 1) }}</span>
+                                <small class="text-muted d-block">{{ Fmt::num($row['nights']) }} / {{ Fmt::num($row['capacity']) }} malam</small>
+                            </td>
+                            <td class="text-right"><span class="dw-cell-num">{{ $row['potential'] === null ? '–' : Fmt::rp($row['potential']) }}</span></td>
+                            <td class="text-right"><span class="dw-cell-num">{{ Fmt::rp($row['realized']) }}</span></td>
+                            <td class="text-right"><span class="dw-cell-num">{{ $row['achieved'] === null ? '–' : Fmt::pct($row['achieved'], 1) }}</span></td>
+                        </tr>
+                    @endforeach
+                    <tr>
+                        <td><span class="dw-cell-title">Total</span></td>
+                        <td class="text-right"><span class="dw-cell-num"><strong>{{ Fmt::num($cs['total']['rooms']) }}</strong></span></td>
+                        <td></td>
+                        <td class="text-right"><span class="dw-cell-num"><strong>{{ $cs['total']['occupancy'] === null ? '–' : Fmt::pct($cs['total']['occupancy'], 1) }}</strong></span></td>
+                        <td class="text-right"><span class="dw-cell-num"><strong>{{ Fmt::rp($cs['total']['potential']) }}</strong></span></td>
+                        <td class="text-right"><span class="dw-cell-num"><strong>{{ Fmt::rp($cs['total']['realized']) }}</strong></span></td>
+                        <td class="text-right"><span class="dw-cell-num"><strong>{{ $cs['total']['achieved'] === null ? '–' : Fmt::pct($cs['total']['achieved'], 1) }}</strong></span></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="dw-note mt-1">Okupansi = malam kamar terisi ÷ (jumlah kamar × hari periode s/d hari ini). Potensi = jumlah kamar × harga 1 bulan × jumlah bulan periode (bulan tidak penuh dihitung per hari); harga 1 bulan = paket "1 Bulan" yang terakhir diinput di Pengaturan Harga. Realisasi = nilai sewa kamar dibagi rata ke malam masa sewa, yang jatuh di periode ini (sewa batal dan tambahan seperti extra bed tidak dihitung; sewa yang sudah tercatat untuk hari mendatang ikut dihitung).</p>
+    @endif
+    @endif
+
     {{-- Transaksi sewa periode ini (per jenis sewa, per jenis kamar) and room status today, as pies --}}
     <x-dash.section-head icon="pie-chart" title="Transaksi sewa & status kamar" sub="Sewa baru periode ini per jenis sewa dan jenis kamar; status kamar per hari ini"
         :aside="Fmt::num($data['trxCount']) . ' transaksi · ' . Fmt::rp($data['trxValue'])" />

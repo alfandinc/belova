@@ -167,6 +167,62 @@
         });
     }
 
-    window.BelovaNotifQueue = { push: push, ermPopup: ermPopup, playSound: playSound };
+    /**
+     * Make sure notification sounds can play. Browsers only allow sound after the user interacted with the site:
+     * a silent test play tells whether it is already allowed (then no popup). Otherwise the "Aktifkan Notifikasi
+     * Suara?" popup asks for that click, and any other click / key on the page enables it as well.
+     */
+    var soundCheckStarted = false;
+    var askOpen = false;
+    function ensureSound() {
+        if (window.soundEnabled || soundCheckStarted) return;
+        soundCheckStarted = true;
+        var SOUND = '/sounds/confirm.mp3';
+
+        function silentPlay() {
+            var audio = new Audio(SOUND);
+            audio.volume = 0;
+            try {
+                var playing = audio.play();
+                if (playing && typeof playing.then === 'function') {
+                    return playing.then(function () { audio.pause(); });
+                }
+            } catch (e) {
+                return $.Deferred().reject(e).promise();
+            }
+            return $.Deferred().resolve().promise();
+        }
+
+        function onGesture() {
+            if (window.soundEnabled) return;
+            silentPlay().then(function () {
+                window.soundEnabled = true;
+                document.removeEventListener('pointerdown', onGesture, true);
+                document.removeEventListener('keydown', onGesture, true);
+                // the question is answered: don't leave it blocking the notification popups
+                if (askOpen && window.Swal && Swal.isVisible()) Swal.close();
+            }, function () {});
+        }
+
+        silentPlay().then(function () {
+            window.soundEnabled = true;
+        }, function () {
+            document.addEventListener('pointerdown', onGesture, true);
+            document.addEventListener('keydown', onGesture, true);
+            askOpen = true;
+            Swal.fire({
+                title: 'Aktifkan Notifikasi Suara?',
+                text: 'Klik OK supaya suara notifikasi masuk terdengar. Browser meminta klik ini setiap kali halaman dibuka ulang.',
+                icon: 'question',
+                confirmButtonText: 'OK'
+            }).then(function () {
+                askOpen = false;
+                try { new Audio(SOUND).play(); } catch (e) {}
+                window.soundEnabled = true;
+            });
+        });
+    }
+
+    window.BelovaNotifQueue = { push: push, ermPopup: ermPopup, playSound: playSound, ensureSound: ensureSound };
 })(window, jQuery);
 </script>

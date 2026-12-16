@@ -78,6 +78,7 @@ class RingkasanKosWidget implements Widget
         $residents = $this->residents($start, $end, $prevStart, $prevEnd, $active->pluck('id_renter')->merge($overdueRenters)->unique(), $overdueRenters);
 
         return [
+            'categoryStats' => $this->categoryStats($start, $end),
             'residents' => $residents,
             'accrual' => $accrual,
             'income' => $this->incomeByType($start, $end),
@@ -415,6 +416,138 @@ class RingkasanKosWidget implements Widget
         })->sortByDesc(fn ($row) => $row['count'] * 100000 + $row['rooms'])->values();
 
         return [$byDuration->values()->all(), $byCategory->all(), $trx->count(), (float) $trx->sum('harga')];
+    }
+
+    /**
+     * Per room category for the period: average occupancy (occupied room-nights ÷ rooms × days, up to today),
+     * potensi pendapatan (rooms × monthly price × months in the period, part months pro rata) and realisasi
+     * (room rental value spread evenly over its nights, the nights inside the period; extras left out).
+     * Monthly price = the newest "1 Bulan" package of the category; without one the shortest month/year
+     * package per month, else a week/day package × 30 days.
+     */
+    private function categoryStats(Carbon $start, Carbon $end): array
+    {
+        $rooms = Rooms::get(['id', 'room_category']);
+        $names = DB::table('bcl_room_category')->pluck('category_name', 'id_category');
+
+        // ---- monthly price per category
+        $prices = DB::table('bcl_pricelist')->orderByDesc('id')->get(['room_category', 'price', 'jangka_waktu', 'jangka_sewa'])
+            ->groupBy('room_category')
+            ->map(function ($lists) {
+                $months = fn ($pl) => match (strtolower(trim((string) $pl->jangka_sewa))) {
+                    'bulan' => (int) $pl->jangka_waktu,
+                    'tahun' => 12 * (int) $pl->jangka_waktu,
+                    default => 0,
+                };
+                $monthly = $lists->first(fn ($pl) => $months($pl) === 1);
+                if ($monthly) {
+                    return ['price' => (float) $monthly->price, 'source' => null];
+                }
+                $package = $lists->filter(fn ($pl) => $months($pl) > 1)->sortBy(fn ($pl) => $months($pl))->first();
+                if ($package) {
+                    return ['price' => (float) $package->price / $months($package), 'source' => 'dari paket ' . $package->jangka_waktu . ' ' . $package->jangka_sewa];
+                }
+                $short = $lists->first(fn ($pl) => in_array(strtolower(trim((string) $pl->jangka_sewa)), ['minggu', 'hari'], true) && (int) $pl->jangka_waktu > 0);
+                if ($short) {
+                    $days = (int) $short->jangka_waktu * (strtolower(trim((string) $short->jangka_sewa)) === 'minggu' ? 7 : 1);
+
+                    return ['price' => round((float) $short->price / $days * 30), 'source' => 'dari paket ' . $short->jangka_waktu . ' ' . $short->jangka_sewa . ' × 30 hari'];
+                }
+
+                return null;
+            });
+
+        // ---- months in the period: whole months count 1, part months by their days
+        $monthCount = 0.0;
+        for ($m = $start->copy()->startOfMonth(); $m->lte($end); $m->addMonthNoOverflow()) {
+            $from = $m->copy()->max($start);
+            $to = $m->copy()->endOfMonth()->startOfDay()->min($end);
+            $monthCount += ((int) $from->diffInDays($to) + 1) / $m->daysInMonth;
+        }
+
+        // ---- occupancy: room-nights per category from the period start up to today (or the period end)
+        $from = self::dayNo($start->format('Y-m-d'));
+        $to = min(self::dayNo($end->format('Y-m-d')), self::dayNo(Carbon::today()->format('Y-m-d')));
+        $occDays = max($to - $from + 1, 0);
+        $roomCategory = $rooms->pluck('room_category', 'id');
+
+        $rentals = DB::table('bcl_tr_renter as t')
+            ->leftJoin('bcl_rooms as r', 'r.id', '=', 't.room_id')   // deleted rooms too: their revenue stays in the category
+            ->whereNull('t.cancelled_at')
+            ->whereDate('t.tgl_mulai', '<=', $end->format('Y-m-d'))
+            ->where(fn ($q) => $q->whereNull('t.tgl_selesai')->orWhereDate('t.tgl_selesai', '>', $start->format('Y-m-d'))
+                ->orWhereColumn('t.tgl_selesai', '<=', 't.tgl_mulai'))
+            ->get(['t.room_id', 't.tgl_mulai', 't.tgl_selesai', 't.harga', 'r.room_category']);
+
+        $seen = [];
+        $nights = [];
+        $earned = [];
+        $periodEnd = self::dayNo($end->format('Y-m-d'));
+        foreach ($rentals as $r) {
+            if (!$r->tgl_mulai) {
+                continue;
+            }
+            $first = self::dayNo($r->tgl_mulai);
+            $count = $r->tgl_selesai ? max(self::dayNo($r->tgl_selesai) - $first, 1) : 1;
+            $last = $first + $count - 1;
+
+            // Realisasi: the rental's nights inside the period (a rental without nights on its start day)
+            $inside = max(0, min($last, $periodEnd) - max($first, $from) + 1);
+            if ($inside > 0 && (float) $r->harga != 0.0) {
+                $earned[$r->room_category] = ($earned[$r->room_category] ?? 0) + (float) $r->harga / $count * $inside;
+            }
+
+            // Occupancy: current rooms only, a room counted once a day
+            $cat = $roomCategory[$r->room_id] ?? null;
+            if ($cat === null || !$r->tgl_selesai) {
+                continue;
+            }
+            for ($d = max($first, $from), $stop = min(self::dayNo($r->tgl_selesai) - 1, $to); $d <= $stop; $d++) {
+                if (!isset($seen[$r->room_id][$d])) {
+                    $seen[$r->room_id][$d] = true;
+                    $nights[$cat] = ($nights[$cat] ?? 0) + 1;
+                }
+            }
+        }
+
+        $rows = $rooms->groupBy('room_category')->map(function ($catRooms, $id) use ($names, $prices, $monthCount, $occDays, $nights, $earned) {
+            $count = $catRooms->count();
+            $price = $prices[$id] ?? null;
+            $potential = $price ? $count * $price['price'] * $monthCount : null;
+            $real = (float) ($earned[$id] ?? 0);
+            $capacity = $count * $occDays;
+
+            return [
+                'label' => $names[$id] ?? 'Tanpa kategori',
+                'rooms' => $count,
+                'price' => $price['price'] ?? null,
+                'priceSource' => $price['source'] ?? null,
+                'nights' => (int) ($nights[$id] ?? 0),
+                'capacity' => $capacity,
+                'occupancy' => $capacity > 0 ? round(($nights[$id] ?? 0) / $capacity * 100, 1) : null,
+                'potential' => $potential,
+                'realized' => $real,
+                'achieved' => $potential ? round($real / $potential * 100, 1) : null,
+            ];
+        })->sortByDesc('rooms')->values();
+
+        $potential = (float) $rows->sum(fn ($r) => $r['potential'] ?? 0);
+        $realized = (float) $rows->sum('realized');
+        $nightsTotal = $rows->sum('nights');
+        $capacityTotal = $rows->sum('capacity');
+
+        return [
+            'rows' => $rows->all(),
+            'months' => round($monthCount, 2),
+            'occDays' => $occDays,
+            'total' => [
+                'rooms' => $rows->sum('rooms'),
+                'occupancy' => $capacityTotal > 0 ? round($nightsTotal / $capacityTotal * 100, 1) : null,
+                'potential' => $potential,
+                'realized' => $realized,
+                'achieved' => $potential > 0 ? round($realized / $potential * 100, 1) : null,
+            ],
+        ];
     }
 
     /** Districts/regencies whose single-word name is also an everyday address word: never read as a place. */
