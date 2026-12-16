@@ -6,8 +6,11 @@
         'VIP' => ['class' => 'pc-chip-vip', 'icon' => 'fas fa-crown'],
         'Familia' => ['class' => 'pc-chip-familia', 'icon' => 'fas fa-users'],
         'Black Card' => ['class' => 'pc-chip-black', 'icon' => 'fas fa-credit-card'],
+        'Red Flag' => ['class' => 'pc-chip-redflag', 'icon' => 'fas fa-exclamation-triangle'],
         'Regular' => ['class' => 'pc-chip-muted', 'icon' => 'fas fa-user'],
     ];
+    // Who may change the status / akses from the card (the route also allows them)
+    $canEditStatus = auth()->check() && auth()->user()->hasAnyRole(['Dokter', 'Admin']);
     $status = $pasien->status_pasien ?? 'Regular';
     $config = $statusConfig[$status] ?? $statusConfig['Regular'];
     $akses = $pasien->status_akses ?? 'normal';
@@ -100,6 +103,13 @@
                 @endif
                 @if($akses == 'akses cepat')
                     <span class="pc-icon pc-chip-akses" title="Akses Cepat" aria-label="Akses Cepat" data-toggle="tooltip"><i class="fas fa-wheelchair"></i></span>
+                @endif
+                @if($canEditStatus)
+                    <button type="button" class="pc-icon pc-status-edit" title="Edit status pasien &amp; akses" aria-label="Edit status pasien dan akses"
+                            data-toggle="modal" data-target="#modalStatusCombined"
+                            data-pasien-id="{{ $pasien->id }}"
+                            data-current-status-pasien="{{ $status }}"
+                            data-current-status-akses="{{ $akses }}"><i class="fas fa-pen"></i></button>
                 @endif
             </div>
             {{-- No. RM (number only), gender + age --}}
@@ -210,6 +220,7 @@
                                     <option value="VIP">VIP</option>
                                     <option value="Familia">Familia</option>
                                     <option value="Black Card">Black Card</option>
+                                    <option value="Red Flag">Red Flag</option>
                                 </select>
                             </div>
                         </div>
