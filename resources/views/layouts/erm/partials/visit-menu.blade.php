@@ -3,6 +3,8 @@
 @php
     $user = Auth::user();
     $statusDokumen = $visitation->status_dokumen; // adjust if the status comes from somewhere else
+    // Lab staff only see E-Lab, but an account that is Lab plus Admin/Dokter/etc. keeps the full menu
+    $labOnly = $user->hasRole('Lab') && ! $user->hasAnyRole(['Admin', 'Dokter', 'Perawat', 'Beautician', 'Manager', 'Head Manager']);
 @endphp
 
 <li>
@@ -12,7 +14,7 @@
     </a>
 </li>
 
-@if(!$user->hasRole('Lab'))
+@if(! $labOnly)
     @if($user->hasRole('Dokter'))
         @if($statusDokumen === 'asesmen')
             <li>
@@ -62,7 +64,7 @@
     </a>
 </li>
 
-@if(!$user->hasRole('Lab'))
+@if(! $labOnly)
     <li>
         <a href="{{ route('erm.eradiologi.create', $visitation->id) }}" target="_blank">
             <i data-feather="image" class="align-self-center menu-icon"></i>

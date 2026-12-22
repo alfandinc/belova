@@ -1202,6 +1202,11 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
     Route::get('/slimming/{visitation_id}/create', [\App\Http\Controllers\ERM\SlimmingController::class, 'create'])->name('erm.slimming.create');
     Route::post('/slimming/store', [\App\Http\Controllers\ERM\SlimmingController::class, 'store'])->name('erm.slimming.store');
     Route::get('/slimming/{visitation_id}/data', [\App\Http\Controllers\ERM\SlimmingController::class, 'data'])->name('erm.slimming.data');
+    Route::get('/slimming/cetak/{slimming}', [\App\Http\Controllers\ERM\SlimmingController::class, 'print'])->name('erm.slimming.print');
+    Route::get('/slimming/{visitation_id}/rapor', [\App\Http\Controllers\ERM\SlimmingController::class, 'rapor'])->name('erm.slimming.rapor');
+    Route::get('/slimming/{visitation_id}/riwayat-tindakan', [\App\Http\Controllers\ERM\SlimmingController::class, 'riwayatTindakan'])->name('erm.slimming.riwayat-tindakan');
+    Route::delete('/slimming/data/{slimming}',[\App\Http\Controllers\ERM\SlimmingController::class, 'destroy'])->name('erm.slimming.destroy');
+    Route::post('/slimming/pemakaian/{riwayat}', [\App\Http\Controllers\ERM\SlimmingController::class, 'updatePemakaian'])->name('erm.slimming.pemakaian');
 
     // Vaksin & MCU (pages not built yet)
     Route::get('/vaksin/{visitation_id}/create', [\App\Http\Controllers\ERM\VaksinController::class, 'create'])->name('erm.vaksin.create');
@@ -2638,4 +2643,9 @@ Route::prefix('erm/master/satuan')->middleware(['auth', 'role:Admin'])->name('er
     Route::post('/', [\App\Http\Controllers\ERM\SatuanController::class, 'store'])->name('store');
     Route::put('/{satuan}', [\App\Http\Controllers\ERM\SatuanController::class, 'update'])->name('update');
     Route::delete('/{satuan}', [\App\Http\Controllers\ERM\SatuanController::class, 'destroy'])->name('destroy');
+});
+
+// Laporan Slimming: own roles (the ERM visit group above leaves out Marketing)
+Route::prefix('erm')->middleware('role:' . implode('|', \App\Http\Controllers\ERM\SlimmingController::LAPORAN_ROLES))->group(function () {
+    Route::get('/slimming/laporan', [\App\Http\Controllers\ERM\SlimmingController::class, 'laporan'])->name('erm.slimming.laporan');
 });

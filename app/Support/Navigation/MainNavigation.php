@@ -111,6 +111,7 @@ class MainNavigation
             $this->can('Dokter', 'Perawat', 'Admin', 'Lab', 'Manager') ? $this->item('Rawat Jalan', 'activity', url('/erm/rawatjalans')) : null,
             $this->can('Farmasi', 'Admin', 'Manager') ? $this->item('E-Resep', 'file-text', url('/erm/eresepfarmasi')) : null,
             $this->can('Dokter', 'Perawat', 'Beautician', 'Admin', 'Manager') ? $this->item('SPK Tindakan', 'clipboard', $this->route('erm.spk-tindakan.index')) : null,
+            $this->can(...\App\Http\Controllers\ERM\SlimmingController::LAPORAN_ROLES) ? $this->item('Rekap Pasien Slimming', 'trending-down', $this->route('erm.slimming.laporan')) : null,
         ]);
     }
 

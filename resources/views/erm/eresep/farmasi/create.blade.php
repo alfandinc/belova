@@ -108,27 +108,8 @@
 </div>
 
 <div class="container-fluid">
-    <div class="d-flex align-items-center mb-0 mt-2">
-        <h3 class="mb-0 mr-2">E-Resep Farmasi Pasien</h3>
-        <input type="hidden" id="visitation_id" value="{{ $visitation->id }}">
-    </div>
-
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="page-title-box">
-                <div class="row">
-                    <div class="col">
-                        <ol class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="javascript:void(0);">ERM</a></li>
-                            <li class="breadcrumb-item">Farmasi</li>
-                            <li class="breadcrumb-item active">E-Resep</li>
-                        </ol>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
+    @include('erm.partials.page-header', ['title' => 'E-Resep Farmasi Pasien', 'section' => 'Farmasi', 'active' => 'E-Resep'])
+    <input type="hidden" id="visitation_id" value="{{ $visitation->id }}">
     @include('erm.partials.card-identitaspasien')
 
     @include('erm.partials.form-theme')

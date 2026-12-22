@@ -8,28 +8,7 @@
 @include('erm.partials.modal-alergipasien')
 
 <div class="container-fluid">
-    <div class="d-flex  align-items-center mb-0 mt-2">
-        <h3 class="mb-0 mr-2">Asesmen</h3>
-        <h3 class="mb-0"><strong>Keperawatan</strong></h3>
-    </div>
-    <!-- Page-Title -->
-    <div class="row">
-        <div class="col-sm-12">
-            <div class="page-title-box">
-                <div class="row">
-                    <div class="col">
-                        <ol class="breadcrumb">
-                            <li class="breadcrumb-item"><a href="javascript:void(0);">ERM</a></li>
-                            <li class="breadcrumb-item">Rawat Jalan</li>
-                            <li class="breadcrumb-item active">Asesmen Keperawatan</li>
-                        </ol>
-                    </div><!--end col-->
-                </div><!--end row-->                                                              
-            </div><!--end page-title-box-->
-        </div><!--end col-->
-    </div><!--end row-->
-    <!-- end page title end breadcrumb -->
-
+    @include('erm.partials.page-header', ['title' => 'Asesmen Keperawatan'])
 @include('erm.partials.admin-dokumen-notice')
     @include('erm.partials.card-identitaspasien')
     

@@ -34,6 +34,8 @@ class Slimming extends Model
         'skeletal_trunk',
         'skeletal_arms',
         'skeletal_legs',
+        'target_bb',
+        'target_tanggal',
     ];
 
     protected $casts = [
@@ -59,6 +61,8 @@ class Slimming extends Model
         'skeletal_trunk' => 'float',
         'skeletal_arms' => 'float',
         'skeletal_legs' => 'float',
+        'target_bb' => 'float',
+        'target_tanggal' => 'date:Y-m-d',
     ];
 
     public function visitation()
