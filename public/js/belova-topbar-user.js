@@ -169,9 +169,30 @@ document.addEventListener('DOMContentLoaded', function () {
             .always(function () { $btn.prop('disabled', false).text('Ganti Password'); });
     });
 
-    // ----- System update info (auto-shown once per browser per update; bump the version with each new update) -----
-    var SYSTEM_UPDATE_VERSION = '2026-10-12';
-    $('#info-update-btn').on('click', function () { $('#systemUpdateModal').modal('show'); });
+    // ----- System update info + riwayat (auto-shown once per browser per update; releases in App\Support\SystemUpdates) -----
+    var $suModal = $('#systemUpdateModal');
+    var SYSTEM_UPDATE_VERSION = $suModal.data('version') || '';
+    var suCache = {};
+    $suModal.find('.su-content-body').each(function () { suCache[$(this).data('versi')] = $(this).html(); });
+    $('#info-update-btn').on('click', function () { $suModal.modal('show'); });
+    $suModal.on('click', '.su-nav-item', function () {
+        var $item = $(this), versi = $item.data('versi');
+        $suModal.find('.su-nav-item').removeClass('active');
+        $item.addClass('active');
+        $suModal.find('.su-content-judul').text($item.find('.su-nav-judul').text());
+        var $body = $suModal.find('.su-content-body').attr('data-versi', versi);
+        $suModal.find('.su-content').scrollTop(0);
+        if (suCache[versi] !== undefined) { $body.html(suCache[versi]); return; }
+        $body.html('<p class="text-muted">Memuat...</p>');
+        $.get($suModal.data('url') + '/' + versi)
+            .done(function (html) {
+                suCache[versi] = html;
+                if ($body.attr('data-versi') === versi) $body.html(html);
+            })
+            .fail(function () {
+                if ($body.attr('data-versi') === versi) $body.html('<p class="text-danger">Gagal memuat. Coba lagi.</p>');
+            });
+    });
     try {
         if (localStorage.getItem('systemUpdateModalShown') !== SYSTEM_UPDATE_VERSION) {
             $('#systemUpdateModal').modal('show');

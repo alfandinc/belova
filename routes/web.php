@@ -141,6 +141,12 @@ Route::fallback(function () {
 Route::middleware(['auth'])->group(function () {
     Route::post('/user-emotions/heartbeat', [AuthController::class, 'heartbeatEmotion'])->name('user-emotions.heartbeat');
     Route::post('/user-emotions/update', [AuthController::class, 'updateEmotion'])->name('user-emotions.update');
+    // Riwayat "Informasi Update" (topbar ⓘ): content of an older release, loaded into the modal
+    Route::get('/riwayat-update/{versi}', function (string $versi) {
+        abort_unless(\App\Support\SystemUpdates::cari($versi), 404);
+        return response(view(\App\Support\SystemUpdates::view($versi))->render())
+            ->header('Cache-Control', 'private, max-age=3600');
+    })->where('versi', '\d{4}-\d{2}-\d{2}')->name('system-updates.show');
     Route::get('/chat/avatar/{user}', [ChatController::class, 'avatar'])->name('chat.avatar');
     Route::get('/chat/users', [ChatController::class, 'users'])->name('chat.users');
     Route::get('/chat/incoming', [ChatController::class, 'incoming'])->name('chat.incoming');
