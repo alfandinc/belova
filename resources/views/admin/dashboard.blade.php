@@ -72,7 +72,6 @@
                     <div class="d-flex flex-wrap gap-2">
                         <a href="{{ route('admin.users.index', ['add' => 1]) }}" class="btn btn-outline-primary">Create user</a>
                         <a href="{{ route('admin.users.index') }}" class="btn btn-outline-success">Manage roles</a>
-                        <a href="/admin/settings" class="btn btn-outline-secondary">Settings</a>
                     </div>
                     <hr />
                     @if(session('visit_import_status'))

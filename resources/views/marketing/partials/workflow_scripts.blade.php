@@ -100,7 +100,7 @@ window.MkWf = (function () {
             showCancelButton: true,
             confirmButtonText: opts.confirmText || 'Ya, lanjutkan',
             cancelButtonText: 'Batal',
-            confirmButtonColor: opts.confirmColor || '#0d6efd',
+            confirmButtonColor: opts.confirmColor || '#1761fd',
             reverseButtons: true,
             focusConfirm: !needsInput,
             preConfirm: opts.preConfirm,
@@ -177,10 +177,32 @@ window.MkWf = (function () {
     });
 
     function buttonStyleColor(style) {
-        return { success: '#198754', warning: '#d9480f', 'outline-danger': '#c92a2a', 'outline-warning': '#d9480f' }[style] || '#0d6efd';
+        return { success: '#198754', warning: '#d9480f', 'outline-danger': '#f5325c', 'outline-warning': '#d9480f' }[style] || '#1761fd';
     }
 
+    /** Clinic logo of a business unit (a brand of ContentPlanController::brandOptions), else its initials on the unit colour. */
+    function unitLogo(b, v, sm) {
+        b = b || {};
+        var cls = 'pk-logo' + (sm ? ' is-sm' : ''), color = b.color || '#64748b';
+        var ini = String(b.label || v || '?').replace(/[()]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase();
+        // a logo that fails to load falls back to the initials; logo_bg: a white logo (BCL) sits on its own colour
+        if (b.logo) return '<span class="' + cls + '" style="--unit:' + esc(color) + (b.logo_bg ? ';background:' + esc(b.logo_bg) + ';border-color:transparent' : '') + '" data-ini="' + esc(ini) + '"><img src="' + esc(b.logo) + '" alt="" loading="lazy" onerror="var s=this.parentNode;s.classList.add(\'is-text\');s.textContent=s.getAttribute(\'data-ini\');"></span>';
+        return '<span class="' + cls + ' is-text" style="--unit:' + esc(color) + '" aria-hidden="true">' + esc(ini) + '</span>';
+    }
+
+    /** On a phone every table row becomes a small card: the column titles go in front of the values. */
+    function stackTable(sel) {
+        var $t = $(sel).addClass('pk-stack'), heads = $t.find('thead').first().find('th').map(function () { return $(this).clone().children().remove().end().text().trim(); }).get();
+        $t.find('tbody tr').each(function () { var $d = $(this).children('td'); if ($d.length === heads.length) $d.each(function (i) { $(this).attr('data-label', heads[i]); }); });
+    }
+
+    // status of a program / campaign
+    var KERJA_COLOR = { draft: 'gray', diajukan: 'amber', disetujui: 'blue', ditolak: 'red', berjalan: 'green', selesai: 'indigo', batal: 'muted' };
+    var KERJA_ICON = { draft: 'fa-pencil-alt', diajukan: 'fa-hourglass-half', disetujui: 'fa-calendar-check', ditolak: 'fa-times-circle', berjalan: 'fa-play-circle', selesai: 'fa-check-circle', batal: 'fa-ban' };
+
     return {
+        KERJA_COLOR: KERJA_COLOR, KERJA_ICON: KERJA_ICON,
+        unitLogo: unitLogo, stackTable: stackTable,
         esc: esc, pill: pill, date: date, dayTitle: dayTitle, monthTitle: monthTitle, deadline: deadline,
         timeline: timeline, askNote: askNote, errorMessage: errorMessage, toast: toast, buttonStyleColor: buttonStyleColor,
         embedInfo: embedInfo, linkPreview: linkPreview,

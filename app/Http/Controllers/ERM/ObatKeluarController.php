@@ -43,7 +43,7 @@ class ObatKeluarController extends Controller
 
         return DataTables::of($query)
             ->filter(function ($query) use ($request) {
-                if ($search = $request->get('search')['value']) {
+                if ($search = $request->input('search.value')) {
                     $query->where('o.nama', 'like', "%$search%");
                 }
             })

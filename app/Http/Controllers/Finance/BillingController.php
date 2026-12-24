@@ -21,6 +21,8 @@ use App\Models\ERM\MetodeBayar;
 use App\Models\ERM\ObatStokGudang;
 use App\Models\Marketing\MarketingEvent;
 use App\Models\Marketing\PromoItem;
+use App\Models\Marketing\PromoVoucher;
+use App\Support\Marketing\PromoVouchers;
 use App\Services\Finance\PasienMembershipStatusService;
 use App\Services\Finance\TransactionRecorderService;
 use App\Services\ERM\StokService;
@@ -322,7 +324,7 @@ class BillingController extends Controller
 
     public function eventCreate(Request $request, MarketingEvent $event)
     {
-        $event->load(['klinik:id,nama', 'promos:id,name,description,start_date,end_date']);
+        $event->load(['klinik:id,nama', 'promos']);
         $eventPromoDetails = $this->buildEventPromoDetails($event);
 
         abort_if($event->status !== 'aktif', 404);
@@ -673,7 +675,8 @@ class BillingController extends Controller
 
                 $this->applyActivePromoDateConstraint($query, $today);
             })
-            ->get(['id', 'item_type', 'item_id', 'discount_type', 'discount_value', 'discount_percent']);
+            ->with('promo')
+            ->get(['id', 'promo_id', 'item_type', 'item_id', 'discount_type', 'discount_value', 'discount_percent']);
 
         if ($promoItems->isEmpty()) {
             return [];
@@ -716,7 +719,9 @@ class BillingController extends Controller
                 $basePrice = (float) ($obat->harga_nonfornas ?? $obat->harga_net ?? 0);
             }
 
-            $discountAmount = $promoItem->calculateDiscountAmount($basePrice);
+            // an item of a promo with a code can be sold at the event too, at the normal price until the code is entered
+            $byCode = (bool) $promoItem->promo?->pakaiKode();
+            $discountAmount = $byCode ? 0.0 : $promoItem->calculateDiscountAmount($basePrice);
             $key = $itemType . '|' . $itemId;
             $existingAmount = isset($map[$key]['discount_amount']) ? (float) $map[$key]['discount_amount'] : -1;
             if ($discountAmount < $existingAmount) {
@@ -724,20 +729,42 @@ class BillingController extends Controller
             }
 
             $discountType = $promoItem->resolved_discount_type;
-            $discountValue = $promoItem->resolved_discount_value;
+            $discountValue = $byCode ? 0.0 : $promoItem->resolved_discount_value;
             $map[$key] = [
                 'discount_type' => $discountType,
                 'discount_value' => $discountValue,
                 'discount_percent' => $discountType === 'percent' ? $discountValue : 0,
                 'discount_amount' => $discountAmount,
-                'discounted_price' => $promoItem->calculateDiscountedPrice($basePrice),
+                'discounted_price' => round(max(0, $basePrice - $discountAmount), 2),
             ];
         }
 
         return $map;
     }
 
-    private function getApplicablePromoItemsForCandidates(array $candidates, ?Visitation $visitation = null)
+    /** Promos that need a code never apply by themselves. */
+    private function onlyAutomaticPromos($query): void
+    {
+        if (PromoVoucher::ready()) {
+            $query->where('cara_pakai', '!=', 'kode');
+        }
+    }
+
+    /** Largest discount an automatic promo gives this tindakan in this visit: [amount, promo id]; same rule as the billing page. */
+    public function diskonPromoTindakan(Visitation $visitation, int $tindakanId, float $harga): array
+    {
+        $best = [0.0, null];
+        foreach ($this->getApplicablePromoItemsForCandidates([$tindakanId], $visitation, false) as $item) {
+            $amount = $item->item_type === 'tindakan' ? round($item->calculateDiscountAmount($harga), 2) : 0.0;
+            if ($amount > $best[0]) {
+                $best = [$amount, (int) $item->promo_id];
+            }
+        }
+
+        return $best;
+    }
+
+    private function getApplicablePromoItemsForCandidates(array $candidates, ?Visitation $visitation = null, bool $withCode = true)
     {
         $candidateIds = array_values(array_unique(array_filter(array_map('intval', $candidates))));
         if (empty($candidateIds)) {
@@ -746,24 +773,29 @@ class BillingController extends Controller
 
         $today = Carbon::today()->format('Y-m-d');
         $event = $this->resolveEventForVisitation($visitation);
+        $voucherPromoId = $withCode ? optional(PromoVouchers::forVisitation($visitation?->id))->promo_id : null;
+
+        $automatic = function ($query) use ($today, $event) {
+            $this->applyActivePromoDateConstraint($query, $today);
+            $this->onlyAutomaticPromos($query);
+
+            if ($event) {
+                $query->whereHas('events', function ($eventQuery) use ($event) {
+                    $eventQuery->where('marketing_event.id', $event->id);
+                });
+            } else {
+                $query->whereDoesntHave('events', function ($eventQuery) {
+                    $eventQuery->where('status', 'aktif');
+                });
+            }
+        };
 
         return PromoItem::query()
             ->whereIn('item_id', $candidateIds)
             ->whereIn('item_type', ['tindakan', 'obat'])
-            ->whereHas('promo', function ($query) use ($today, $event) {
-                $this->applyActivePromoDateConstraint($query, $today);
-
-                if ($event) {
-                    $query->whereHas('events', function ($eventQuery) use ($event) {
-                        $eventQuery->where('marketing_event.id', $event->id);
-                    });
-                } else {
-                    $query->whereDoesntHave('events', function ($eventQuery) {
-                        $eventQuery->where('status', 'aktif');
-                    });
-                }
-            })
-                ->get(['id', 'promo_id', 'item_id', 'item_type', 'discount_type', 'discount_value', 'discount_percent']);
+            // the promo of a code entered for this visit counts too: its validity was checked when it was entered
+            ->where(fn ($q) => $q->whereHas('promo', $automatic)->when($voucherPromoId, fn ($v) => $v->orWhere('promo_id', $voucherPromoId)))
+            ->get(['id', 'promo_id', 'item_id', 'item_type', 'discount_type', 'discount_value', 'discount_percent']);
     }
 
     public function startEventBilling(Request $request, MarketingEvent $event)
@@ -1493,43 +1525,36 @@ class BillingController extends Controller
             };
 
             // Collect all candidate IDs first, then query promo items once.
-            $rowCandidatesByIndex = []; // pbIndex => [candidateId...]
+            $rowCandidatesByIndex = []; // pbIndex => 'tindakan|12'
             $allCandidateIds = [];
 
             foreach ($processedBillings as $pbIndex => $pb) {
                 // skip racikan and pharmacy fee rows
                 if (isset($pb->is_racikan) || isset($pb->is_pharmacy_fee)) continue;
 
-                // If user already set a manual discount on this billing row, never override it with promo.
-                // This prevents the UI from "reverting" discount values after refresh/update.
-                if (floatval($pb->diskon ?? 0) > 0 && !$isIntrinsicTindakanDiscount($pb)) {
-                    continue;
-                }
-
                 // Skip promo application for zero-priced billing rows (e.g., gratis items)
                 if (floatval($pb->jumlah ?? 0) <= 0) {
                     continue;
                 }
 
-                // Collect candidate IDs to match PromoItem.item_id.
-                // Keep behavior compatible with previous implementation.
-                $candidates = [];
-                if (isset($pb->billable_id)) $candidates[] = intval($pb->billable_id);
-                try {
-                    if (isset($pb->billable) && isset($pb->billable->obat) && isset($pb->billable->obat->id)) $candidates[] = intval($pb->billable->obat->id);
-                    if (isset($pb->billable) && isset($pb->billable->tindakan_id)) $candidates[] = intval($pb->billable->tindakan_id);
-                    if (isset($pb->billable) && isset($pb->billable->id)) $candidates[] = intval($pb->billable->id);
-                } catch (\Exception $e) {
-                    // ignore
-                }
-                $candidates = array_values(array_filter(array_unique($candidates)));
-                if (empty($candidates)) continue;
+                // What was sold on this row, as "type|id" of a PromoItem. Matched by type: a lab request or a riwayat
+                // may well have the same number as some obat or tindakan.
+                $billableType = ltrim((string) ($pb->billable_type ?? ''), '\\');
+                $candidate = match ($billableType) {
+                    RiwayatTindakan::class => ['tindakan', $pb->billable?->tindakan_id],
+                    Tindakan::class => ['tindakan', $pb->billable_id],
+                    ResepFarmasi::class => ['obat', $pb->billable?->obat_id],
+                    \App\Models\ERM\Obat::class => ['obat', $pb->billable_id],
+                    default => [null, null],
+                };
+                if (!(int) $candidate[1]) continue;
 
-                $rowCandidatesByIndex[$pbIndex] = $candidates;
-                $allCandidateIds = array_merge($allCandidateIds, $candidates);
+                $rowCandidatesByIndex[$pbIndex] = $candidate[0] . '|' . (int) $candidate[1];
+                $allCandidateIds[] = (int) $candidate[1];
             }
 
             $allCandidateIds = array_values(array_unique(array_filter($allCandidateIds)));
+            $voucherPromoId = (int) optional(PromoVouchers::forVisitation($visitation_id))->promo_id;
             if (!empty($allCandidateIds)) {
                 $promoItems = $this->getApplicablePromoItemsForCandidates($allCandidateIds, $promoVisitationContext);
 
@@ -1558,9 +1583,10 @@ class BillingController extends Controller
                     if (!empty($promoObatIds)) {
                         $obats = \App\Models\ERM\Obat::withInactive()
                             ->whereIn('id', $promoObatIds)
-                            ->get(['id', 'harga_net', 'harga_diskon']);
+                            ->get(['id', 'harga_net', 'harga_nonfornas']);
                         foreach ($obats as $o) {
-                            $obatPriceById[intval($o->id)] = $o->harga_diskon ?? $o->harga_net ?? null;
+                            // selling price, the same one the promo page shows
+                            $obatPriceById[intval($o->id)] = $o->harga_nonfornas ?? $o->harga_net ?? null;
                         }
                     }
 
@@ -1574,98 +1600,86 @@ class BillingController extends Controller
                     }
 
                     // Apply promos per row by choosing the largest effective discount amount.
-                    foreach ($rowCandidatesByIndex as $pbIndex => $candidates) {
+                    foreach ($rowCandidatesByIndex as $pbIndex => $key) {
                         $pb = $processedBillings[$pbIndex] ?? null;
-                        if (!$pb) continue;
+                        if (!$pb || empty($promoByKey[$key])) continue;
 
-                        // Respect manual discount (do not apply promo)
-                        if (floatval($pb->diskon ?? 0) > 0 && !$isIntrinsicTindakanDiscount($pb)) {
-                            continue;
+                        [$promoType, $promoItemId] = explode('|', $key);
+                        $basePrice = (float) (($promoType === 'tindakan' ? $tindakanPriceById : $obatPriceById)[(int) $promoItemId] ?? 0);
+                        if ($basePrice <= 0) {
+                            $basePrice = (float) ($pb->jumlah ?? 0);
+                        }
+                        $resolvedQty = floatval((isset($pb->qty) ? $pb->qty : (
+                            $pb->billable_type == 'App\\Models\\ERM\\ResepFarmasi'
+                                ? ($pb->billable->jumlah ?? 1)
+                                : ($pb->billable->qty ?? 1)
+                        )) ?: 1);
+
+                        // Largest discount of the automatic promos, and of the code entered for this visit
+                        $best = ['auto' => [0.0, 0], 'kode' => [0.0, 0]];
+                        foreach ($promoByKey[$key] as $pi) {
+                            $jenis = (int) $pi->promo_id === $voucherPromoId ? 'kode' : 'auto';
+                            if ($jenis === 'kode') {
+                                $pb->item_kode = 1;   // listed in the code's promo, also when another discount is better
+                            }
+                            $amount = round($pi->calculateDiscountAmount($basePrice) * $resolvedQty, 2);
+                            if ($amount > $best[$jenis][0]) {
+                                $best[$jenis] = [$amount, (int) $pi->promo_id];
+                            }
+                        }
+                        [$autoAmount, $autoPromoId] = $best['auto'];
+                        [$kodeAmount, $kodePromoId] = $best['kode'];
+
+                        $saved = floatval($pb->diskon ?? 0);
+                        if ($saved > 0 && trim((string) ($pb->diskon_type ?? '')) === '%') {
+                            $saved = round(floatval($pb->jumlah ?? 0) * $resolvedQty * $saved / 100, 2);
                         }
 
-                        $bestPromo = null;
-                        $bestDiscountAmount = 0.0;
-                        $bestBasePrice = 0.0;
-
-                        foreach ($candidates as $candidateIdRaw) {
-                            $candidateId = intval($candidateIdRaw);
-                            if (!$candidateId) continue;
-
-                            foreach (['obat', 'tindakan'] as $type) {
-                                $k = $type . '|' . $candidateId;
-                                if (empty($promoByKey[$k])) continue;
-                                foreach ($promoByKey[$k] as $pi) {
-                                    $promoItemId = intval($pi->item_id ?? 0);
-                                    $basePrice = null;
-
-                                    if ($type === 'tindakan') {
-                                        $basePrice = $tindakanPriceById[$promoItemId] ?? null;
-                                    } elseif ($type === 'obat') {
-                                        $basePrice = $obatPriceById[$promoItemId] ?? null;
-                                    }
-
-                                    if (!$basePrice && isset($pb->billable)) {
-                                        if ($type === 'tindakan') {
-                                            $basePrice = $pb->billable->harga ?? $pb->billable->harga_diskon ?? $pb->billable->unit_price ?? null;
-                                        } else {
-                                            $basePrice = $pb->billable->harga_diskon ?? $pb->billable->unit_price ?? null;
-                                        }
-                                    }
-                                    if (!$basePrice) {
-                                        $basePrice = $pb->jumlah ?? 0;
-                                    }
-
-                                    $discountAmount = $basePrice > 0 ? $pi->calculateDiscountAmount((float) $basePrice) : 0.0;
-                                    if ($discountAmount > $bestDiscountAmount) {
-                                        $bestDiscountAmount = $discountAmount;
-                                        $bestBasePrice = (float) $basePrice;
-                                        $bestPromo = $pi;
-                                    }
-                                }
+                        // A discount set by the kasir is never overridden, so it does not "revert" after a refresh.
+                        // One saved earlier by a promo (tindakan added in ERM, event item) gives way to a better code.
+                        if ($saved > 0 && !$isIntrinsicTindakanDiscount($pb)) {
+                            if (empty($pb->promo_id) && $autoAmount > 0 && abs($saved - $autoAmount) < 0.01) {
+                                $pb->promo_id = $autoPromoId;
+                            }
+                            if (empty($pb->promo_id) || $kodeAmount <= $saved) {
+                                $processedBillings[$pbIndex] = $pb;
+                                continue;
                             }
                         }
 
-                        if ($bestPromo && $bestDiscountAmount > 0 && $bestBasePrice > 0) {
-                            $basePrice = $bestBasePrice;
-                            $promoType = (string)($bestPromo->item_type ?? '');
+                        // On a tie the automatic promo wins, so the code is not used up for nothing; and a code never
+                        // makes the price worse than the tindakan's own discount.
+                        $byCode = $kodeAmount > $autoAmount;
+                        $promoNominalDiscount = $byCode ? $kodeAmount : $autoAmount;
+                        if ($promoNominalDiscount <= 0 || ($byCode && $kodeAmount <= $saved)) {
+                            continue;
+                        }
 
-                            // Only apply promo discount when we have a valid base price (> 0)
-                            if ($basePrice && $basePrice > 0) {
-                                $resolvedQty = isset($pb->qty) ? $pb->qty : (
-                                    $pb->billable_type == 'App\\Models\\ERM\\ResepFarmasi'
-                                        ? ($pb->billable->jumlah ?? 1)
-                                        : ($pb->billable->qty ?? 1)
-                                );
-                                $resolvedQty = floatval($resolvedQty ?: 1);
-                                $promoNominalDiscount = round($bestDiscountAmount * $resolvedQty, 2);
+                        // a code's discount is not saved on the row: it goes away when the code is released
+                        $shouldPersistPromo = !$isLight
+                            && !$byCode
+                            && isset($pb->id)
+                            && $promoType === 'tindakan'
+                            && $isIntrinsicTindakanDiscount($pb)
+                            && abs($saved - $promoNominalDiscount) > 0.0001;
 
-                                $shouldPersistPromo = !$isLight
-                                    && isset($pb->id)
-                                    && $promoType === 'tindakan'
-                                    && $isIntrinsicTindakanDiscount($pb)
-                                    && (
-                                        trim((string) ($pb->diskon_type ?? '')) !== 'nominal'
-                                        || abs(floatval($pb->diskon ?? 0) - $promoNominalDiscount) > 0.0001
-                                    );
+                        $pb->diskon = $promoNominalDiscount;
+                        $pb->diskon_type = 'nominal';
+                        $pb->promo_id = $byCode ? $kodePromoId : $autoPromoId;
+                        unset($pb->promo_price_base);
 
-                                $pb->diskon = $promoNominalDiscount;
-                                $pb->diskon_type = 'nominal';
-                                unset($pb->promo_price_base);
-
-                                if ($shouldPersistPromo) {
-                                    try {
-                                        Billing::whereKey($pb->id)->update([
-                                            'diskon' => $promoNominalDiscount,
-                                            'diskon_type' => 'nominal',
-                                            'updated_at' => now(),
-                                        ]);
-                                    } catch (\Exception $e) {
-                                        Log::warning('Failed to persist promo discount to billing row: ' . $e->getMessage(), [
-                                            'billing_id' => $pb->id,
-                                            'promo_discount_nominal' => $promoNominalDiscount,
-                                        ]);
-                                    }
-                                }
+                        if ($shouldPersistPromo) {
+                            try {
+                                Billing::whereKey($pb->id)->update([
+                                    'diskon' => $promoNominalDiscount,
+                                    'diskon_type' => 'nominal',
+                                    'updated_at' => now(),
+                                ] + (PromoVoucher::ready() ? ['promo_id' => $autoPromoId] : []));
+                            } catch (\Exception $e) {
+                                Log::warning('Failed to persist promo discount to billing row: ' . $e->getMessage(), [
+                                    'billing_id' => $pb->id,
+                                    'promo_discount_nominal' => $promoNominalDiscount,
+                                ]);
                             }
                         }
 
@@ -2000,7 +2014,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $keterangan,
                 number_format($unitPrice, 2, '.', ''),
                 $diskonType,
-                number_format($diskonValue, 4, '.', ''),
+                // a nominal discount split over the rows may differ by a cent
+                $diskonType === 'nominal' ? (string) floor($diskonValue) : number_format($diskonValue, 4, '.', ''),
                 $promoPriceBase !== null ? number_format($promoPriceBase, 2, '.', '') : '',
             ]);
         };
@@ -2870,8 +2885,12 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         // Embedded in the page so the browser does not need a separate gudang-data request before loading rows
         $gudangData = $this->buildGudangData();
 
+        $voucher = PromoVouchers::forVisitation($visitation?->id);
+
         return [
             'invoice' => $invoice,
+            'kodePromoAktif' => PromoVoucher::ready(),
+            'promoVoucher' => PromoVouchers::untukBilling($voucher),
             'gudangs' => $gudangData['gudangs'],
             'gudangMappings' => $gudangData['mappings'],
             'gudangData' => $gudangData,
@@ -3257,26 +3276,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
      * Grand total of a visit that is not processed yet, from the same rows the billing page shows (promo, grouped
      * tindakan, racikan and jasa farmasi included) plus the invoice discount, tax and fees the kasir set on the page.
      */
-    private function expectedGrandTotal($visitationId, array $totals): float
+    private function expectedGrandTotal(array $rows, array $totals): float
     {
-        $rowsRequest = Request::create('/', 'GET', ['draw' => 1, 'start' => 0, 'length' => -1, 'light' => 1]);
-        $rowsRequest->headers->set('X-Requested-With', 'XMLHttpRequest');
-
-        $currentRequest = app('request');
-        app()->instance('request', $rowsRequest);
-        try {
-            $rows = $this->create($rowsRequest, $visitationId)->getData(true)['data'] ?? [];
-        } finally {
-            app()->instance('request', $currentRequest);
-        }
-
-        $subtotal = 0.0;
-        foreach ($rows as $row) {
-            $lineTotal = floatval($row['harga_akhir_raw'] ?? 0);
-            if ($lineTotal > 0) {
-                $subtotal += $lineTotal;
-            }
-        }
+        $subtotal = $this->rowsSubtotal($rows);
 
         $discountValue = max(0, floatval($totals['discountValue'] ?? 0));
         $discountAmount = 0.0;
@@ -3291,6 +3293,55 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         return $afterDiscount + $taxAmount
             + max(0, floatval($totals['adminFee'] ?? 0))
             + max(0, floatval($totals['shippingFee'] ?? 0));
+    }
+
+    /** The rows the billing page shows for a visit, as computed now (promo and code discounts included). */
+    private function billingRows($visitationId): array
+    {
+        $rowsRequest = Request::create('/', 'GET', ['draw' => 1, 'start' => 0, 'length' => -1, 'light' => 1]);
+        $rowsRequest->headers->set('X-Requested-With', 'XMLHttpRequest');
+
+        $currentRequest = app('request');
+        app()->instance('request', $rowsRequest);
+        try {
+            return $this->create($rowsRequest, $visitationId)->getData(true)['data'] ?? [];
+        } finally {
+            app()->instance('request', $currentRequest);
+        }
+    }
+
+    private function rowsSubtotal(array $rows): float
+    {
+        $subtotal = 0.0;
+        foreach ($rows as $row) {
+            $lineTotal = floatval($row['harga_akhir_raw'] ?? 0);
+            if ($lineTotal > 0) {
+                $subtotal += $lineTotal;
+            }
+        }
+
+        return $subtotal;
+    }
+
+    /** Billing id => promo id, discount, qty of the row a promo discounts now; every member of grouped tindakan has the group's. */
+    private function rowsPromo(array $rows): array
+    {
+        $map = [];
+        foreach ($rows as $row) {
+            if (empty($row['promo_id']) || floatval($row['diskon_raw'] ?? 0) <= 0) {
+                continue;
+            }
+            foreach (array_filter([$row['id'] ?? null, ...(array) ($row['group_member_ids'] ?? [])]) as $id) {
+                $map[(int) $id] = [
+                    'promo_id' => (int) $row['promo_id'],
+                    'diskon' => floatval($row['diskon_raw']),
+                    'tipe' => ($row['diskon_type'] ?? null) === '%' ? '%' : 'nominal',
+                    'qty' => max(1.0, floatval($row['qty'] ?? 1)),
+                ];
+            }
+        }
+
+        return $map;
     }
 
     private function upsertInvoiceInternal(Request $request, string $mode)
@@ -3333,7 +3384,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
             // The visit's invoice: always the newest, whatever the page sent, so older visits holding two
             // invoices can't have a payment land on the other one.
-            $existingInvoice = Invoice::where('visitation_id', $request->visitation_id)->orderByDesc('id')->first();
+            // Locked: a piutang payment or retur of it finishes first.
+            $existingInvoice = Invoice::where('visitation_id', $request->visitation_id)->orderByDesc('id')->lockForUpdate()->first();
 
             // Strict separation:
             // - unpaid mode is allowed when there is no invoice yet OR when updating an existing invoice
@@ -3402,170 +3454,92 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             // --- Stock validation (shared) ---
             // On an invoice already cut most of the quantity below is already taken from stock, so this full-qty
             // check would refuse wrongly; the cut itself still refuses (and rolls back) when the added items lack stok.
-            $stockErrors = [];
+            $stockNeeds = [];
+            // Summed per obat and gudang: two lines of the same obat share the same stock
+            $needStock = function ($obatId, ?string $obatNama, float $qty, $gudangId, string $untuk) use (&$stockNeeds) {
+                $key = $obatId . '|' . $gudangId;
+                $stockNeeds[$key] ??= ['obat_id' => $obatId, 'nama' => $obatNama ?: "Obat #{$obatId}", 'gudang_id' => $gudangId, 'qty' => 0.0, 'untuk' => []];
+                $stockNeeds[$key]['qty'] += $qty;
+                $stockNeeds[$key]['untuk'][$untuk] = true;
+            };
             $kodeTindakanObats = [];
             $labRequiredObats = [];
-            $gudangSelections = $request->input('gudang_selections', []);
+            $racikanBungkus = [];
 
             foreach ($billingItems as $item) {
-                if (isset($item->billable_type) && $item->billable_type === 'App\\Models\\ERM\\ResepFarmasi') {
+                if ($item->billable_type === \App\Models\ERM\ResepFarmasi::class) {
                     $resep = \App\Models\ERM\ResepFarmasi::find($item->billable_id);
-                    if ($resep && $resep->obatAny) {
-                        $qty = floatval($item->qty ?? 1);
-                        if ($resep->racikan_ke > 0) {
+                    if (!$resep || !$resep->obatAny) {
+                        continue;
+                    }
+                    $qty = floatval($item->qty ?? 1);
+                    if ($resep->racikan_ke > 0) {
+                        // Checked when it is cut; the same qty as the racikan cut below
+                        if ($mode !== 'payment') {
                             continue;
                         }
-                        $billingKey = $item->id;
-                        $selectedGudangId = null;
-                        if ($billingKey && isset($gudangSelections[$billingKey]) && $gudangSelections[$billingKey]) {
-                            $selectedGudangId = $gudangSelections[$billingKey];
-                        } elseif (isset($gudangSelections['resep_' . $resep->obatAny->id]) && $gudangSelections['resep_' . $resep->obatAny->id]) {
-                            $selectedGudangId = $gudangSelections['resep_' . $resep->obatAny->id];
-                        }
-
-                        if (!$selectedGudangId) {
-                            $selectedGudangId = $this->getGudangForItem($request, $resep->obatAny->id, 'resep', $item->id);
-                        }
-
-                        // Resep may take expired batches too (after the usable ones), so they count here
-                        if ($selectedGudangId) {
-                            $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $resep->obatAny->id)
-                                ->where('gudang_id', $selectedGudangId)
-                                ->where('stok', '>', 0)->sum('stok');
-                        } else {
-                            $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $resep->obatAny->id)
-                                ->where('stok', '>', 0)->sum('stok');
-                        }
-
-                        if ($qty > $currentStock) {
-                            $stockErrors[] = "Stok {$resep->obatAny->nama} tidak mencukupi. Dibutuhkan: {$qty}, Tersedia (belum kadaluarsa): {$currentStock}";
-                        }
+                        $racikanBungkus[$resep->racikan_ke] ??= floatval($resep->bungkus ?? $item->qty ?? 30);
+                        $qty = (float) $resep->jumlah_racikan > 0 ? (float) $resep->jumlah_racikan : $racikanBungkus[$resep->racikan_ke];
                     }
-                } else if (
-                    isset($item->billable_type) &&
-                    $item->billable_type === 'App\\Models\\ERM\\Obat' &&
-                    isset($item->keterangan) &&
-                    str_contains($item->keterangan, 'Obat Bundled:')
-                ) {
+                    $needStock($resep->obatAny->id, $resep->obatAny->nama, $qty, $this->getGudangForItem($request, $resep->obatAny->id, 'resep', $item->id), $resep->racikan_ke > 0 ? 'racikan' : 'resep');
+                } elseif ($item->billable_type === \App\Models\ERM\Obat::class && str_contains((string) $item->keterangan, 'Obat Bundled:')) {
                     $obat = \App\Models\ERM\Obat::withInactive()->find($item->billable_id);
                     if ($obat) {
-                        $qty = floatval($item->qty ?? 1);
-                        $billingKey = $item->id;
-                        $selectedGudangId = null;
-                        if ($billingKey && isset($gudangSelections[$billingKey]) && $gudangSelections[$billingKey]) {
-                            $selectedGudangId = $gudangSelections[$billingKey];
-                        } elseif (isset($gudangSelections['tindakan_' . $obat->id]) && $gudangSelections['tindakan_' . $obat->id]) {
-                            $selectedGudangId = $gudangSelections['tindakan_' . $obat->id];
-                        }
-
-                        if (!$selectedGudangId) {
-                            $selectedGudangId = $this->getGudangForItem($request, $obat->id, 'tindakan', $item->id);
-                        }
-
-                        // Tindakan obat may take expired batches too (after the usable ones), so they count here
-                        if ($selectedGudangId) {
-                            $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $obat->id)
-                                ->where('gudang_id', $selectedGudangId)
-                                ->where('stok', '>', 0)->sum('stok');
-                        } else {
-                            $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $obat->id)
-                                ->where('stok', '>', 0)->sum('stok');
-                        }
-
-                        if ($qty > $currentStock) {
-                            $stockErrors[] = "Stok {$obat->nama} (bundled) tidak mencukupi. Dibutuhkan: {$qty}, Tersedia (belum kadaluarsa): {$currentStock}";
-                        }
+                        $needStock($obat->id, $obat->nama, floatval($item->qty ?? 1), $this->getGudangForItem($request, $obat->id, 'tindakan', $item->id), 'tindakan');
                     }
-                }
-            }
-
-            foreach ($billingItems as $item) {
-                if (isset($item->billable_type) && $item->billable_type === 'App\\Models\\ERM\\RiwayatTindakan') {
+                } elseif ($item->billable_type === \App\Models\ERM\RiwayatTindakan::class) {
                     $riwayatTindakan = \App\Models\ERM\RiwayatTindakan::find($item->billable_id);
-                    if ($riwayatTindakan) {
-                        $kodeTindakanMeds = DB::table('erm_riwayat_tindakan_obat')
-                            ->where('riwayat_tindakan_id', $riwayatTindakan->id)
-                            ->get();
-
-                        foreach ($kodeTindakanMeds as $kodeTindakanMed) {
-                            $obat = \App\Models\ERM\Obat::withInactive()->find($kodeTindakanMed->obat_id);
-                            if ($obat) {
-                                $qty = floatval($kodeTindakanMed->qty ?? 1);
-                                $resolvedGudangId = $this->getGudangForItem($request, $obat->id, 'kode_tindakan', $item->id);
-                                // Kode tindakan obat may take expired batches too (after the usable ones)
-                                if ($resolvedGudangId) {
-                                    $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $obat->id)
-                                        ->where('gudang_id', $resolvedGudangId)
-                                        ->where('stok', '>', 0)->sum('stok');
-                                } else {
-                                    $currentStock = \App\Models\ERM\ObatStokGudang::where('obat_id', $obat->id)
-                                        ->where('stok', '>', 0)->sum('stok');
-                                }
-
-                                if ($qty > $currentStock) {
-                                    $gudangName = null;
-                                    if (!empty($resolvedGudangId)) {
-                                        $gudangName = optional(\App\Models\ERM\Gudang::find($resolvedGudangId))->nama;
-                                    }
-                                    $suffix = $gudangName ? " di gudang {$gudangName}" : "";
-                                    $stockErrors[] = "Stok {$obat->nama} (kode tindakan){$suffix} tidak mencukupi. Dibutuhkan: {$qty}, Tersedia (belum kadaluarsa): {$currentStock}";
-                                }
-
-                                $kodeTindakanObats[] = [
-                                    'obat_id' => $obat->id,
-                                    'qty' => $qty,
-                                    'riwayat_tindakan_id' => $riwayatTindakan->id,
-                                    'kode_tindakan_id' => $kodeTindakanMed->kode_tindakan_id,
-                                    'billing_id' => $item->id
-                                ];
-                            }
+                    if (!$riwayatTindakan) {
+                        continue;
+                    }
+                    foreach (DB::table('erm_riwayat_tindakan_obat')->where('riwayat_tindakan_id', $riwayatTindakan->id)->get() as $kodeTindakanMed) {
+                        $obat = \App\Models\ERM\Obat::withInactive()->find($kodeTindakanMed->obat_id);
+                        if (!$obat) {
+                            continue;
                         }
+                        $qty = floatval($kodeTindakanMed->qty ?? 1);
+                        $needStock($obat->id, $obat->nama, $qty, $this->getGudangForItem($request, $obat->id, 'kode_tindakan', $item->id), 'tindakan');
+                        $kodeTindakanObats[] = [
+                            'obat_id' => $obat->id,
+                            'qty' => $qty,
+                            'riwayat_tindakan_id' => $riwayatTindakan->id,
+                            'kode_tindakan_id' => $kodeTindakanMed->kode_tindakan_id,
+                            'billing_id' => $item->id
+                        ];
                     }
                 }
-            }
-
-            foreach ($billingItems as $item) {
-                $isLabPaket = isset($item->billable_type) && $item->billable_type === 'App\\Models\\ERM\\LabPaket';
 
                 foreach ($this->labObatRequirementsForBilling($item) as $labReq) {
-                    $obatId = $labReq['obat_id'];
-                    $required = $labReq['qty'];
-
-                    // Gudang Mapping of the lab
-                    $labGudangId = $this->getGudangForItem($request, $obatId, 'lab', $item->id);
-
-                    // Expired batches count too (taken after the usable ones)
-                    $stockQuery = \App\Models\ERM\ObatStokGudang::where('obat_id', $obatId)->where('stok', '>', 0);
-                    if ($labGudangId) {
-                        $stockQuery->where('gudang_id', $labGudangId);
-                    }
-                    $currentStock = $stockQuery->sum('stok');
-
-                    if ($required > $currentStock) {
-                        $testName = $labReq['lab_test_nama'];
-                        $gudangName = $labGudangId ? optional(\App\Models\ERM\Gudang::find($labGudangId))->nama : null;
-                        $suffix = $gudangName ? " di gudang {$gudangName}" : "";
-                        $label = $isLabPaket
-                            ? (optional(LabPaket::find($item->billable_id))->nama ?? 'Paket Lab') . " ({$testName})"
-                            : "lab ({$testName})";
-                        $stockErrors[] = "Stok {$labReq['obat_nama']} untuk {$label}{$suffix} tidak mencukupi. Dibutuhkan: {$required}, Tersedia (belum kadaluarsa): {$currentStock}";
-                    }
-
+                    $needStock($labReq['obat_id'], $labReq['obat_nama'], (float) $labReq['qty'], $this->getGudangForItem($request, $labReq['obat_id'], 'lab', $item->id), 'lab ' . $labReq['lab_test_nama']);
                     $labRequiredObats[] = [
                         'billing_id' => $item->id,
-                        'obat_id' => $obatId,
-                        'qty' => $required,
+                        'obat_id' => $labReq['obat_id'],
+                        'qty' => $labReq['qty'],
                         'lab_test_id' => $labReq['lab_test_id'],
                     ];
                 }
             }
 
-            if (!empty($stockErrors) && !$alreadyReduced) {
-                DB::rollBack();
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Stok tidak mencukupi untuk beberapa obat:\n' . implode('\n', $stockErrors)
-                ], 400);
+            if (!$alreadyReduced) {
+                $stockErrors = [];
+                foreach ($stockNeeds as $need) {
+                    // Expired batches count too: they are taken after the usable ones
+                    $tersedia = (float) \App\Models\ERM\ObatStokGudang::where('obat_id', $need['obat_id'])
+                        ->when($need['gudang_id'], fn ($q) => $q->where('gudang_id', $need['gudang_id']))
+                        ->where('stok', '>', 0)->sum('stok');
+                    if ($need['qty'] > $tersedia + 0.00001) {
+                        $gudangNama = $need['gudang_id'] ? optional(\App\Models\ERM\Gudang::find($need['gudang_id']))->nama : null;
+                        $stockErrors[] = "{$need['nama']} (" . implode(', ', array_keys($need['untuk'])) . ')'
+                            . ($gudangNama ? " di {$gudangNama}" : '') . ': dibutuhkan ' . round($need['qty'], 4) . ', tersedia ' . round($tersedia, 4);
+                    }
+                }
+                if ($stockErrors) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Stok tidak mencukupi untuk beberapa obat:\n" . implode("\n", $stockErrors),
+                    ], 400);
+                }
             }
 
             // --- Totals + invoice upsert ---
@@ -3604,6 +3578,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
             // What this invoice already took in, before this request changes it
             $wasProcessed = $existingInvoice && !empty($existingInvoice->payment_method);
+            $rows = [];
+            $rowsPromo = [];
 
             // Older invoices may hold a method no longer offered; they can keep it
             $requestedMethod = is_string($paymentMethod) ? trim($paymentMethod) : '';
@@ -3611,6 +3587,12 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 && !array_key_exists($requestedMethod, Invoice::PAYMENT_METHODS)
                 && !($wasProcessed && $requestedMethod === $existingInvoice->payment_method)) {
                 return $refuse('Metode pembayaran tidak dikenal.');
+            }
+
+            // The code entered for this visit
+            $voucher = PromoVouchers::forVisitation($visitation->id);
+            if (!$wasProcessed && $request->has('kode_promo') && (string) $request->input('kode_promo') !== (string) $voucher?->kode) {
+                return $refuse('Kode promo kunjungan ini berubah di halaman lain. Muat ulang halaman lalu ulangi.', 409);
             }
 
             // Invoice-level discount follows the same rule as the item discounts in saveBilling
@@ -3646,7 +3628,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $totals['adminFee'] = 0;
                 $totals['shippingFee'] = 0;
             } else {
-                $expectedTotal = $this->expectedGrandTotal($request->visitation_id, $totals);
+                $rows = $this->billingRows($request->visitation_id);
+                $rowsPromo = $this->rowsPromo($rows);
+                $expectedTotal = $this->expectedGrandTotal($rows, $totals);
                 if ($expectedTotal < 0) {
                     return $refuse('Diskon melebihi total billing. Periksa kembali diskon invoice.');
                 }
@@ -3784,21 +3768,21 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $invoice->save();
             }
 
+            // A processed invoice keeps its lines as sold: rebuilding them from the billing would undo an Admin price
+            // correction and take the retur rows that point to them along (cascade)
+            $keepLines = $wasProcessed && $invoice->items()->exists();
+
             // Get old items for comparison if invoice exists
             $oldInvoiceItems = [];
-            $oldFeeItems = collect();
             if ($existingInvoice) {
-                if ($wasProcessed) {
-                    $oldFeeItems = $invoice->items()->whereNull('billable_type')
-                        ->whereIn('name', ['Biaya Administrasi', 'Biaya Ongkir'])
-                        ->get();
-                }
                 $oldInvoiceItems = $invoice->items()
                     ->get()
                     ->keyBy(function($item) {
                         return $item->billable_type . '-' . $item->billable_id;
                     });
-                $invoice->items()->delete();
+                if (!$keepLines) {
+                    $invoice->items()->delete();
+                }
             }
             
             // Initialize arrays for grouping items
@@ -3845,7 +3829,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             // what kartu stok already shows for it is used up first (reduceGudangStock), so only the added items
             // are cut. $alreadyReduced / $alreadyCutPerObat come from the check before the stock validation.
             $amountPaidRaw = floatval($amountPaid ?? 0);
-            $shouldReduceStock = ($mode === 'payment');
+            // A processed invoice whose stock was cut is done: its billing is locked, and what a retur gave back stays.
+            $shouldReduceStock = ($mode === 'payment') && !($wasProcessed && $alreadyReduced);
             // For compatibility with existing qty-diff logic (racikan + oldQty handling)
             $paymentIncreased = ($mode === 'payment');
             $this->invoiceCutBudget = ($shouldReduceStock && $alreadyReduced) ? $alreadyCutPerObat : null;
@@ -4065,7 +4050,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
             $frontendInvoiceItemsByBillingId = [];
             try {
-                foreach ((array) $request->input('items', []) as $frontendItemRaw) {
+                foreach ($rows as $frontendItemRaw) {
                     $frontendItem = is_array($frontendItemRaw) ? $frontendItemRaw : (array) $frontendItemRaw;
                     $billingId = isset($frontendItem['id']) ? (int) $frontendItem['id'] : 0;
                     if ($billingId <= 0) {
@@ -4099,7 +4084,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             }
 
             // Process regular items
-            foreach ($regularItems as $item) {
+            foreach ($keepLines ? [] : $regularItems as $item) {
                 $frontendSnapshot = null;
                 if (!empty($item->id)) {
                     $frontendSnapshot = $frontendInvoiceItemsByBillingId[(int) $item->id] ?? null;
@@ -4176,7 +4161,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 // Ensure per-item computed values are reset to avoid leaking from previous loop iterations
                 $finalAmountComputed = null;
 
-                // Prefer the last frontend values so invoice items match the visible billing table.
+                // The values of the billing table (billingRows), so the lines match what the kasir sees and the total check.
                 $quantityForInvoice = isset($frontendSnapshot['qty']) && $frontendSnapshot['qty'] !== null
                     ? floatval($frontendSnapshot['qty'])
                     : floatval($item->qty ?? 1);
@@ -4375,7 +4360,11 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     'final_amount' => $finalAmountComputed,
                     'billable_type' => $item->billable_type ?? null,
                     'billable_id' => $item->billable_id ?? null,
-                ]);
+                ] + (PromoVoucher::ready() ? [
+                    'promo_id' => $wasProcessed
+                        ? optional($oldInvoiceItems[$item->billable_type . '-' . $item->billable_id] ?? null)->promo_id
+                        : ($rowsPromo[(int) $item->id]['promo_id'] ?? null),
+                ] : []));
             }
             
             $resolvePaketName = PaketRacikan::racikanNameResolver();
@@ -4491,6 +4480,10 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                         }
                     }
 
+                    if ($keepLines) {
+                        continue;
+                    }
+
                     // For racikan, the unit price is the total price of all components per unit (bungkus)
                     $unitPrice = (float) $totalPrice;  // Total price of all components is treated as unit price
                     // Aggregate discount for racikan group (mirror billing grouped-row behavior)
@@ -4583,10 +4576,6 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 ]);
             }
             
-            foreach ($oldFeeItems as $oldFeeItem) {
-                $oldFeeItem->replicate()->save();
-            }
-
             // Add biaya administrasi and biaya ongkir as invoice items if present
             if (!empty($totals['adminFee']) && $totals['adminFee'] > 0) {
                 InvoiceItem::create([
@@ -4620,6 +4609,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     'billable_id' => null,
                 ]);
             }
+
+            $this->settleVoucher($voucher, $invoice, $mode === 'payment');
 
             // Rule guarantee: when there is kekurangan (shortage) after payment,
             // it must be recorded as Piutang for exactly the shortage amount.
@@ -4824,6 +4815,67 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         }
     }
 
+    /** Records the code on the invoice; on payment it is used up, unless it gave nothing (then it stays usable). */
+    private function settleVoucher(?PromoVoucher $voucher, Invoice $invoice, bool $paid): void
+    {
+        if (!$voucher) {
+            return;
+        }
+        if (!$paid || $voucher->dipakai_at) {
+            return;
+        }
+        if (InvoiceItem::where('invoice_id', $invoice->id)->where('promo_id', $voucher->promo_id)->exists()) {
+            $voucher->update(['invoice_id' => $invoice->id, 'dipakai_at' => now()]);
+        } else {
+            PromoVouchers::release($voucher->visitation_id);
+        }
+    }
+
+    /** Billing page: enter a promo code for this visit. */
+    public function pakaiKodePromo(Request $request)
+    {
+        $data = $request->validate([
+            'visitation_id' => 'required|exists:erm_visitations,id',
+            'kode' => 'required|string|max:60',
+        ], ['kode.required' => 'Isi kode promonya dulu.']);
+
+        return $this->ubahKodePromo($data['visitation_id'], fn () => PromoVouchers::claim($data['kode'], $data['visitation_id']));
+    }
+
+    /** Billing page: take the code off again, together with everything it discounted. */
+    public function lepasKodePromo(Request $request)
+    {
+        $data = $request->validate(['visitation_id' => 'required|exists:erm_visitations,id']);
+        $visitationId = $data['visitation_id'];
+
+        return $this->ubahKodePromo($visitationId, function () use ($visitationId) {
+            PromoVouchers::release($visitationId);
+
+            return null;
+        });
+    }
+
+    private function ubahKodePromo($visitationId, \Closure $change)
+    {
+        try {
+            $voucher = DB::transaction(function () use ($visitationId, $change) {
+                $visitation = Visitation::whereKey($visitationId)->lockForUpdate()->firstOrFail();
+                if ((int) $visitation->status_kunjungan === Visitation::STATUS_DIBATALKAN) {
+                    throw new \DomainException('Kunjungan ini sudah dibatalkan.');
+                }
+                if (Invoice::isLockedForVisitation($visitationId)) {
+                    throw new \DomainException('Pembayaran sudah diproses, kode promo tidak bisa diubah.');
+                }
+
+                return $change();
+            });
+        } catch (\DomainException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['success' => true, 'voucher' => PromoVouchers::untukBilling($voucher)]);
+    }
+
     /** Prices and discounts are set by Admin, Kasir and Finance; event billing keeps its own access rules. */
     private function canSetPrice($visitation): bool
     {
@@ -5011,6 +5063,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             }
         }
 
+        $rowsPromo = !empty($request->edited_items) && PromoVoucher::ready() ? $this->rowsPromo($this->billingRows($request->visitation_id)) : [];
+
         $deletedIds = collect($request->input('deleted_items', []))
             ->filter(function ($id) {
                 return is_numeric($id);
@@ -5053,6 +5107,13 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
         DB::beginTransaction();
         try {
+            // Same lock as the payment: a payment running now finishes first, and then nothing changes any more
+            Visitation::whereKey($request->visitation_id)->lockForUpdate()->first(['id']);
+            if ($locked = $this->billingRowsLockedResponse($request->visitation_id)) {
+                DB::rollBack();
+                return $locked;
+            }
+
             // Process deleted items
             if (!empty($request->deleted_items)) {
                 // Log::info('Processing deleted items: ' . json_encode($request->deleted_items));
@@ -5086,6 +5147,16 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     $billingsToDelete = Billing::where('visitation_id', $request->visitation_id)
                         ->whereIn('id', $remainingDeletedIds)
                         ->get();
+                    // A racikan is one line on the page, sent as the id of its first component
+                    $racikanKe = $billingsToDelete->where('billable_type', ResepFarmasi::class)->map(fn ($b) => (int) optional($b->billable)->racikan_ke)->filter()->unique();
+                    if ($racikanKe->isNotEmpty()) {
+                        $billingsToDelete = $billingsToDelete->merge(
+                            Billing::where('visitation_id', $request->visitation_id)
+                                ->where('billable_type', ResepFarmasi::class)
+                                ->whereIn('billable_id', ResepFarmasi::where('visitation_id', $request->visitation_id)->whereIn('racikan_ke', $racikanKe)->pluck('id'))
+                                ->get()
+                        )->unique('id');
+                    }
 
                     foreach ($billingsToDelete as $billingToDelete) {
                         $this->deleteBillingWithMedicalSource($billingToDelete);
@@ -5229,7 +5300,11 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     $billing = Billing::where('visitation_id', $request->visitation_id)->find($item['id']);
                     if ($billing) {
                         $canEditQty = $isAdmin || (int) ($visitation->jenis_kunjungan ?? 0) === 4;
-                        $this->syncEditedBillingWithMedicalSource($visitation, $billing, $item, $canEditQty);
+                        $promoId = $this->keepPromoDiscount($item, $billing, $rowsPromo[(int) $billing->id] ?? null, $canEditQty);
+                        $ids = $this->syncEditedBillingWithMedicalSource($visitation, $billing, $item, $canEditQty);
+                        if (PromoVoucher::ready()) {
+                            Billing::whereIn('id', $ids)->update(['promo_id' => $promoId]);
+                        }
                     }
                 }
             }
@@ -5319,6 +5394,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             DB::commit();
             // Log::info('Save billing completed successfully');
             return response()->json(['success' => true, 'message' => 'Data billing berhasil disimpan']);
+        } catch (\DomainException $e) {
+            DB::rollBack();
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Exception $e) {
             DB::rollBack();
             // Log::error('Save billing failed: ' . $e->getMessage());
@@ -5344,6 +5422,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $discountType = null;
             }
 
+            $bagian = $this->bagiDiskon($discountValue, $qty);
             for ($index = 0; $index < $qty; $index++) {
                 $riwayatTindakan = RiwayatTindakan::create([
                     'visitation_id' => $visitation->id,
@@ -5360,8 +5439,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                     'nama_item' => $namaItem,
                     'jumlah' => $jumlah,
                     'qty' => 1,
-                    'diskon' => $discountValue > 0 ? ($discountType === '%' ? $discountValue : ($index === 0 ? $discountValue : 0)) : 0,
-                    'diskon_type' => $discountValue > 0 ? ($discountType === '%' ? '%' : ($index === 0 ? 'nominal' : null)) : null,
+                    'diskon' => $discountValue > 0 ? ($discountType === '%' ? $discountValue : $bagian[$index]) : 0,
+                    'diskon_type' => $discountValue > 0 ? ($discountType === '%' ? '%' : 'nominal') : null,
                     'keterangan' => $keterangan,
                 ]));
             }
@@ -5423,41 +5502,90 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             $resep = ResepFarmasi::find($billing->billable_id);
             if ($resep) {
                 $resep->delete();
-                return;
             }
         }
 
         if ($billing->billable_type === RiwayatTindakan::class && !empty($billing->billable_id)) {
-            RiwayatTindakan::whereKey($billing->billable_id)->delete();
+            $riwayat = RiwayatTindakan::find($billing->billable_id);
+            if ($riwayat) {
+                \App\Models\ERM\MultiVisitUsage::lepasSesi($riwayat);
+                $riwayat->delete();
+            }
         }
 
         $billing->delete();
     }
 
-    private function syncEditedBillingWithMedicalSource(Visitation $visitation, Billing $billing, array $item, bool $canEditQty): void
+    /**
+     * The promo's own discount left as it was on an edited row: its promo id, with the discount following the new qty.
+     * A discount the kasir typed over it: null, and the row keeps what was typed.
+     */
+    private function keepPromoDiscount(array &$item, Billing $billing, ?array $promo, bool $canEditQty): ?int
+    {
+        $diskon = floatval($item['diskon_raw'] ?? 0);
+        $tipe = trim((string) ($item['diskon_type'] ?? '')) === '%' ? '%' : 'nominal';
+        if (!$promo || $diskon <= 0 || $tipe !== $promo['tipe']) {
+            return null;
+        }
+        $qty = $canEditQty && !empty($item['qty']) ? max(1, (int) $item['qty']) : $promo['qty'];
+        $unit = $promo['diskon'] / $promo['qty'];
+        if (abs($diskon - $promo['diskon']) >= 0.01 && ($tipe === '%' || abs($diskon - $unit * $qty) >= 0.01)) {
+            return null;
+        }
+        if ($tipe === 'nominal' && abs($diskon - $unit * $qty) >= 0.01) {
+            $item['diskon_raw'] = round($unit * $qty, 2);
+            $item['harga_akhir_raw'] = max(0, floatval($item['jumlah_raw'] ?? $billing->jumlah) * $qty - $item['diskon_raw']);
+        }
+
+        return $promo['promo_id'];
+    }
+
+    /** A nominal discount on a line of n rows, split over them (the cents left over go to the first ones). */
+    private function bagiDiskon(float $total, int $n): array
+    {
+        $cents = (int) round($total * 100);
+        $n = max(1, $n);
+
+        return array_map(fn ($i) => (intdiv($cents, $n) + ($i < $cents % $n ? 1 : 0)) / 100, range(0, $n - 1));
+    }
+
+    /** @return int[] the billing rows this line now consists of */
+    private function syncEditedBillingWithMedicalSource(Visitation $visitation, Billing $billing, array $item, bool $canEditQty): array
     {
         $billableType = (string) ($billing->billable_type ?? '');
 
         if ($billableType === RiwayatTindakan::class) {
-            $this->syncEditedRiwayatTindakanBilling($visitation, $billing, $item, $canEditQty);
-            return;
+            return $this->syncEditedRiwayatTindakanBilling($visitation, $billing, $item, $canEditQty);
         }
 
         if ($billableType === ResepFarmasi::class) {
             $this->syncEditedResepFarmasiBilling($billing, $item, $canEditQty);
-            return;
+            return [(int) $billing->id];
         }
 
-        $billing->jumlah = $item['jumlah_raw'] ?? $billing->jumlah;
-        $billing->diskon = $item['diskon_raw'] ?? null;
-        $billing->diskon_type = $item['diskon_type'] ?? null;
-        if (isset($item['qty']) && $canEditQty) {
-            $billing->qty = $item['qty'];
+        // Same tindakan shown as one line: price and discount go to all its rows
+        $members = Billing::where('visitation_id', $visitation->id)->where('billable_type', $billableType)
+            ->whereIn('id', array_map('intval', (array) ($item['group_member_ids'] ?? [])))->orderBy('id')->get();
+        if ($members->count() < 2) {
+            $members = collect([$billing]);
         }
-        $billing->save();
+        $diskon = floatval($item['diskon_raw'] ?? 0);
+        $bagian = ($item['diskon_type'] ?? null) === '%' ? array_fill(0, $members->count(), $diskon) : $this->bagiDiskon($diskon, $members->count());
+        foreach ($members->values() as $index => $member) {
+            $member->jumlah = $item['jumlah_raw'] ?? $member->jumlah;
+            $member->diskon = $bagian[$index];
+            $member->diskon_type = $diskon > 0 ? ($item['diskon_type'] ?? null) : null;
+            if (isset($item['qty']) && $canEditQty && $members->count() === 1) {
+                $member->qty = $item['qty'];
+            }
+            $member->save();
+        }
+
+        return $members->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
-    private function syncEditedRiwayatTindakanBilling(Visitation $visitation, Billing $billing, array $item, bool $canEditQty): void
+    /** @return int[] */
+    private function syncEditedRiwayatTindakanBilling(Visitation $visitation, Billing $billing, array $item, bool $canEditQty): array
     {
         $billingIds = collect($item['group_member_ids'] ?? [$billing->id])
             ->map(function ($id) { return (int) $id; })
@@ -5536,6 +5664,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             ->orderBy('id')
             ->get();
 
+        // Every row carries its share: a row left at 0 would get the promo again on top of the saved discount
+        $bagian = $this->bagiDiskon($discountValue, $linkedBillings->count());
         foreach ($linkedBillings as $index => $linkedBilling) {
             $linkedBilling->jumlah = $unitPrice;
             $linkedBilling->qty = 1;
@@ -5548,12 +5678,14 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 $linkedBilling->diskon = $discountValue;
                 $linkedBilling->diskon_type = '%';
             } else {
-                $linkedBilling->diskon = $index === 0 ? $discountValue : 0;
-                $linkedBilling->diskon_type = $index === 0 ? 'nominal' : null;
+                $linkedBilling->diskon = $bagian[$index];
+                $linkedBilling->diskon_type = 'nominal';
             }
 
             $linkedBilling->save();
         }
+
+        return $linkedBillings->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     private function buildKodeTindakanObatRowsFromTindakan(Tindakan $tindakan): array
@@ -5748,6 +5880,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
         if (!Invoice::isLockedForVisitation($visitation_id)) {
             $count = Billing::where('visitation_id', $visitation_id)->delete();
+            PromoVouchers::release($visitation_id);
             return response()->json(['message' => 'Billing untuk kunjungan dipindahkan ke trash', 'count' => $count]);
         }
 
@@ -5778,6 +5911,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             DB::transaction(function () use ($invoice, $visitation_id, $data) {
                 $this->voidInvoicePayment($invoice, $data['reason']);
                 Billing::where('visitation_id', $visitation_id)->delete();
+                PromoVouchers::release($visitation_id);
             });
         } catch (\Throwable $e) {
             Log::error('Hapus invoice lunas gagal', ['invoice_id' => $invoice->id, 'error' => $e->getMessage()]);
@@ -6213,6 +6347,8 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             }
         }
 
+        PromoVouchers::unuse((int) $invoice->id);
+
         $old = $invoice->only(['status', 'payment_method', 'amount_paid', 'change_amount', 'shortage_amount', 'payment_date', 'transaction_date']);
 
         \App\Models\Finance\FinanceTransaction::where('invoice_id', $invoice->id)->delete();
@@ -6254,8 +6390,39 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         if ($locked = $this->billingRowsLockedResponse($visitation_id)) {
             return $locked;
         }
-        $count = Billing::withTrashed()->where('visitation_id', $visitation_id)->restore();
-        return response()->json(['message' => 'Billing untuk kunjungan dikembalikan', 'count' => $count]);
+        // Only what the last delete took: items removed one by one earlier were removed on purpose
+        $last = Billing::onlyTrashed()->where('visitation_id', $visitation_id)->max('deleted_at');
+        $rows = $last
+            ? Billing::onlyTrashed()->where('visitation_id', $visitation_id)->where('deleted_at', '>=', Carbon::parse($last)->subSeconds(5))->orderBy('id')->get()
+            : collect();
+
+        $count = 0;
+        $hilang = [];
+        DB::transaction(function () use ($rows, &$count, &$hilang) {
+            foreach ($rows as $row) {
+                if ($row->billable_type === ResepFarmasi::class) {
+                    $resep = ResepFarmasi::withTrashed()->find($row->billable_id);
+                    if ($resep && $resep->trashed()) {
+                        $resep->restoreQuietly();
+                    }
+                }
+                // Its tindakan is gone for good: a row without it would charge for nothing
+                if ($row->billable_type && $row->billable_id && class_exists($row->billable_type)
+                    && !$row->billable_type::withoutGlobalScopes()->whereKey($row->billable_id)->exists()) {
+                    $hilang[] = $row->keterangan ?: 'Item #' . $row->id;
+                    continue;
+                }
+                $row->restore();
+                $count++;
+            }
+        });
+
+        $catatan = $hilang ? ' Tidak bisa dikembalikan (datanya sudah dihapus, tambahkan lagi bila perlu): ' . implode(', ', $hilang) . '.' : '';
+        if (!$count) {
+            return response()->json(['message' => 'Tidak ada item billing yang dikembalikan.' . $catatan], 422);
+        }
+
+        return response()->json(['message' => "{$count} item billing dikembalikan." . $catatan, 'count' => $count]);
     }
 
     /**
@@ -6273,6 +6440,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             return $locked;
         }
         $count = Billing::withTrashed()->where('visitation_id', $visitation_id)->forceDelete();
+        PromoVouchers::release($visitation_id);
         return response()->json(['message' => 'Billing untuk kunjungan dihapus permanen', 'count' => $count]);
     }
 

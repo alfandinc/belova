@@ -8,8 +8,8 @@
     --wf-border: #e3e6ea;
     --wf-text: #212529;
     --wf-muted: #6c757d;
-    --wf-accent: #0d6efd;
-    --wf-today: rgba(13, 110, 253, 0.06);
+    --wf-accent: #1761fd; /* the theme's primary */
+    --wf-today: rgba(23,97,253, 0.06);
     --wf-danger: #c92a2a;
     --st-gray-bg: #eef0f3;      --st-gray-fg: #495057;
     --st-blue-bg: #e0f2fe;      --st-blue-fg: #075985;
@@ -81,11 +81,11 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
 
 /* Generic item card */
 .wf-card {
-    background: var(--wf-surface); border: 1px solid var(--wf-border); border-radius: 10px;
+    background: var(--wf-surface); border: 1px solid var(--wf-border); border-radius: 4px;
     padding: 12px; color: var(--wf-text);
 }
 .wf-card.is-clickable { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
-.wf-card.is-clickable:hover, .wf-card.is-clickable:focus { border-color: var(--wf-accent); outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.12); }
+.wf-card.is-clickable:hover, .wf-card.is-clickable:focus { border-color: var(--wf-accent); outline: none; box-shadow: 0 0 0 3px rgba(23,97,253,.12); }
 .wf-card-title { font-weight: 700; line-height: 1.3; word-break: break-word; }
 .wf-meta { font-size: .8rem; color: var(--wf-muted); }
 .wf-actions { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -158,17 +158,19 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
 .cp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .cp-top h4 { font-size: 1.35rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
 .cp-top p { margin: 2px 0 0; font-size: .84rem; color: var(--wf-muted); }
-.cp-new { border-radius: 10px; padding: 8px 16px; font-weight: 600; box-shadow: 0 2px 8px rgba(13,110,253,.25); }
+/* the theme's own rule would paint every confirm button blue: keep the colour the window asks for (red for hapus/batal/tolak) */
+.swal2-popup .swal2-confirm[style*="--swal2-confirm-button-background-color"] { background-color: var(--swal2-confirm-button-background-color) !important; }
+/* buttons keep the app theme's size, radius and weight; only the theme's link font (Roboto on a.btn) is evened out */
+a.cp-new, a.cp-install { font-family: 'GT America', sans-serif; }
 .cp-top-actions { display: flex; gap: 8px; align-items: center; }
-.cp-install { border-radius: 10px; font-weight: 600; }
-@media (max-width: 767.98px) { .cp-top-actions { width: 100%; } .cp-top-actions .btn { flex: 1 1 0; } }
+@media (max-width: 767.98px) { .cp-top-actions { width: 100%; flex-wrap: wrap; } .cp-top-actions .btn { flex: 1 1 auto; white-space: nowrap; } }
 
 /* segmented controls (tabs, Publish/Produksi) */
-.cp-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--wf-surface-2); border: 1px solid var(--wf-border); flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.cp-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 4px; background: var(--wf-surface-2); border: 1px solid var(--wf-border); flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .cp-seg::-webkit-scrollbar { display: none; }
 .cp-seg .nav-link, .cp-seg button {
     border: 0; background: transparent; color: var(--wf-muted); font-weight: 600; font-size: .86rem;
-    padding: 6px 14px; border-radius: 8px; line-height: 1.3; white-space: nowrap;
+    padding: 6px 14px; border-radius: 4px; line-height: 1.3; white-space: nowrap;
 }
 .cp-seg .nav-link.active, .cp-seg button.active { background: var(--wf-surface-solid); color: var(--wf-text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .cp-seg .nav-link:hover, .cp-seg button:hover { color: var(--wf-text); }
@@ -191,12 +193,12 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
 .cp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .cp-chip-opt {
     position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 7px 14px;
-    border-radius: 10px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text);
+    border-radius: 4px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text);
     font-size: .86rem; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s;
 }
 .cp-chip-opt:hover { border-color: var(--wf-accent); }
-.cp-chip-opt:focus { outline: none; box-shadow: 0 0 0 3px rgba(13,110,253,.18); }
-.cp-chip-opt.is-on { border-color: var(--wf-accent); background: rgba(13,110,253,.08); box-shadow: inset 0 0 0 1px var(--wf-accent); }
+.cp-chip-opt:focus { outline: none; box-shadow: 0 0 0 3px rgba(23,97,253,.18); }
+.cp-chip-opt.is-on { border-color: var(--wf-accent); background: rgba(23,97,253,.08); box-shadow: inset 0 0 0 1px var(--wf-accent); }
 :root.theme-dark .cp-chip-opt.is-on { background: rgba(110,168,254,.16); }
 .cp-chip-opt > i:first-child { color: var(--wf-muted); }
 .cp-chip-opt.is-on > i:first-child { color: var(--wf-accent); }
@@ -214,7 +216,7 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
 .cp-item-actions { display: flex; gap: 6px; margin-top: 10px; }
 .cp-act {
     flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px;
-    border: 0; border-radius: 8px; font-size: .78rem; font-weight: 700; padding: 5px 8px; cursor: pointer;
+    border: 0; border-radius: 4px; font-size: .78rem; font-weight: 400; padding: 5px 8px; cursor: pointer;
     transition: filter .15s ease;
 }
 .cp-act:hover { filter: brightness(.95); }
@@ -273,6 +275,14 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
 }
 .wf-notif-more button { border: 0; background: transparent; color: var(--wf-accent); font-weight: 600; padding: 0; }
 @keyframes wf-notif-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* page tabs: Timeline | Program Kerja */
+.wf-pagetabs { display: flex; gap: 4px; margin-bottom: 18px; border-bottom: 1px solid var(--wf-border); overflow-x: auto; }
+.wf-pagetabs a { padding: 9px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--wf-muted); font-weight: 600; white-space: nowrap; }
+.wf-pagetabs a:hover { color: var(--wf-text); text-decoration: none; }
+.wf-pagetabs a.active { color: var(--wf-accent); border-bottom-color: var(--wf-accent); }
+.wf-pagetabs a:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: -2px; }
+.wf-pagetabs a span { display: inline-block; min-width: 18px; margin-left: 5px; padding: 1px 5px; border-radius: 9px; background: var(--st-amber-bg); color: var(--st-amber-fg); font-size: .72rem; text-align: center; }
 
 /* drop zones */
 .cp-drop {

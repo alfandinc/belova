@@ -3,7 +3,7 @@
 @section('title', 'Email Message Template')
 
 @section('navbar')
-    @include('layouts.erm.navbar-ngaji')
+    @include('layouts.erm.navbar')
 @endsection
 
 @section('content')

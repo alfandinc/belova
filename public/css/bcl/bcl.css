@@ -321,8 +321,8 @@ html.theme-dark .bcl .bcl-kpi:hover { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
 }
 
 /* Direct print: the document loads in this off-screen iframe (real A4-ish width so the layout is the printed one) */
-.bcl-print-frame { position: fixed; left: -10000px; top: 0; width: 1000px; height: 1400px; border: 0; visibility: hidden; }
-a.js-print.is-loading { cursor: progress; opacity: .6; pointer-events: none; }
+.bcl-print-frame { position: fixed; left: -10000px; top: 0; width: 1140px; height: 900px; border: 0; visibility: hidden; }
+a.js-print.is-loading, a.js-print-image.is-loading { cursor: progress; opacity: .6; pointer-events: none; }
 .bcl-room-modal .modal-content { background: var(--bcl-surface); }
 .bcl-room-modal__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 20px 12px; border-bottom: 1px solid var(--bcl-line); }
 .bcl-room-modal__title { font-size: 20px; font-weight: 700; color: var(--bcl-ink); margin: 0; }

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Route;
  *
  * Structure: sections -> modules -> items.
  *  - module: ['key', 'label', 'icon', 'url' (direct link) | 'items' (collapsible)]
- *  - item:   ['label', 'icon', 'url', 'badges', 'attrs'] or ['heading' => 'Label'] for a small group label
+ *  - item:   ['label', 'icon', 'url', 'badges', 'attrs', 'match' (optional: other paths that belong to it)] or ['heading' => 'Label'] for a small group label
  * Role checks mirror the previous navbars / main menu tiles and the route middleware.
  */
 class MainNavigation
@@ -55,11 +55,11 @@ class MainNavigation
             ]],
             ['label' => 'Bisnis', 'modules' => [
                 $this->akuntansi(),
+                $this->marketing(),
                 $this->crm(),
                 $this->sosmed(),
                 $this->inventory(),
                 $this->bcl(),
-                $this->events(),
             ]],
             ['label' => 'Organisasi', 'modules' => [
                 $this->kepegawaian(),
@@ -98,8 +98,6 @@ class MainNavigation
             $this->item('Dashboard', 'grid', url('/')),
             $this->item('Jadwal', 'calendar', '#', $this->badge('jadwal_unread', 'danger', 'Jadwal Anda diubah', 'jv-unread'), ['class' => 'js-open-jadwal']),
             $this->item('Daily Journal', 'book-open', $this->route('daily-journal.index'), $this->badge('daily_journal_deadline', 'warning', 'Task dengan deadline belum selesai'), ['class' => 'js-open-journal']),
-            // clinic calendar for the whole year: hari penting, promo, event, kegiatan klinik
-            $this->item('Rencana Tahunan', 'map', url('/rencana-tahunan')),
         ]);
     }
 
@@ -147,7 +145,6 @@ class MainNavigation
             $this->can(...\App\Http\Controllers\ERM\HitungHargaController::ROLES)
                 ? $this->item('Hitung Harga Paket', 'trending-up', $this->route('harga-paket.index'))
                 : null,
-            $this->can('Marketing', 'Admin', 'Finance') ? $this->item('Promo', 'percent', url('/marketing/promo')) : null,
             $this->item('Buku Menu', 'book', url('/buku-menu')),
         ]);
     }
@@ -184,7 +181,23 @@ class MainNavigation
         ]);
     }
 
-    // Marketing role pages are split into CRM and Sosmed (Promo sits under Penjualan); all keep the Marketing role check.
+    // Marketing work is split into Marketing (program, event, promo), CRM and Sosmed & Desain; each item keeps its own role check.
+
+    /** Program Kerja and what runs under it. Timeline and the event pages are open to every user, so everyone sees this group. */
+    private function marketing(): array
+    {
+        return $this->module('marketing', 'Marketing', 'volume-2', [
+            // one page with tabs: Timeline and Event (every user), Program Kerja and Campaign (VIEWER_ROLES), Promo; the items below open their own tab
+            $this->can(...\App\Models\Marketing\Program::VIEWER_ROLES)
+                ? ['match' => ['/marketing/program'], 'attention_url' => url('/marketing/program?perlu=1')]
+                    + $this->item('Timeline & Program', 'map', url('/rencana-tahunan'), $this->badge('program_action', 'warning', 'Program perlu tindakan Anda'))
+                : $this->item('Timeline', 'map', url('/rencana-tahunan')),
+            $this->can(...\App\Models\Marketing\Program::VIEWER_ROLES) ? $this->item('Campaign', 'radio', url('/marketing/campaign')) : null,
+            $this->item('Event', 'flag', url('/events')),
+            $this->can(...\App\Support\Marketing\MarketingAccess::PROMO_VIEWERS) ? $this->item('Promo', 'percent', url('/marketing/promo')) : null,
+            $this->item('Run 2 Wellness', 'activity', url('/running')),
+        ]);
+    }
 
     /**
      * Patient / customer relationship pages. Kepuasan Pasien (survey report from the kasir customer display)
@@ -215,10 +228,6 @@ class MainNavigation
         $marketing = $this->can('Marketing', 'Admin', 'Finance');
 
         return $this->module('sosmed', 'Sosmed & Desain', 'instagram', [
-            // approvers (Manager / Head Manager / Ceo) see this module with only this item
-            $this->can(...\App\Models\Marketing\Program::VIEWER_ROLES)
-                ? $this->item('Program Marketing', 'target', url('/marketing/program'), $this->badge('program_action', 'warning', 'Program menunggu ACC / ditolak'))
-                : null,
             $marketing ? $this->item('Content Plan', 'layout', url('/marketing/content-plan'), $this->badge('content_scheduled', 'warning', 'Konten menunggu review')) : null,
             $marketing ? $this->item('Analisa Konten', 'bar-chart-2', url('/marketing/content-analytics')) : null,
             $this->item('Request Desain', 'pen-tool', $this->route('design-request.index'), $this->badge('design_request_action', 'warning', 'Request desain perlu tindakan')),
@@ -290,18 +299,6 @@ class MainNavigation
             $this->item('Inventaris', 'archive', $this->route('bcl.inventories.index')),
             $this->item('Keuangan', 'trending-up', $this->route('bcl.finance')),
             $this->item('Pengaturan', 'settings', $this->route('bcl.settings')),
-        ]);
-    }
-
-    private function events(): array
-    {
-        return $this->module('events', 'Events', 'flag', [
-            $this->item('Events', 'flag', url('/events')),
-            $this->heading('Event Lainnya'),
-            $this->item('Belova Mengaji', 'book-open', url('/belova-mengaji')),
-            $this->item('Belova Mengaji Analytics', 'bar-chart-2', url('/belova-mengaji/analytics')),
-            $this->item('Run 2 Wellness', 'activity', url('/running')),
-            $this->item('Lebaran', 'moon', $this->route('events.lebaran.index')),
         ]);
     }
 
@@ -417,7 +414,6 @@ class MainNavigation
             $dashboardWidgets ? $this->item('Widget Dashboard', 'layout', $this->route('dashboard.widgets.index')) : null,
             $admin ? $this->item('Akses Mutasi Stok', 'lock', $this->route('admin.mutasi_akses.index')) : null,
             $admin ? $this->item('Klinik Setting', 'settings', $this->route('admin.klinik_settings.index')) : null,
-            $admin ? $this->item('Settings', 'tool', url('/admin/settings')) : null,
         ]);
     }
 
@@ -487,13 +483,15 @@ class MainNavigation
                     if (empty($item['url']) || $item['url'] === '#') {
                         continue;
                     }
-                    $path = '/' . trim((string) parse_url($item['url'], PHP_URL_PATH), '/');
-                    $matches = $path === '/'
-                        ? $current === '/'
-                        : ($current === $path || str_starts_with($current, $path . '/'));
-                    if ($matches && strlen($path) > $bestLength) {
-                        $best = [$s, $m, isset($module['items']) ? $i : null];
-                        $bestLength = strlen($path);
+                    foreach (array_merge([(string) parse_url($item['url'], PHP_URL_PATH)], $item['match'] ?? []) as $path) {
+                        $path = '/' . trim($path, '/');
+                        $matches = $path === '/'
+                            ? $current === '/'
+                            : ($current === $path || str_starts_with($current, $path . '/'));
+                        if ($matches && strlen($path) > $bestLength) {
+                            $best = [$s, $m, isset($module['items']) ? $i : null];
+                            $bestLength = strlen($path);
+                        }
                     }
                 }
             }

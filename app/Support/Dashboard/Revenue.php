@@ -481,6 +481,65 @@ class Revenue
     }
 
     /**
+     * The "obat" category split by erm_obat.kategori (obatJenisSql): net omset ['obat' => ..., 'produk' => ...,
+     * 'lainnya' => ...]; lainnya = obat total − obat − produk, so the three add up to byCategory()['obat'].
+     */
+    public static function obatJenis(Carbon $from, Carbon $to, ?int $klinikId = null, ?float $obatTotal = null): array
+    {
+        $obatTotal ??= (float) self::byCategory($from, $to, $klinikId)['obat'];
+        $jenis = self::obatJenisSql();
+        $obat = fn (Builder $q) => self::joinObat($q)->whereRaw(self::categorySql() . " = 'obat'")->groupBy('jenis');
+
+        $sold = $obat(self::itemShares($from, $to, $klinikId))
+            ->selectRaw("{$jenis} as jenis, SUM(fi.total_amount * fii.final_amount / it.items_total) as total")
+            ->pluck('total', 'jenis');
+        $returned = $obat(self::returItems($from, $to, $klinikId))
+            ->selectRaw("{$jenis} as jenis, SUM(ri.total_amount) as total")
+            ->pluck('total', 'jenis');
+
+        $net = fn (string $key) => (float) ($sold[$key] ?? 0) - (float) ($returned[$key] ?? 0);
+        $obatSaja = $net('obat');
+        $produk = $net('produk');
+
+        return ['obat' => $obatSaja, 'produk' => $produk, 'lainnya' => $obatTotal - $obatSaja - $produk];
+    }
+
+    /** Item categories a sales target may count (Program Kerja omset KPI), in display order. */
+    public const KATEGORI_ITEM = [
+        'konsultasi' => 'Konsultasi',
+        'tindakan' => 'Tindakan medis',
+        'vaksin' => 'Vaksin',
+        'slimming' => 'Slimming',
+        'lab' => 'Laboratorium',
+        'obat_produk' => 'Obat & produk',
+        'obat' => 'Obat',
+        'produk' => 'Produk',
+    ];
+
+    /**
+     * Net omset per item category of KATEGORI_ITEM (allocated like byCategory, returs off), plus 'semua' (the
+     * total). Tindakan medis excludes vaksin and slimming; obat_produk = the whole obat category.
+     */
+    public static function byKategoriItem(Carbon $from, Carbon $to, ?int $klinikId = null): array
+    {
+        $cat = self::byCategory($from, $to, $klinikId);
+        $tindakan = self::tindakanJenis($from, $to, $klinikId, (float) $cat['tindakan']);
+        $obat = self::obatJenis($from, $to, $klinikId, (float) $cat['obat']);
+
+        return [
+            'semua' => (float) $cat->sum(),
+            'konsultasi' => (float) $cat['konsultasi'],
+            'tindakan' => $tindakan['medis'],
+            'vaksin' => $tindakan['vaksin'],
+            'slimming' => $tindakan['slimming'],
+            'lab' => (float) $cat['lab'],
+            'obat_produk' => (float) $cat['obat'],
+            'obat' => $obat['obat'],
+            'produk' => $obat['produk'],
+        ];
+    }
+
+    /**
      * Items of one category by allocated omset, best first: (object) [name, jenis, total, qty, byKlinik
      * (klinik_id => omset), qtyByKlinik]. jenis is medis / vaksin / slimming for tindakan (Paket flags),
      * null for other categories. $limit null = all items.

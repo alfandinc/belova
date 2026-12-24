@@ -134,6 +134,22 @@
             };
             frame.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'embed=1';
         };
+        // Same off-screen frame, but the document saves itself as PNG (?gambar=1) instead of opening the print dialog
+        window.bclImage = function(url) {
+            var frame = document.getElementById('bcl_print_frame');
+            if (!frame) return window.open(url + (url.indexOf('?') === -1 ? '?' : '&') + 'gambar=1', '_blank');
+            var $links = $('a.js-print-image').addClass('is-loading');
+            frame.onload = function() {
+                if (!frame.src || frame.src === 'about:blank') return;
+                setTimeout(function() { $links.removeClass('is-loading'); }, 1500);
+            };
+            frame.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'embed=1&gambar=1&_=' + Date.now();
+        };
+        $(document).on('click', 'a.js-print-image', function(e) {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.which === 2) return;
+            e.preventDefault();
+            bclImage(this.href);
+        });
         $(document).on('click', 'a.js-print', function(e) {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.which === 2) return; // keep "open in new tab" gestures
             e.preventDefault();

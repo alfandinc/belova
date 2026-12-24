@@ -269,7 +269,8 @@
                     $today = \Carbon\Carbon::today()->format('Y-m-d');
                     $promoItems = \App\Models\Marketing\PromoItem::whereIn('item_id', $candidates)
                         ->whereIn('item_type', ['tindakan','obat'])
-                        ->whereHas('promo', function($q) use ($today){
+                        // the promo noted on the line; older invoices: guess among the promos running today
+                        ->when($item->promo_id, fn ($w) => $w->where('promo_id', $item->promo_id), fn ($w) => $w->whereHas('promo', function($q) use ($today){
                             $q->where(function($q2) use ($today){
                                 $q2->whereNotNull('start_date')->whereNotNull('end_date')
                                     ->where('start_date','<=',$today)
@@ -281,7 +282,7 @@
                                 $q2->whereNull('start_date')->whereNotNull('end_date')
                                     ->where('end_date','>=',$today);
                             });
-                        })->get();
+                        }))->get();
 
                     if (!$promoItems->isEmpty()) {
                         $max = $promoItems->max('discount_percent');
@@ -294,7 +295,7 @@
                                     $basePrice = $t->harga ?? $t->harga_diskon ?? null;
                                 } elseif ($winning->item_type === 'obat') {
                                     $o = \App\Models\ERM\Obat::withInactive()->find($winning->item_id);
-                                    $basePrice = $o->harga_diskon ?? $o->harga_net ?? null;
+                                    $basePrice = $o->harga_nonfornas ?? $o->harga_net ?? null;
                                 }
                             }
                             if (!$basePrice && isset($item->billable)) {
@@ -536,6 +537,11 @@
             <tr>
                 <td class="total-label">Diskon Total</td>
                 <td class="total-amount">-{{ number_format($diskonTotalNominal, 0, ',', '.') }}</td>
+            </tr>
+            @endif
+            @if($kodePromo ?? null)
+            <tr>
+                <td colspan="2" style="font-size:7pt;padding-bottom:2px;">Kode promo: {{ $kodePromo['kode'] }}<br>(hemat Rp {{ number_format($kodePromo['hemat'], 0, ',', '.') }})</td>
             </tr>
             @endif
             @if($invoice->tax > 0)

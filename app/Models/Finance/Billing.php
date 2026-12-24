@@ -13,7 +13,7 @@ class Billing extends Model
     use SoftDeletes;
 
     protected $table = 'finance_billing';
-    protected $fillable = ['visitation_id', 'billable_id', 'billable_type', 'jumlah', 'qty', 'keterangan', 'diskon' , 'diskon_type'];
+    protected $fillable = ['visitation_id', 'billable_id', 'billable_type', 'jumlah', 'qty', 'keterangan', 'diskon' , 'diskon_type', 'promo_id'];
 
     /** What the visit is charged, as opposed to notes */
     private const CHARGE_FIELDS = ['billable_id', 'billable_type', 'jumlah', 'qty', 'diskon', 'diskon_type'];

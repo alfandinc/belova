@@ -748,36 +748,11 @@ class TindakanController extends Controller
             $discountAmount = 0;
             $billingDiscountType = null;
 
-            $activePromoDiscountAmount = 0.0;
-            if ($hargaType !== '3x' && floatval($billingAmount) > 0 && floatval($tindakan->harga ?? 0) > 0) {
-                try {
-                    $today = \Carbon\Carbon::today()->format('Y-m-d');
-                    $activePromoItems = \App\Models\Marketing\PromoItem::where('item_type', 'tindakan')
-                        ->where('item_id', $tindakan->id)
-                        ->whereHas('promo', function ($q) use ($today) {
-                            $q->where(function ($q2) use ($today) {
-                                $q2->whereNotNull('start_date')->whereNotNull('end_date')
-                                    ->where('start_date', '<=', $today)
-                                    ->where('end_date', '>=', $today);
-                            })->orWhere(function ($q2) use ($today) {
-                                $q2->whereNotNull('start_date')->whereNull('end_date')
-                                    ->where('start_date', '<=', $today);
-                            })->orWhere(function ($q2) use ($today) {
-                                $q2->whereNull('start_date')->whereNotNull('end_date')
-                                    ->where('end_date', '>=', $today);
-                            });
-                        })
-                        ->get(['discount_type', 'discount_value', 'discount_percent']);
-
-                    foreach ($activePromoItems as $promoItem) {
-                        $discountAmount = $promoItem->calculateDiscountAmount((float) $billingAmount);
-                        if ($discountAmount > $activePromoDiscountAmount) {
-                            $activePromoDiscountAmount = $discountAmount;
-                        }
-                    }
-                } catch (\Exception $e) {
-                    $activePromoDiscountAmount = 0.0;
-                }
+            // Same promo rules as the billing page: promos with a code or of an event don't apply by themselves
+            [$activePromoDiscountAmount, $activePromoId] = [0.0, null];
+            if ($hargaType !== '3x' && floatval($billingAmount) > 0) {
+                [$activePromoDiscountAmount, $activePromoId] = app(\App\Http\Controllers\Finance\BillingController::class)
+                    ->diskonPromoTindakan($visitation, (int) $tindakan->id, (float) $billingAmount);
             }
 
             if ($activePromoDiscountAmount > 0) {
@@ -808,6 +783,9 @@ class TindakanController extends Controller
             }
             if (!empty($data['keterangan'])) {
                 $billingData['keterangan'] = $data['keterangan'];
+            }
+            if ($activePromoId && \App\Models\Marketing\PromoVoucher::ready()) {
+                $billingData['promo_id'] = $activePromoId;
             }
             $billing = Billing::create($billingData);
         } else {

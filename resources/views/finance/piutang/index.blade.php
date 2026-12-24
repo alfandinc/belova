@@ -42,56 +42,7 @@
     </div>
 </div>
                     <!-- Modal: Terima Pembayaran (moved inside content) -->
-                    <div class="modal fade" id="modalTerimaPembayaran" tabindex="-1" role="dialog" aria-hidden="true">
-                        <div class="modal-dialog modal-md" role="document">
-                            <div class="modal-content">
-                                <div class="modal-header">
-                                    <h5 class="modal-title">Terima Pembayaran</h5>
-                                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                                </div>
-                                <div class="modal-body">
-                                    <form id="form-terima-pembayaran">
-                                        <input type="hidden" name="piutang_id" id="piutang_id">
-                                        <div class="mb-2">
-                                            <label>Invoice</label>
-                                            <input type="text" id="piutang_invoice" class="form-control" readonly>
-                                        </div>
-                                        <div class="mb-2">
-                                            <label>Jumlah (Rp)</label>
-                                            <input type="number" step="0.01" name="amount" id="piutang_amount" class="form-control" required>
-                                        </div>
-                                        <div class="mb-2">
-                                            <label>Tanggal Bayar</label>
-                                            <input type="datetime-local" name="payment_date" id="piutang_payment_date" class="form-control" required>
-                                        </div>
-                                        <div class="mb-2">
-                                            <label>Metode Pembayaran</label>
-                                            <select name="payment_method" id="piutang_payment_method" class="form-control">
-                                                <option value="cash">Tunai</option>
-                                                <option value="edc_bca">EDC BCA</option>
-                                                <option value="edc_bni">EDC BNI</option>
-                                                <option value="edc_bri">EDC BRI</option>
-                                                <option value="edc_mandiri">EDC Mandiri</option>
-                                                <option value="qris">QRIS</option>
-                                                <option value="transfer">Transfer</option>
-                                                <option value="shopee">Shopee</option>
-                                                <option value="tiktokshop">Tiktokshop</option>
-                                                <option value="tokopedia">Tokopedia</option>
-                                                <option value="asuransi_inhealth">Asuransi InHealth</option>
-                                                <option value="asuransi_brilife">Asuransi Brilife</option>
-                                                <option value="asuransi_admedika">Asuransi Admedika</option>
-                                                <option value="asuransi_bcalife">Asuransi BCA Life</option>
-                                            </select>
-                                        </div>
-                                    </form>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                                    <button type="button" id="btn-submit-terima" class="btn btn-primary">Simpan Pembayaran</button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    @include('finance.billing.partials.modal-terima-pembayaran')
 
                 @endsection
 
@@ -167,7 +118,9 @@
                         var amount = $(this).data('amount');
                         var invoice = $(this).data('invoice');
                         $('#piutang_id').val(id);
-                        $('#piutang_amount').val(amount);
+                        var sisa = Math.max(0, Number(amount) - Number($(this).data('paid') || 0));
+                        $('#piutang_amount').val(nominalRp.format(sisa));
+                        $('#piutang_kekurangan_label').text('Kekurangan: Rp ' + (nominalRp.format(sisa) || 0));
                         $('#piutang_invoice').val(invoice);
                         // default payment date to now
                         var now = new Date();
@@ -180,13 +133,15 @@
                     $('#btn-submit-terima').on('click', function() {
                         var id = $('#piutang_id').val();
                         var payload = {
-                            amount: $('#piutang_amount').val(),
+                            amount: nominalRp.parse($('#piutang_amount').val()),
                             payment_date: $('#piutang_payment_date').val(),
                             payment_method: $('#piutang_payment_method').val(),
                             _token: '{{ csrf_token() }}'
                         };
                         if (!id) return;
+                        var $btn = $(this).prop('disabled', true);
                         $.post('{{ url('/finance/piutang') }}/' + id + '/receive', payload)
+                            .always(function() { $btn.prop('disabled', false); })
                             .done(function(res) {
                                 if (res && res.success) {
                                     $('#modalTerimaPembayaran').modal('hide');

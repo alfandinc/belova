@@ -363,6 +363,7 @@
     @include('finance.billing.partials.modal-download-invoice')
 @endhasanyrole
 @role('Admin')
+    @include('finance.billing.partials.nominal-rp')
     @include('finance.billing.partials.modal-admin-edit-invoice')
     @include('finance.billing.partials.modal-tambah-item-lunas')
 @endrole

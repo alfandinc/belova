@@ -667,7 +667,8 @@
                                 $today = \Carbon\Carbon::today()->format('Y-m-d');
                                 $promoItems = \App\Models\Marketing\PromoItem::whereIn('item_id', $candidates)
                                     ->whereIn('item_type', ['tindakan','obat'])
-                                    ->whereHas('promo', function($q) use ($today){
+                                    // the promo noted on the line; older invoices: guess among the promos running today
+                                    ->when($item->promo_id, fn ($w) => $w->where('promo_id', $item->promo_id), fn ($w) => $w->whereHas('promo', function($q) use ($today){
                                         $q->where(function($q2) use ($today){
                                             $q2->whereNotNull('start_date')->whereNotNull('end_date')
                                                 ->where('start_date','<=',$today)
@@ -679,7 +680,7 @@
                                             $q2->whereNull('start_date')->whereNotNull('end_date')
                                                 ->where('end_date','>=',$today);
                                         });
-                                    })->get();
+                                    }))->get();
 
                                 if (!$promoItems->isEmpty()) {
                                     $max = $promoItems->max('discount_percent');
@@ -692,7 +693,7 @@
                                                 $basePrice = $t->harga ?? $t->harga_diskon ?? null;
                                             } elseif ($winning->item_type === 'obat') {
                                                 $o = \App\Models\ERM\Obat::withInactive()->find($winning->item_id);
-                                                $basePrice = $o->harga_diskon ?? $o->harga_net ?? null;
+                                                $basePrice = $o->harga_nonfornas ?? $o->harga_net ?? null;
                                             }
                                         }
                                         if (!$basePrice && isset($item->billable)) {
@@ -858,6 +859,11 @@
                     <td class="label summary-total" style="text-align:left;">TOTAL AMOUNT</td>
                     <td class="value summary-total" style="text-align:right;">Rp&nbsp;{{ number_format($computedTotalAmount, 0, ',', '.') }}</td>
                 </tr>
+                @if($kodePromo ?? null)
+                <tr>
+                    <td colspan="2" style="text-align:left;">Kode promo: {{ $kodePromo['kode'] }} (hemat Rp&nbsp;{{ number_format($kodePromo['hemat'], 0, ',', '.') }})</td>
+                </tr>
+                @endif
                 @if($returNominal > 0)
                 <tr>
                     <td class="label" style="text-align:left;">

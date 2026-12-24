@@ -8,101 +8,67 @@ use App\Models\ERM\Obat;
 use App\Models\ERM\Tindakan;
 use App\Models\Marketing\Promo;
 use App\Models\Marketing\PromoItem;
+use App\Models\Marketing\PromoVoucher;
+use App\Support\Marketing\CampaignUsage;
+use App\Support\Marketing\ItemUnit;
+use App\Support\Marketing\MarketingAccess;
+use App\Support\Marketing\VoucherPrint;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
-use Yajra\DataTables\Facades\DataTables;
 
 class PromoController extends Controller
 {
+    /** The list is the Promo tab of Timeline & Program. */
     public function index()
     {
-        return view('marketing.promo.index');
+        return app(RencanaTahunanController::class)->page('promo');
     }
 
+    /** What the Promo tab needs besides its data. */
+    public function viewData(): array
+    {
+        return ['kodeReady' => PromoVoucher::ready(), 'canManage' => MarketingAccess::isMarketing(Auth::user())];
+    }
+
+    /** Promos running in ?year (no start / end date = open on that side; every promo without ?year). */
     public function data(Request $request)
     {
-        $query = Promo::with('promoItems');
+        $year = $request->validate(['year' => 'nullable|integer|between:2000,2100'])['year'] ?? null;
+        $promos = Promo::with('promoItems')
+            ->when(PromoVoucher::ready(), fn ($q) => $q
+                ->withCount(['vouchers as satuan_count' => fn ($v) => $v->kodeAsli()->whereNull('kuota'), 'vouchers as terpakai_count' => fn ($v) => $v->whereNotNull('dipakai_at')])
+                ->withSum('vouchers as kuota_total', 'kuota'))
+            ->when($year, fn ($q) => $q
+                ->where(fn ($w) => $w->whereNull('start_date')->orWhere('start_date', '<=', $year . '-12-31'))
+                ->where(fn ($w) => $w->whereNull('end_date')->orWhere('end_date', '>=', $year . '-01-01')))
+            ->get();
+        $units = ItemUnit::ofPromos();
+        $campaigns = CampaignUsage::names('promo', $promos->pluck('id'));
 
-        $start = $request->get('start_date');
-        $end = $request->get('end_date');
-        if ($start && $end) {
-            // filter promos that overlap the selected period
-            $query->where(function($q) use ($start, $end){
-                $q->where(function($q2) use ($start, $end){
-                    $q2->whereNotNull('start_date')->whereNotNull('end_date')
-                        ->where('start_date','<=',$end)
-                        ->where('end_date','>=',$start);
-                })
-                ->orWhere(function($q2) use ($start, $end){
-                    $q2->whereNotNull('start_date')->whereNull('end_date')
-                        ->whereBetween('start_date', [$start, $end]);
-                })
-                ->orWhere(function($q2) use ($start, $end){
-                    $q2->whereNull('start_date')->whereNotNull('end_date')
-                        ->whereBetween('end_date', [$start, $end]);
-                });
-            });
-        }
-        return DataTables::of($query)
-            ->addIndexColumn()
-            ->addColumn('actions', function ($row) {
-                $edit = '<button class="btn btn-sm btn-primary btn-edit" data-id="'.$row->id.'">Edit</button>';
-                $del = '<button class="btn btn-sm btn-danger btn-delete" data-id="'.$row->id.'">Delete</button>';
-                return $edit.' '.$del;
-            })
-            ->addColumn('date_range', function($row){
-                // Use translated month names if available
-                try {
-                    $start = $row->start_date ? $row->start_date->translatedFormat('j F Y') : '';
-                } catch (\Exception $e) {
-                    $start = $row->start_date ? $row->start_date->format('j F Y') : '';
-                }
-                try {
-                    $end = $row->end_date ? $row->end_date->translatedFormat('j F Y') : '';
-                } catch (\Exception $e) {
-                    $end = $row->end_date ? $row->end_date->format('j F Y') : '';
-                }
-                if ($start && $end) return $start . ' - ' . $end;
-                return $start ?: $end ?: '';
-            })
-            ->editColumn('name', function($row){
-                $title = e($row->name);
-                $desc = $row->description ? '<br><small class="text-muted">'.e($row->description).'</small>' : '';
-                return '<strong>'.$title.'</strong>'.$desc;
-            })
-            ->addColumn('items', function($row){
-                $itemsHtml = '';
-                try {
-                    $items = $row->promoItems ?: [];
-                    if (!empty($items) && count($items) > 0) {
-                        $parts = [];
-                        foreach ($items as $it) {
-                            $itemInfo = $this->getPromoItemInfo($it->item_type, (int) $it->item_id);
-                            $iname = $itemInfo['name'] ?? ($it->item_type . ':' . $it->item_id);
-                            $icon = ($it->item_type === 'tindakan') ? '<i class="fas fa-stethoscope text-primary mr-2"></i>' : '<i class="fas fa-pills text-success mr-2"></i>';
-                            $parts[] = '<li style="list-style:none;margin:0;padding:0;">' . $icon . e($iname) . ' (<strong>'.$this->formatDiscountLabel($it->resolved_discount_type, $it->resolved_discount_value).'</strong>)</li>';
-                        }
-                        $itemsHtml = '<ul class="mb-0" style="padding-left:0;">'.implode('', $parts).'</ul>';
-                    }
-                } catch (\Exception $e) {
-                    $itemsHtml = '';
-                }
-                return $itemsHtml;
-            })
-            ->editColumn('status', function($row){
-                $s = strtolower($row->status);
-                if ($s === 'active') {
-                    $class = 'badge badge-success';
-                } elseif ($s === 'inactive') {      
-                    $class = 'badge badge-secondary';
-                } elseif ($s === 'draft') {
-                    $class = 'badge badge-warning';
-                } else {
-                    $class = 'badge badge-light';
-                }
-                return '<span class="'.$class.'">'.ucfirst($s).'</span>';
-            })
-            ->rawColumns(['actions','status','name','items'])
-            ->make(true);
+        return response()->json(['data' => $promos->map(fn (Promo $p) => [
+            'id' => $p->id,
+            'name' => $p->name,
+            'description' => $p->description,
+            'unit' => $units[$p->id] ?? null,
+            'start' => $p->start_date?->toDateString(),
+            'end' => $p->end_date?->toDateString(),
+            'status' => match (true) {
+                $p->status === 'active' => 'active',
+                $p->start_date?->isFuture() => 'upcoming',
+                $p->end_date?->isPast() => 'ended',
+                default => 'inactive',
+            },
+            'campaign' => $campaigns[$p->id] ?? null,
+            'items' => $p->promoItems->map(fn ($i) => [
+                'jenis' => $i->item_type,
+                'nama' => $this->getPromoItemInfo($i->item_type, (int) $i->item_id)['name'] ?? $i->item_type . ':' . $i->item_id,
+                'tipe' => $i->resolved_discount_type,
+                'nilai' => $i->resolved_discount_value,
+            ])->values(),
+            'kode' => $p->pakaiKode() ? ['jumlah' => (int) $p->satuan_count + (int) $p->kuota_total, 'terpakai' => (int) $p->terpakai_count] : null,
+        ])->values()]);
     }
 
     public function show(Promo $promo)
@@ -111,6 +77,8 @@ class PromoController extends Controller
         $data = $promo->toArray();
         $data['start_date'] = $promo->start_date ? $promo->start_date->format('Y-m-d') : null;
         $data['end_date'] = $promo->end_date ? $promo->end_date->format('Y-m-d') : null;
+        $data['voucher_image_url'] = $promo->voucher_image ? asset('storage/' . $promo->voucher_image) : null;
+        $data['jumlah_kode'] = $promo->pakaiKode() ? $promo->vouchers()->kodeAsli()->count() : 0;
         // include items with readable info (name will be fetched client-side if needed)
         $data['items'] = collect($promo->promoItems)->map(function($it){
             $itemInfo = $this->getPromoItemInfo($it->item_type, (int) $it->item_id);
@@ -142,7 +110,11 @@ class PromoController extends Controller
             'item_type' => 'required|string|in:tindakan,obat',
             'item_id' => 'required|integer',
             'promo_id' => 'nullable|integer',
+            'cara_pakai' => 'nullable|string',
         ]);
+        if (($data['cara_pakai'] ?? null) === 'kode') {
+            return response()->json(['success' => true]);   // applies only with its code, so it can't clash
+        }
 
         $conflictPromo = $this->findActivePromoConflict(
             $data['item_type'],
@@ -164,103 +136,114 @@ class PromoController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-            'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
-        ]);
-
-        $promo = Promo::create($data);
-
-        // handle items submitted as JSON string
-        $itemsJson = $request->input('items');
-        $items = [];
-        if ($itemsJson) {
-            $items = json_decode($itemsJson, true) ?: [];
-            [$items, $validationError] = $this->normalizePromoItemsPayload($items);
-            if ($validationError !== null) {
-                return $validationError;
-            }
-
-            $inactiveItemError = $this->validatePromoItemsAreActive($items);
-            if ($inactiveItemError !== null) {
-                return response()->json(['success' => false, 'message' => $inactiveItemError], 422);
-            }
-
-            $promoConflictError = $this->validatePromoItemsDoNotConflictWithActivePromos($items, null);
-            if ($promoConflictError !== null) {
-                return response()->json(['success' => false, 'message' => $promoConflictError], 422);
-            }
-
-            foreach ($items as $it) {
-                PromoItem::create([
-                    'promo_id' => $promo->id,
-                    'item_type' => $it['item_type'],
-                    'item_id' => $it['item_id'],
-                    'discount_type' => $it['discount_type'],
-                    'discount_value' => $it['discount_value'],
-                    'discount_percent' => $it['discount_percent'],
-                ]);
-            }
-        }
-
-        return response()->json(['success' => true, 'data' => $promo]);
+        return $this->save($request, new Promo());
     }
 
     public function update(Request $request, Promo $promo)
     {
+        return $this->save($request, $promo);
+    }
+
+    /** Everything is checked before anything is written, so a refused form leaves nothing behind. */
+    private function save(Request $request, Promo $promo)
+    {
+        MarketingAccess::authorizePromo();
+        $kode = $request->input('cara_pakai') === 'kode';
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'start_date' => 'nullable|date',
-            'end_date' => 'nullable|date',
-        ]);
+            'end_date' => [$kode ? 'required' : 'nullable', 'date'] + ($request->input('start_date') ? [2 => 'after_or_equal:start_date'] : []),
+            'cara_pakai' => 'nullable|in:otomatis,kode',
+            'voucher_image' => 'nullable|image|mimes:jpg,jpeg,png|max:4096|dimensions:max_width=6000,max_height=6000',
+            'hapus_gambar' => 'nullable|boolean',
+        ] + ($kode && !$promo->exists ? PromoVoucherController::rules($request, false) : []), [
+            'name.required' => 'Nama promo wajib diisi.',
+            'end_date.required' => 'Promo dengan kode wajib punya tanggal berakhir.',
+            'end_date.after_or_equal' => 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
+            'voucher_image.*' => 'Gambar voucher harus JPG atau PNG, maksimal 4 MB dan 6000 piksel.',
+        ] + PromoVoucherController::messages());
 
-        $promo->update($data);
-
-        // update items: decode JSON string and replace
+        $items = null;
         if ($request->has('items')) {
-            $itemsJson = $request->input('items');
-            $items = $itemsJson ? (json_decode($itemsJson, true) ?: []) : [];
-            [$items, $validationError] = $this->normalizePromoItemsPayload($items);
+            [$items, $validationError] = $this->normalizePromoItemsPayload(json_decode((string) $request->input('items'), true) ?: []);
             if ($validationError !== null) {
                 return $validationError;
             }
-
-            $inactiveItemError = $this->validatePromoItemsAreActive($items);
-            if ($inactiveItemError !== null) {
-                return response()->json(['success' => false, 'message' => $inactiveItemError], 422);
-            }
-
-            $promoConflictError = $this->validatePromoItemsDoNotConflictWithActivePromos($items, (int) $promo->id);
-            if ($promoConflictError !== null) {
-                return response()->json(['success' => false, 'message' => $promoConflictError], 422);
-            }
-
-            $promo->promoItems()->delete();
-            if (!empty($items)) {
-                foreach ($items as $it) {
-                    PromoItem::create([
-                        'promo_id' => $promo->id,
-                        'item_type' => $it['item_type'],
-                        'item_id' => $it['item_id'],
-                        'discount_type' => $it['discount_type'],
-                        'discount_value' => $it['discount_value'],
-                        'discount_percent' => $it['discount_percent'],
-                    ]);
-                }
+            $problem = $this->validatePromoItemsAreActive($items)
+                ?? ($kode ? null : $this->validatePromoItemsDoNotConflictWithActivePromos($items, $promo->id));
+            if ($problem !== null) {
+                return response()->json(['success' => false, 'message' => $problem], 422);
             }
         }
 
-        return response()->json(['success' => true, 'data' => $promo]);
+        $ready = PromoVoucher::ready();
+        $attributes = collect($data)->only(['name', 'description', 'start_date', 'end_date'])->all();
+        if ($ready) {
+            if ($kode && !$items) {
+                return response()->json(['success' => false, 'message' => 'Tambahkan minimal satu item, karena kode promo hanya memotong item yang ada di daftar.'], 422);
+            }
+            if (!$kode && $promo->exists && $promo->pakaiKode() && PromoVoucher::where('promo_id', $promo->id)->exists()) {
+                return response()->json(['success' => false, 'message' => 'Promo ini sudah punya kode, jadi tidak bisa diubah menjadi otomatis.'], 422);
+            }
+            $attributes['cara_pakai'] = $kode ? 'kode' : 'otomatis';
+        }
+
+        $old = $promo->voucher_image;
+        $new = $ready && $kode && $request->hasFile('voucher_image') ? $request->file('voucher_image')->store('promo-voucher', VoucherPrint::DISK) : null;
+        if ($ready && ($new || $request->boolean('hapus_gambar'))) {
+            $attributes['voucher_image'] = $new;
+        }
+
+        try {
+            $jumlah = DB::transaction(function () use ($promo, $attributes, $items, $kode, $ready, $data) {
+                $isNew = !$promo->exists;
+                $promo->fill($attributes)->save();
+                if ($items !== null) {
+                    $promo->promoItems()->delete();
+                    $promo->promoItems()->createMany($items);
+                }
+
+                return $ready && $kode && $isNew ? PromoVoucherController::buat($promo, $data) : 0;
+            });
+        } catch (\Throwable $e) {
+            if ($new) {
+                Storage::disk(VoucherPrint::DISK)->delete($new);
+            }
+            if ($e instanceof \DomainException) {
+                return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+            }
+            throw $e;
+        }
+        if ($old && $promo->voucher_image !== $old) {
+            Storage::disk(VoucherPrint::DISK)->delete($old);
+        }
+
+        return response()->json(['success' => true, 'data' => $promo, 'kode_dibuat' => $jumlah]);
     }
 
     // status is computed from start/end dates; no toggle method required
 
     public function destroy(Promo $promo)
     {
-        $promo->delete();
+        MarketingAccess::authorizePromo();
+        if ($blocker = CampaignUsage::deleteBlocker('promo', (int) $promo->id)) {
+            return response()->json(['success' => false, 'message' => $blocker], 422);
+        }
+        if (PromoVoucher::ready() && $promo->vouchers()->count() > $promo->vouchers()->free()->count()) {
+            return response()->json(['success' => false, 'message' => 'Kode promo ini sudah ada yang dipakai, jadi promonya tidak bisa dihapus.'], 422);
+        }
+        DB::transaction(function () use ($promo) {
+            CampaignUsage::release('promo', (int) $promo->id, (string) $promo->name);
+            if (PromoVoucher::ready()) {
+                $promo->vouchers()->delete();
+            }
+            $promo->delete();
+        });
+        if ($promo->voucher_image) {
+            Storage::disk(VoucherPrint::DISK)->delete($promo->voucher_image);
+        }
+
         return response()->json(['success' => true]);
     }
 
@@ -319,6 +302,7 @@ class PromoController extends Controller
         $today = now()->toDateString();
 
         return Promo::query()
+            ->when(PromoVoucher::ready(), fn ($query) => $query->where('cara_pakai', '!=', 'kode'))
             ->when($ignorePromoId, function ($query) use ($ignorePromoId) {
                 $query->where('id', '!=', $ignorePromoId);
             })
@@ -362,6 +346,10 @@ class PromoController extends Controller
         foreach ($items as $item) {
             $discountType = strtolower(trim((string) ($item['discount_type'] ?? 'percent')));
             $discountValue = round((float) ($item['discount_value'] ?? 0), 2);
+            if ($discountValue <= 0) {
+                $nama = $this->getPromoItemInfo((string) $item['item_type'], (int) $item['item_id'])['name'] ?? 'Item';
+                return [[], response()->json(['success' => false, 'message' => 'Diskon ' . $nama . ' masih 0. Isi diskonnya atau hapus dari daftar.'], 422)];
+            }
             if ($discountType === 'percent' && $discountValue > 100) {
                 return [[], response()->json(['success' => false, 'message' => 'Diskon persen tidak boleh lebih dari 100%.'], 422)];
             }

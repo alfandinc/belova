@@ -23,7 +23,8 @@ class InvoiceItem extends Model
         'discount_type',
         'final_amount',
         'billable_type',
-        'billable_id'
+        'billable_id',
+        'promo_id',
     ];
 
     protected $casts = [

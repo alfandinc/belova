@@ -133,7 +133,7 @@ class PiutangController extends Controller
                 return $row->payment_date ? $row->payment_date->format('j F Y H:i') : '-';
             })
             ->addColumn('action', function ($row) {
-                $acceptBtn = '<button class="btn btn-sm btn-success btn-terima-pembayaran" data-id="' . $row->id . '" data-amount="' . $row->amount . '" data-invoice="' . ($row->invoice ? $row->invoice->invoice_number : '') . '">Terima Pembayaran</button>';
+                $acceptBtn = '<button class="btn btn-sm btn-success btn-terima-pembayaran" data-id="' . $row->id . '" data-amount="' . $row->amount . '" data-paid="' . (float) $row->paid_amount . '" data-invoice="' . ($row->invoice ? $row->invoice->invoice_number : '') . '">Terima Pembayaran</button>';
                 $printBtns = '';
                 if ($row->invoice) {
                     $printBtns .= ' <a href="' . route('finance.invoice.print-nota', $row->invoice->id) . '" class="btn btn-sm btn-primary ml-1" target="_blank">Lihat Nota</a>';
@@ -162,11 +162,13 @@ class PiutangController extends Controller
             return response()->json(['success' => false, 'message' => 'Tanggal pembayaran tidak boleh melebihi hari ini.'], 422);
         }
 
+        $invoiceId = Piutang::whereKey($id)->value('invoice_id');
+
         DB::beginTransaction();
         try {
+            $invoice = $invoiceId ? \App\Models\Finance\Invoice::whereKey($invoiceId)->lockForUpdate()->first() : null;
             // Locked so a double click or a second kasir sees the first payment before checking the sisa
             $piutang = Piutang::lockForUpdate()->findOrFail($id);
-            $invoice = $piutang->invoice;
 
             $amount = floatval($request->input('amount'));
             $paymentDate = $request->input('payment_date');

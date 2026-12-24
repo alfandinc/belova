@@ -25,8 +25,6 @@ class HariPenting extends Model
         'Hari Kesehatan' => '#16a34a',
         'Momen Promo' => '#db2777',
         'Event Internal' => '#4e73df',
-        // clinic operations (tutup/libur klinik, rapat, pelatihan, servis alat, akreditasi): lane "Kegiatan Klinik" of Rencana Tahunan
-        'Kegiatan Klinik' => '#475569',
         // weeks-long periods (Ramadan, libur sekolah, musim haji, Nataru…): lane "Musim" of Rencana Tahunan
         self::MUSIM => '#64748b',
         'Lainnya' => '#6b7280',

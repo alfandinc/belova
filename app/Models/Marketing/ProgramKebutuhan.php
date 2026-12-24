@@ -19,7 +19,7 @@ class ProgramKebutuhan extends Model
         'lainnya' => 'Lainnya',
     ];
 
-    protected $fillable = ['program_id', 'kategori', 'nama', 'qty', 'satuan', 'harga', 'subtotal', 'realisasi', 'catatan', 'urutan'];
+    protected $fillable = ['program_id', 'campaign_id', 'linkable_type', 'linkable_id', 'kategori', 'nama', 'qty', 'satuan', 'harga', 'subtotal', 'realisasi', 'catatan', 'urutan'];
 
     protected $casts = [
         'qty' => 'float',

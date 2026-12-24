@@ -97,11 +97,14 @@
                       </select>
                     </div>
                     <div class="form-group mb-0 mt-3">
-                      <label for="program_id">Program <span class="cp-optional">opsional — dihitung di target "Konten terbit"</span></label>
-                      <select class="form-control cp-select2" id="program_id" name="program_id" data-placeholder="Tidak termasuk program" data-allow-clear="1">
+                      <label for="campaign_id">Campaign <span class="cp-optional">kosongkan kalau bukan bagian dari campaign</span></label>
+                      <select class="form-control cp-select2" id="campaign_id" name="campaign_id" data-placeholder="Tidak termasuk campaign" data-allow-clear="1">
                         <option value=""></option>
-                        @foreach($programs ?? [] as $pg)<option value="{{ $pg['id'] }}">{{ $pg['text'] }}</option>@endforeach
+                        @foreach(collect($programs ?? [])->groupBy('group') as $grp => $cgs)
+                          <optgroup label="{{ $grp }}" data-brand="{{ $cgs->first()['brand'] }}">@foreach($cgs as $cg)<option value="{{ $cg['id'] }}">{{ $cg['text'] }}</option>@endforeach</optgroup>
+                        @endforeach
                       </select>
+                      <small class="text-muted" id="campaignNote" role="status" hidden>Campaign dikosongkan karena kliniknya tidak dipilih lagi.</small>
                     </div>
                   </div>
                 </div>

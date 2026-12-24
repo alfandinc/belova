@@ -38,7 +38,7 @@
 .hp-kat:hover span { border-color: var(--k); }
 .hp-kat input:checked + span { background: var(--k); border-color: var(--k); color: #fff; }
 .hp-kat input:checked + span .hp-dot { background: #fff; }
-.hp-kat input:focus-visible + span { box-shadow: 0 0 0 3px rgba(13,110,253,.25); }
+.hp-kat input:focus-visible + span { box-shadow: 0 0 0 3px rgba(23,97,253,.25); }
 .hp-preset-list { max-height: 55vh; overflow-y: auto; }
 .hp-preset-list label { display: flex; gap: 10px; align-items: center; padding: 6px 4px; margin: 0; border-bottom: 1px solid var(--wf-border); cursor: pointer; }
 .hp-preset-list label.is-exists { opacity: .5; cursor: default; }

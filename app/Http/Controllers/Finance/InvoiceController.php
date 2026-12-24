@@ -194,7 +194,8 @@ class InvoiceController extends Controller
             'items'
         ])->findOrFail($id);
         $invoice = $this->groupDuplicateTindakanItemsForPrint($invoice);
-        $pdf = PDF::loadView('finance.invoice.pdf', compact('invoice'))
+        $kodePromo = \App\Support\Marketing\PromoVouchers::untukInvoice($invoice);
+        $pdf = PDF::loadView('finance.invoice.pdf', compact('invoice', 'kodePromo'))
             ->setPaper('a5', 'portrait')
             ->setOptions([
                 'defaultFont' => 'helvetica',
@@ -225,6 +226,7 @@ class InvoiceController extends Controller
             'items'
         ])->findOrFail($id);
         $invoice = $this->groupDuplicateTindakanItemsForPrint($invoice);
+        $kodePromo = \App\Support\Marketing\PromoVouchers::untukInvoice($invoice);
         // Klinik logo as a small, pre-flattened data URI (the originals are several thousand px wide
         // with alpha, which dompdf decodes pixel by pixel and made this nota take ~6s to render)
         $klinikId = (int) ($invoice->visitation->klinik_id ?? 2);
@@ -234,7 +236,7 @@ class InvoiceController extends Controller
             ?? public_path([1 => 'img/logo-premiere.png', 3 => 'img/logo-dental.png'][$klinikId] ?? 'img/logo-belovaskin.png');
         $logoBase64 = $this->notaLogoDataUri($logoPath);
 
-        $pdf = PDF::loadView('finance.invoice.nota', compact('invoice', 'logoBase64'))
+        $pdf = PDF::loadView('finance.invoice.nota', compact('invoice', 'logoBase64', 'kodePromo'))
             ->setPaper([0, 0, 120, 1000]) // 57mm width (161.57 points) with dynamic height
             ->setOptions([
                 'defaultFont' => 'helvetica',
@@ -310,12 +312,13 @@ class InvoiceController extends Controller
             'items'
         ])->findOrFail($id);
         $invoice = $this->groupDuplicateTindakanItemsForPrint($invoice);
+        $kodePromo = \App\Support\Marketing\PromoVouchers::untukInvoice($invoice);
         // Prepare logo paths for the PDF
         $premiereLogo = public_path('img/header-premiere.png');
         $belovaLogo = public_path('img/header-belova.png');
         $defaultLogo = public_path('img/logo.png');
         
-        $pdf = PDF::loadView('finance.invoice.pdf', compact('invoice'))
+        $pdf = PDF::loadView('finance.invoice.pdf', compact('invoice', 'kodePromo'))
             ->setPaper('a5', 'portrait')
             ->setOptions([
                 'defaultFont' => 'helvetica',

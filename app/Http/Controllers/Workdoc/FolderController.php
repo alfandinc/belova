@@ -107,7 +107,7 @@ class FolderController extends Controller
         if (request()->ajax()) {
             return response()->json(['success' => true, 'message' => 'Folder deleted successfully.']);
         }
-        return redirect()->route('workdoc.index')->with('success', 'Folder deleted successfully.');
+        return redirect()->route('workdoc.documents.index')->with('success', 'Folder deleted successfully.');
     }
     
     /**

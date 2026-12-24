@@ -4,17 +4,24 @@ namespace App\Models\Marketing;
 
 use Illuminate\Database\Eloquent\Model;
 
-/** A promo or event that belongs to a program (linkable_type: promo / event). */
+/** An event / promo / konten (content plan) inside a campaign of a program; one item → one campaign. */
 class ProgramLink extends Model
 {
     protected $table = 'marketing_program_links';
 
-    public const TYPES = ['promo', 'event'];
+    public const TYPES = ['event', 'promo', 'konten'];
 
-    protected $fillable = ['program_id', 'linkable_type', 'linkable_id'];
+    public const TYPE_LABEL = ['event' => 'Event', 'promo' => 'Promo', 'konten' => 'Konten'];
+
+    protected $fillable = ['program_id', 'campaign_id', 'linkable_type', 'linkable_id'];
 
     public function program()
     {
         return $this->belongsTo(Program::class, 'program_id');
+    }
+
+    public function campaign()
+    {
+        return $this->belongsTo(Campaign::class, 'campaign_id');
     }
 }

@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Marketing;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\EventsController;
 use App\Models\Marketing\ContentPlan;
 use App\Models\Marketing\HariPenting;
 use App\Models\Marketing\MarketingEvent;
 use App\Models\Marketing\Program;
 use App\Models\Marketing\Promo;
+use App\Support\Marketing\ItemUnit;
 use App\Support\Marketing\MarketingAccess;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -15,16 +17,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Rencana Tahunan: one 12-month timeline of what already exists elsewhere — Hari Penting, Promo,
- * Events, Kegiatan Klinik (Hari Penting kategori "Kegiatan Klinik" / "Event Internal") and the number
- * of Content Plan posts per month. Nothing is stored here; every item links back to its own page.
- * Every logged-in user may look; only Marketing & Admin add / change kegiatan & hari penting.
+ * Timeline (Rencana Tahunan): one 12-month timeline of what already exists elsewhere — Hari Penting, Promo,
+ * Events and the number of Content Plan posts per month. Nothing is stored here; every item links back to its own page.
+ * Every logged-in user may look; only Marketing & Admin add / change hari penting.
  */
 class RencanaTahunanController extends Controller
 {
-    /** Hari Penting kategori shown in the "Kegiatan Klinik" lane instead of "Hari Penting". */
-    public const KATEGORI_KLINIK = ['Kegiatan Klinik'];
-
     /** Hari Penting kategori that keep their name in the compact year view (the rest show as a marker only). */
     public const KATEGORI_UTAMA = ['Libur Nasional'];
 
@@ -36,7 +34,7 @@ class RencanaTahunanController extends Controller
         return MarketingAccess::isMarketing(Auth::user());
     }
 
-    /** Promo and Content Plan pages are only in the menu of these roles. */
+    /** The Content Plan is only in the menu of these roles. */
     protected function canMarketingPages(): bool
     {
         $user = Auth::user();
@@ -46,17 +44,37 @@ class RencanaTahunanController extends Controller
 
     public function index()
     {
+        return $this->page('timeline');
+    }
+
+    /**
+     * Timeline & Program: every tab in one page, $tab opened first. Timeline and Event are for everyone, Program Kerja and Campaign for its viewers,
+     * Promo for the roles that have it in the menu (and for who may open its own address, checked by the route).
+     */
+    public function page(string $tab)
+    {
         return view('marketing.rencana_tahunan.index', [
+            'tab' => $tab,
+            'brands' => self::brandsWithColors(),
+            'timeline' => $this->timelineData(),
+            'program' => Program::isViewer(Auth::user()) ? app(ProgramController::class)->viewData() : null,
+            'event' => app(EventsController::class)->viewData(),
+            'promo' => $tab === 'promo' || MarketingAccess::canViewPromo(Auth::user()) ? app(PromoController::class)->viewData() : null,
+        ]);
+    }
+
+    private function timelineData(): array
+    {
+        return [
             'canManage' => $this->canManage(),
             'canMarketingPages' => $this->canMarketingPages(),
             'kategori' => HariPenting::KATEGORI,
-            'kategoriKlinik' => self::KATEGORI_KLINIK,
             'kategoriUtama' => self::KATEGORI_UTAMA,
             'brands' => self::brandsWithColors(),
             'canProgram' => Program::isViewer(Auth::user()),
             'canProgramAdd' => $this->canManage(),
             'year' => Carbon::today()->year,
-        ]);
+        ];
     }
 
     /** Brand choices with each clinic's own colour from erm_klinik.color (Klinik Setting), when set. */
@@ -170,16 +188,12 @@ class RencanaTahunanController extends Controller
         $to = Carbon::create($year, 12, 31)->startOfDay();
         $today = Carbon::today();
 
-        $brands = ContentPlanController::brandOptions();
-        // klinik name (erm_klinik.nama) → brand value, for events that store a klinik_id
-        $brandOfKlinik = collect($brands)->mapWithKeys(fn ($b) => [mb_strtolower($b['title']) => $b['value']]);
 
         $items = [];
 
         foreach (HariPenting::occurrencesBetween($from, $to) as $o) {
             $p = HariPentingController::present($o, $today);
-            $lane = $p['kategori'] === HariPenting::MUSIM ? 'musim'
-                : (in_array($p['kategori'], self::KATEGORI_KLINIK, true) ? 'kegiatan' : 'hari');
+            $lane = $p['kategori'] === HariPenting::MUSIM ? 'musim' : 'hari';
             $items[] = [
                 'key' => 'hp-' . $p['id'] . '-' . $p['start'],
                 'lane' => $lane,
@@ -197,18 +211,16 @@ class RencanaTahunanController extends Controller
 
         $promos = Promo::query()
             ->withCount('promoItems')
-            ->with('events.klinik:id,nama')
             ->where(fn ($q) => $q->whereNotNull('start_date')->orWhereNotNull('end_date'))
             ->where(fn ($q) => $q->whereNull('start_date')->orWhere('start_date', '<=', $to->toDateString()))
             ->where(fn ($q) => $q->whereNull('end_date')->orWhere('end_date', '>=', $from->toDateString()))
             ->get();
+        $promoUnits = ItemUnit::ofPromos();
+        $lihatPromo = MarketingAccess::canViewPromo(Auth::user());
         foreach ($promos as $promo) {
             $start = $promo->start_date ?: $promo->end_date;
             // no end date = still running: drawn to the end of the year
             $end = $promo->end_date ?: ($promo->start_date->lt($to) ? $to : $promo->start_date);
-            // a promo has no klinik of its own yet: it takes the klinik of its events when they all share one
-            $eventBrands = $promo->events->map(fn ($e) => optional($e->klinik)->nama)->filter()
-                ->map(fn ($n) => $brandOfKlinik[mb_strtolower($n)] ?? null)->filter()->unique()->values();
             $items[] = [
                 'key' => 'promo-' . $promo->id,
                 'lane' => 'promo',
@@ -216,11 +228,11 @@ class RencanaTahunanController extends Controller
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
                 'open_end' => $promo->end_date === null,
-                'brand' => $eventBrands->count() === 1 ? $eventBrands->first() : null,
+                'brand' => $promoUnits[$promo->id] ?? null,
                 'color' => self::PROMO_COLOR,
                 'sub' => $promo->promo_items_count . ' item promo',
                 'description' => $promo->description,
-                'url' => $this->canMarketingPages() ? url('/marketing/promo') : null,
+                'url' => $lihatPromo ? url('/marketing/promo') . '?edit=' . $promo->id : null,
             ];
         }
 
@@ -243,7 +255,7 @@ class RencanaTahunanController extends Controller
                 'title' => $event->nama_event,
                 'start' => $start->toDateString(),
                 'end' => $end->toDateString(),
-                'brand' => $klinikNama ? ($brandOfKlinik[mb_strtolower($klinikNama)] ?? null) : null,
+                'brand' => ItemUnit::ofKlinik($klinikNama),
                 'color' => self::EVENT_COLOR,
                 'sub' => $event->status === 'selesai' ? 'Selesai' : 'Aktif',
                 'description' => $event->deskripsi_event,
@@ -257,10 +269,23 @@ class RencanaTahunanController extends Controller
             ];
         }
 
-        // Program Marketing (viewer roles only); cancelled ones are left out
+        // Program Kerja + its campaigns (viewer roles only); cancelled / rejected ones are left out
         if (Program::isViewer(Auth::user())) {
+            // event / promo items say which campaign they belong to
+            $linkCampaign = \App\Models\Marketing\ProgramLink::query()
+                ->join('marketing_campaigns as c', 'c.id', '=', 'marketing_program_links.campaign_id')
+                ->whereNull('c.deleted_at')->whereNotIn('c.status', \App\Models\Marketing\Campaign::NON_AKTIF)
+                ->get(['marketing_program_links.linkable_type', 'marketing_program_links.linkable_id', 'c.nama'])
+                ->mapWithKeys(fn ($l) => [$l->linkable_type . '-' . $l->linkable_id => $l->nama]);
+            foreach ($items as &$it) {
+                if (in_array($it['lane'], ['event', 'promo'], true) && isset($linkCampaign[$it['key']])) {
+                    $it['campaign'] = $linkCampaign[$it['key']];
+                }
+            }
+            unset($it);
+
             $programs = Program::query()
-                ->with(['targets', 'links', 'kebutuhan', 'pic:id,name'])
+                ->with(['targets', 'links', 'kebutuhan', 'allKebutuhan', 'campaigns.targets', 'campaigns.kebutuhan', 'campaigns.links', 'campaigns.pic:id,name', 'pic:id,name'])
                 ->where('status', '!=', 'batal')
                 ->where('tanggal_mulai', '<=', $to->toDateString())
                 ->where('tanggal_selesai', '>=', $from->toDateString())
@@ -284,8 +309,35 @@ class RencanaTahunanController extends Controller
                     'capaian' => $s['capaian'],
                     'pic' => $s['pic'],
                     'targets' => $s['targets'],
-                    'url' => url('/marketing/program') . '?open=' . $program->id,
+                    'url' => url('/marketing/program/' . $program->id),
                 ];
+
+                $cc = app(CampaignController::class);
+                foreach ($program->campaigns as $c) {
+                    if (!$c->isAktif() || $c->tanggal_mulai->gt($to) || $c->tanggal_selesai->lt($from)) {
+                        continue;
+                    }
+                    $cs = $cc->summary($c->setRelation('program', $program));
+                    $items[] = [
+                        'key' => 'campaign-' . $c->id,
+                        'lane' => 'campaign',
+                        'title' => $c->nama,
+                        'start' => $cs['start'],
+                        'end' => $cs['end'],
+                        'brand' => $program->brand,
+                        'color' => '#64748b',
+                        'sub' => 'Program ' . $program->nama,
+                        'description' => $c->deskripsi,
+                        'program' => $program->nama,
+                        'anggaran' => $cs['anggaran'],
+                        'status' => $c->status,
+                        'status_label' => $cs['status_label'],
+                        'capaian' => $cs['capaian'],
+                        'item_count' => $cs['item_count'],
+                        'targets' => $cs['item_targets'],
+                        'url' => url('/marketing/program/' . $program->id . '/campaign/' . $c->id),
+                    ];
+                }
             }
         }
 

@@ -3,42 +3,60 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Finance\InvoiceController;
+use App\Http\Controllers\Marketing\RencanaTahunanController;
 use App\Models\ERM\Klinik;
 use App\Models\ERM\Pasien;
 use App\Models\ERM\Visitation;
 use App\Models\Marketing\MarketingEvent;
 use App\Models\Marketing\Promo;
+use App\Support\Marketing\CampaignHasil;
+use App\Support\Marketing\CampaignUsage;
+use App\Support\Marketing\ItemUnit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Events module (main menu "Events"): event list, patients per event and the entry point to event billing.
+ * Events module (Event tab of Timeline & Program + event pages): event list, patients per event and the entry point to event billing.
  * Open to every logged-in user.
  */
 class EventsController extends Controller
 {
+    /** The list is the Event tab of Timeline & Program. */
     public function index()
     {
-        $kliniks = Klinik::select('id', 'nama')->orderBy('nama')->get();
-        $promos = $this->activePromos();
-
-        return view('events.index', compact('kliniks', 'promos'));
+        return app(RencanaTahunanController::class)->page('event');
     }
 
-    public function data()
+    /** What the Event tab needs besides its data. */
+    public function viewData(): array
     {
+        return ['kliniks' => Klinik::select('id', 'nama')->orderBy('nama')->get()];
+    }
+
+    /** Events touching ?year (every event without it), with the promos the form may link. */
+    public function data(Request $request)
+    {
+        $year = $request->validate(['year' => 'nullable|integer|between:2000,2100'])['year'] ?? null;
+
         $events = MarketingEvent::query()
             ->with(['klinik:id,nama', 'promos:id,name'])
+            ->when($year, fn ($q) => $q
+                ->where('tanggal_mulai', '<=', $year . '-12-31 23:59:59')
+                ->where(fn ($w) => $w->where('tanggal_selesai', '>=', $year . '-01-01')->orWhere('tanggal_mulai', '>=', $year . '-01-01')))
             ->orderByDesc('tanggal_mulai')
             ->orderByDesc('id')
             ->get();
 
+        $campaigns = CampaignUsage::names('event', $events->pluck('id'));
         foreach ($events as $event) {
+            $event->setAttribute('campaign', $campaigns[$event->id] ?? null);
+            $event->setAttribute('unit', ItemUnit::ofKlinik($event->klinik?->nama));
             $event->setAttribute('patients_count', $this->eventVisitsQuery($event)->count());
         }
 
-        return response()->json(['data' => $events]);
+        return response()->json(['data' => $events, 'promos' => $this->linkablePromos()]);
     }
 
     /**
@@ -48,7 +66,9 @@ class EventsController extends Controller
     {
         $event->load(['klinik:id,nama', 'promos:id,name']);
 
-        return view('events.show', compact('event'));
+        $campaign = CampaignUsage::names('event', [$event->id])[$event->id] ?? null;
+
+        return view('events.show', compact('event', 'campaign'));
     }
 
     /**
@@ -115,6 +135,15 @@ class EventsController extends Controller
             ], 422);
         }
 
+        if ($blocker = CampaignUsage::deleteBlocker('event', (int) $event->id)) {
+            return response()->json(['success' => false, 'message' => $blocker], 422);
+        }
+
+        DB::transaction(function () use ($event) {
+            CampaignUsage::release('event', (int) $event->id, (string) $event->nama_event);
+            $event->delete();
+        });
+
         if ($event->dokumen_proposal) {
             Storage::disk('public')->delete($event->dokumen_proposal);
         }
@@ -122,8 +151,6 @@ class EventsController extends Controller
         if ($event->dokumen_laporan) {
             Storage::disk('public')->delete($event->dokumen_laporan);
         }
-
-        $event->delete();
 
         return response()->json(['success' => true]);
     }
@@ -186,6 +213,7 @@ class EventsController extends Controller
                 'new_patients' => $rows->where('is_new_patient', true)->count(),
                 'total' => $rows->sum('total'),
                 'paid' => $rows->sum('paid'),
+                'omset' => (float) CampaignHasil::eventInvoices($event)->sum('omset'),
             ],
         ]);
     }
@@ -266,29 +294,16 @@ class EventsController extends Controller
         return 'Belum Transaksi';
     }
 
-    private function activePromos()
+    /** Promos an event can be linked to: running or still to come (an event is planned before it starts). */
+    private function linkablePromos()
     {
         $today = now()->toDateString();
 
         return Promo::query()
-            ->where(function ($query) use ($today) {
-                $query->where(function ($q) use ($today) {
-                    $q->whereNotNull('start_date')
-                        ->whereNotNull('end_date')
-                        ->where('start_date', '<=', $today)
-                        ->where('end_date', '>=', $today);
-                })->orWhere(function ($q) use ($today) {
-                    $q->whereNotNull('start_date')
-                        ->whereNull('end_date')
-                        ->where('start_date', '<=', $today);
-                })->orWhere(function ($q) use ($today) {
-                    $q->whereNull('start_date')
-                        ->whereNotNull('end_date')
-                        ->where('end_date', '>=', $today);
-                });
-            })
+            ->where(fn ($q) => $q->where('end_date', '>=', $today)
+                ->orWhere(fn ($w) => $w->whereNull('end_date')->whereNotNull('start_date')))
             ->orderBy('name')
-            ->get(['id', 'name', 'start_date', 'end_date']);
+            ->get(['id', 'name']);
     }
 
     private function validateRequest(Request $request)

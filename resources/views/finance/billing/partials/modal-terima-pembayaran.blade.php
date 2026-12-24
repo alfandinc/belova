@@ -1,4 +1,4 @@
-<!-- Modal: Terima Pembayaran (from Piutang page) -->
+{{-- Modal: Terima Pembayaran piutang (daftar billing, halaman billing, halaman piutang) --}}
 <div class="modal fade" id="modalTerimaPembayaran" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-md" role="document">
         <div class="modal-content">
@@ -16,7 +16,7 @@
                     <!-- Kekurangan moved to inline label next to Jumlah -->
                     <div class="mb-2">
                         <label>Jumlah (Rp) <small id="piutang_kekurangan_label" class="ml-2 text-danger"></small></label>
-                        <input type="number" step="0.01" name="amount" id="piutang_amount" class="form-control" required>
+                        <input type="text" inputmode="numeric" autocomplete="off" name="amount" id="piutang_amount" class="form-control" required>
                     </div>
                     <div class="mb-2">
                         <label>Tanggal Bayar</label>
@@ -50,3 +50,4 @@
         </div>
     </div>
 </div>
+@include('finance.billing.partials.nominal-rp')

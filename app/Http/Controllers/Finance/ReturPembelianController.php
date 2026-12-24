@@ -186,7 +186,8 @@ class ReturPembelianController extends Controller
         try {
             DB::beginTransaction();
 
-            if (empty(Invoice::whereKey($request->invoice_id)->value('payment_method'))) {
+            // Locked: two returs of the same invoice at once would both see the full quantity
+            if (empty(Invoice::whereKey($request->invoice_id)->lockForUpdate()->value('payment_method'))) {
                 throw new \Exception('Invoice belum diproses pembayaran, tidak ada yang bisa diretur.');
             }
 
@@ -281,9 +282,13 @@ class ReturPembelianController extends Controller
             return response()->json(['success' => false, 'message' => 'Hanya Admin / Finance yang dapat meng-approve retur.'], 403);
         }
 
+        $invoiceId = ReturPembelian::whereKey($id)->value('invoice_id');
+
         try {
             DB::beginTransaction();
 
+            // The invoice first: another retur of it being approved now finishes first
+            Invoice::whereKey($invoiceId)->lockForUpdate()->first(['id']);
             $retur = ReturPembelian::with('items')->lockForUpdate()->findOrFail($id);
 
             if (!$retur->isPending()) {
@@ -724,9 +729,7 @@ class ReturPembelianController extends Controller
             $tax = (float) ($invoice->tax ?? 0);
             if ($itemsSubtotal > 0 && ($discount != 0.0 || $tax != 0.0)) {
                 $factor = ($itemsSubtotal - $discount + $tax) / $itemsSubtotal;
-                if ($factor > 0) {
-                    $unit *= $factor;
-                }
+                $unit *= max(0, $factor);   // 0 when a 100% discount made it free: nothing to refund
             }
         }
 

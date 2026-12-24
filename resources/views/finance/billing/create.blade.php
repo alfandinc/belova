@@ -21,6 +21,7 @@
         ? [
             'data' => $currentVisitationId ? route('events.billing.data', $currentVisitationId) : null,
             'save' => route('events.billing.save'),
+            'kodePromo' => route('events.billing.kode-promo'),
             'createInvoice' => route('events.billing.create-invoice'),
             'receivePayment' => route('events.billing.receive-payment'),
             'printNotaBase' => url('/events/billing/invoice'),
@@ -36,6 +37,7 @@
         : [
             'data' => $currentVisitationId ? route('finance.billing.create', $currentVisitationId) : null,
             'save' => route('finance.billing.save'),
+            'kodePromo' => route('finance.billing.kode-promo'),
             'createInvoice' => route('finance.billing.createInvoice'),
             'receivePayment' => route('finance.billing.receivePayment'),
             'printNotaBase' => url('/finance/invoice'),
@@ -75,6 +77,8 @@
             hasVisitation: @json($hasVisitation),
             visitationId: @json($currentVisitationId),
             billingDataUrl: @json($billingUrls['data']),
+            // promo code entered for this visit (null: none)
+            voucher: @json($promoVoucher ?? null),
             eventId: @json($event->id ?? null),
             eventKode: @json($event->kode_event ?? null),
             eventNama: @json($event->nama_event ?? null),
@@ -537,7 +541,7 @@
                                                         <strong>{{ $p->name }}</strong>
                                                     @endif
                                                 </div>
-                                                <small class="text-muted text-right text-nowrap">@if($p->start_date){{ \Carbon\Carbon::parse($p->start_date)->locale('id')->translatedFormat('j F Y') }}@endif @if($p->end_date) - {{ \Carbon\Carbon::parse($p->end_date)->locale('id')->translatedFormat('j F Y') }}@endif</small>
+                                                <small class="text-muted text-right text-nowrap">@if($p->pakaiKode())<span class="badge badge-light border mr-1">Pakai kode</span>@endif @if($p->start_date){{ \Carbon\Carbon::parse($p->start_date)->locale('id')->translatedFormat('j F Y') }}@endif @if($p->end_date) - {{ \Carbon\Carbon::parse($p->end_date)->locale('id')->translatedFormat('j F Y') }}@endif</small>
                                             </div>
                                         </td>
                                     </tr>
@@ -766,6 +770,28 @@
                         <span>Subtotal:</span>
                         <span id="subtotal" class="font-weight-bold">Rp 0</span>
                     </div>
+                    @if($kodePromoAktif ?? false)
+                    <div class="mb-3" id="kodePromoBox" style="display:none;">
+                        <form id="kodePromoForm" autocomplete="off">
+                            <label for="kode_promo">Kode Promo</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control text-uppercase" id="kode_promo" maxlength="60" placeholder="Ketik atau scan kode">
+                                <div class="input-group-append">
+                                    <button type="submit" class="btn btn-outline-primary" id="kodePromoPakai">Pakai</button>
+                                </div>
+                            </div>
+                            <small id="kodePromoError" class="text-danger" role="alert"></small>
+                        </form>
+                        <div id="kodePromoTerpakai">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span>Kode Promo: <strong id="kodePromoKode"></strong></span>
+                                <button type="button" class="btn btn-sm btn-outline-danger" id="kodePromoLepas">Lepas</button>
+                            </div>
+                            <small id="kodePromoInfo" class="d-block text-muted"></small>
+                            <div id="kodePromoCatatan" class="alert alert-warning small px-2 py-2 mt-2 mb-0" role="alert" style="display:none; color:#212529;"></div>
+                        </div>
+                    </div>
+                    @endif
                     
                     <div class="form-group row mb-2">
                         <div class="col-6">
@@ -3136,6 +3162,61 @@
         }
         
         // Calculate totals for the bottom section
+        // --- Kode promo (e-voucher): held by the visit on the server; its discounts come with the billing rows of the
+        // items listed in the promo. Here: show the code, and warn when it takes nothing off. ---
+        function showVoucher() {
+            const v = window.billingPage.voucher;
+            const locked = !!(billingLocked || currentInvoiceIsPaid);
+            $('#kodePromoBox').toggle(!!v || (hasBillingVisitation && !locked));
+            $('#kodePromoForm').toggle(!v);
+            $('#kodePromoTerpakai').toggle(!!v);
+            $('#kodePromoLepas').toggle(!locked);
+            if (!v) return;
+            $('#kodePromoKode').text(v.kode);
+            $('#kodePromoInfo').text(v.promo + ' · ' + v.keterangan);
+            $('#kodePromoCatatan').hide();
+            if (locked) return;
+
+            const rows = billingData.filter(function (it) { return it && !it.deleted; });
+            if (rows.some(function (it) { return Number(it.promo_id) === v.promo_id && parseNumberFlexible(it.diskon_raw) > 0; })) return;
+            const terdaftar = rows.some(function (it) { return Number(it.item_kode) === 1; });
+            $('#kodePromoCatatan').text(terdaftar
+                ? 'Item promo ini sudah mendapat diskon lain yang sama atau lebih besar, jadi kode ini tidak menambah potongan.'
+                : 'Item promo ini tidak ada di list billing, jadi belum ada potongan. Berlaku untuk: ' + v.item.join(', ') + '.').show();
+        }
+
+        function kirimKodePromo(method, data, onError) {
+            const $btn = $('#kodePromoPakai, #kodePromoLepas').prop('disabled', true);
+            $.ajax({
+                url: "{{ $billingUrls['kodePromo'] }}",
+                type: 'POST',
+                data: Object.assign({ _token: "{{ csrf_token() }}", _method: method, visitation_id: window.billingPage.visitationId }, data)
+            }).done(function (res) {
+                window.billingPage.voucher = res.voucher;
+                $('#kode_promo').val('');
+                billingData = [];
+                deletedItems = [];
+                window.__billingLightRefresh = false;
+                reloadBillingTable(null, false);
+            }).fail(function (xhr) {
+                const res = xhr.responseJSON || {};
+                const first = res.errors ? Object.values(res.errors)[0][0] : null;
+                onError(xhr.status === 429 ? 'Terlalu banyak percobaan. Tunggu satu menit lalu coba lagi.' : (first || res.message || 'Kode promo gagal diproses. Coba lagi.'));
+            }).always(function () { $btn.prop('disabled', false); });
+        }
+
+        $('#kodePromoForm').on('submit', function (e) {
+            e.preventDefault();
+            const kode = $('#kode_promo').val().trim();
+            if (!kode) { $('#kodePromoError').text('Isi kode promonya dulu.'); $('#kode_promo').focus(); return; }
+            $('#kodePromoError').text('');
+            kirimKodePromo('POST', { kode: kode }, function (msg) { $('#kodePromoError').text(msg); $('#kode_promo').focus().select(); });
+        });
+        $('#kode_promo').on('input', function () { $('#kodePromoError').text(''); });
+        $('#kodePromoLepas').on('click', function () {
+            kirimKodePromo('DELETE', {}, function (msg) { Swal.fire({ icon: 'error', title: 'Kode promo gagal dilepas', text: msg }); });
+        });
+
         function calculateTotals() {
             // console.log('Current billingData for totals:', billingData);
             let subtotal = 0;
@@ -3147,6 +3228,7 @@
             });
             // Display subtotal
             $('#subtotal').text('Rp ' + formatCurrency(subtotal));
+            showVoucher();
             // Calculate global discount
             const globalDiscount = parseFloat($('#global_discount').val() || 0);
             const globalDiscountType = $('#global_discount_type').val();
@@ -3452,10 +3534,12 @@ $('#saveAllChangesBtn').on('click', function() {
 
             const editedItemsPayload = editedItems.reduce(function(acc, it) {
                 if (!it) return acc;
-                const targetIds = getExistingBillingIdsForItem(it);
-                targetIds.forEach(function(targetId) {
+                // same tindakan shown as one line: sent once with all its rows, the discount is for the whole line
+                const memberIds = getExistingBillingIdsForItem(it);
+                memberIds.slice(0, 1).forEach(function(targetId) {
                     const payload = {
                         id: targetId,
+                        group_member_ids: memberIds,
                         jumlah_raw: (typeof it.jumlah_raw !== 'undefined') ? it.jumlah_raw : null,
                         diskon_raw: (typeof it.diskon_raw !== 'undefined') ? it.diskon_raw : null,
                         // Avoid sending empty-string to enum column
@@ -3674,6 +3758,8 @@ $('#saveAllChangesBtn').on('click', function() {
                                 _token: "{{ csrf_token() }}",
                                 visitation_id: correctVisitationId,
                                 invoice_id: currentInvoiceId,
+                                // the server refuses when the code changed on another page
+                                kode_promo: window.billingPage.voucher ? window.billingPage.voucher.kode : '',
                                 items: items,
                                 totals: JSON.stringify(isCreatingInvoice ? unpaidTotals : window.billingTotals),
                                 gudang_selections: collectGudangSelections()
@@ -3960,8 +4046,8 @@ $('#saveAllChangesBtn').on('click', function() {
                     $('#piutang_id').val(piutangId);
                     $('#piutang_invoice').val(invoiceNo);
 
-                    // Prefill amount = 0 (user inputs payment to add)
-                    $('#piutang_amount').val('0');
+                    // Prefilled with what is still owed, like the billing list; a partial payment is typed over it
+                    $('#piutang_amount').val(nominalRp.format(remaining));
 
                     // Update inline "kekurangan" label
                     var $label = $('#piutang_kekurangan_label');
@@ -3979,24 +4065,8 @@ $('#saveAllChangesBtn').on('click', function() {
                     $('#piutang_payment_date').val(local);
 
                     // Recalculate label when user types amount
-                    function parseMoney(val) {
-                        if (val === null || val === undefined) return 0;
-                        if (typeof val === 'number') return val;
-                        var s = String(val).trim();
-                        if (!s) return 0;
-                        s = s.replace(/[^0-9.,-]/g, '');
-                        if (s.indexOf('.') !== -1 && s.indexOf(',') !== -1) {
-                            s = s.replace(/\./g, '');
-                            s = s.replace(/,/g, '.');
-                        } else if (s.indexOf(',') !== -1 && s.indexOf('.') === -1) {
-                            s = s.replace(/,/g, '.');
-                        }
-                        var f = parseFloat(s);
-                        return isNaN(f) ? 0 : f;
-                    }
-
                     $('#piutang_amount').off('input.piutangCreate').on('input.piutangCreate', function() {
-                        var entered = parseMoney($(this).val());
+                        var entered = nominalRp.parse($(this).val());
                         var newRem = remaining - (isNaN(entered) ? 0 : entered);
                         if (!isFinite(newRem) || newRem < 0) newRem = 0;
                         if (newRem <= 0) {
@@ -4015,13 +4085,17 @@ $('#saveAllChangesBtn').on('click', function() {
                         var submitId = $('#piutang_id').val();
                         if (!submitId) return;
                         var payload = {
-                            amount: $('#piutang_amount').val(),
+                            amount: nominalRp.parse($('#piutang_amount').val()),
                             payment_date: $('#piutang_payment_date').val(),
                             payment_method: $('#piutang_payment_method').val(),
                             _token: '{{ csrf_token() }}'
                         };
 
+                        // one click, one payment
+                        var $btn = $(this).prop('disabled', true);
+
                         $.post('{{ url('/finance/piutang') }}' + '/' + submitId + '/receive', payload)
+                            .always(function() { $btn.prop('disabled', false); })
                             .done(function(res) {
                                 if (res && res.success) {
                                     $('#modalTerimaPembayaran').modal('hide');

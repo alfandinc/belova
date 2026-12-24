@@ -396,13 +396,13 @@
         }
 
         // Prefill jumlah with what is still owed: paying it off is the usual case, a partial payment is typed over it
-        $('#piutang_amount').val(remaining > 0 ? Math.round(remaining * 100) / 100 : '');
+        $('#piutang_amount').val(nominalRp.format(remaining));
         // on open: how much is owed; while typing: what is left after this payment
         $label.removeClass('text-success').addClass('text-danger')
             .text('Kekurangan: Rp ' + Number(remaining).toLocaleString('id-ID', { maximumFractionDigits: 0 }));
 
         $('#piutang_amount').off('input.piutang').on('input.piutang', function () {
-            var entered = parseMoney($(this).val());
+            var entered = nominalRp.parse($(this).val());
             var newRem = amtNum - (paidNum + (isNaN(entered) ? 0 : entered));
             if (!isFinite(newRem) || newRem < 0) newRem = 0;
             updateKekuranganLabel(newRem);
@@ -428,13 +428,19 @@
         if (!id || !piutangReceiveBase) return;
 
         var payload = {
-            amount: $('#piutang_amount').val(),
+            amount: nominalRp.parse($('#piutang_amount').val()),
             payment_date: $('#piutang_payment_date').val(),
             payment_method: $('#piutang_payment_method').val(),
             _token: csrfToken
         };
 
+        // one click, one payment
+        var $btn = $('#btn-submit-terima');
+        if ($btn.prop('disabled')) return;
+        $btn.prop('disabled', true);
+
         $.post(piutangReceiveBase + '/' + id + '/receive', payload)
+            .always(function () { $btn.prop('disabled', false); })
             .done(function (res) {
                 if (res && res.success) {
                     $('#modalTerimaPembayaran').modal('hide');

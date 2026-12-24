@@ -193,10 +193,6 @@ class ResepFarmasi extends Model
 
         static::deleted(function (ResepFarmasi $resep) {
             try {
-                if (method_exists($resep, 'isForceDeleting') && !$resep->isForceDeleting()) {
-                    return;
-                }
-
                 Billing::where('billable_type', ResepFarmasi::class)
                        ->where('billable_id', $resep->id)
                        ->delete();

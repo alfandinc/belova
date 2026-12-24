@@ -10,7 +10,7 @@
 @include('marketing.partials.workflow_styles')
 <style>
 .ca-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
-.ca-toolbar .form-control { width: auto; min-width: 0; border-radius: 8px; }
+.ca-toolbar .form-control { width: auto; min-width: 0; border-radius: 4px; }
 .ca-dates { display: none; align-items: center; gap: 6px; }
 .ca-dates.is-on { display: inline-flex; }
 .ca-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }

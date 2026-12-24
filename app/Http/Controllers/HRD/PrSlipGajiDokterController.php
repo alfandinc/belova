@@ -610,13 +610,20 @@ class PrSlipGajiDokterController extends Controller
                         $mergedPdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
                         $mergedPdf->useTemplate($tpl);
                     }
-                    // Import attachment pages
-                    $attachCount = $mergedPdf->setSourceFile($attachmentPath);
-                    for ($p = 1; $p <= $attachCount; $p++) {
-                        $tpl = $mergedPdf->importPage($p);
-                        $size = $mergedPdf->getTemplateSize($tpl);
-                        $mergedPdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
-                        $mergedPdf->useTemplate($tpl);
+                    // Import attachment pages. FPDI cannot read every PDF (compressed xref, encrypted): the slip must still
+                    // print then, with a note where to get the lampiran
+                    try {
+                        $attachCount = $mergedPdf->setSourceFile($attachmentPath);
+                        for ($p = 1; $p <= $attachCount; $p++) {
+                            $tpl = $mergedPdf->importPage($p);
+                            $size = $mergedPdf->getTemplateSize($tpl);
+                            $mergedPdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                            $mergedPdf->useTemplate($tpl);
+                        }
+                    } catch (\setasign\Fpdi\FpdiException $e) {
+                        $mergedPdf->AddPage('L', 'A4');
+                        $mergedPdf->SetFont('Helvetica', '', 12);
+                        $mergedPdf->MultiCell(0, 8, 'Lampiran jasa medis tidak bisa digabung ke PDF ini karena format file-nya. Buka lampirannya lewat tombol lampiran di halaman slip, atau minta ke HRD.');
                     }
 
                     $output = call_user_func([$mergedPdf, 'Output'], '', 'S');

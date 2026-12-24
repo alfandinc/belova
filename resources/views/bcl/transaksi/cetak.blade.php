@@ -46,6 +46,22 @@ if (!$__signedUserQr) {
     .invoice-head {
         border-bottom: 0px white !important;
     }
+
+    /* Nota landscape: one A4 sheet sideways, layout fixed to that width so the PNG looks the same */
+    #print_this { position: relative; max-width: 1100px; margin: 0 auto; }
+    .table .nota-row-sisa td, .table .nota-row-sisa th { background-color: #000 !important; color: #fff !important; }
+    .nota-paid {
+        position: absolute; top: 50%; left: 42%; z-index: 5; pointer-events: none;
+        transform: translate(-50%, -50%) rotate(-14deg);
+        padding: 4px 26px; border: 6px double #16a34a; border-radius: 10px;
+        color: #16a34a; font-size: 64px; font-weight: 800; letter-spacing: 8px; line-height: 1.1;
+        opacity: .78; background: transparent;
+    }
+    @media print {
+        @page { size: A4 landscape; margin: 8mm; }
+        #print_this { max-width: none; }
+        #print_this .card-body { padding: 0; }
+    }
 </style>
 @endsection
 <div class="row {{ $embed ? 'd-none' : '' }}">
@@ -187,8 +203,9 @@ if (!$__signedUserQr) {
                                                 <td class="text-right">Rp {{number_format($tbh->harga*$tbh->qty*$tbh->lama_sewa,2)}}</td>
                                             </tr>
                                             @endforeach
+                                            <?php $sisa = $transaksi->harga + $total_tbh - $total_dibayar - $total_masuk; ?>
                                             <tr>
-                                                <td height="100"></td>
+                                                <td height="24"></td>
                                                 <td></td>
                                                 <td></td>
                                                 <td></td>
@@ -212,10 +229,10 @@ if (!$__signedUserQr) {
                                                     <td class="border-0 font-14 text-dark text-right text-nowrap"><b>DP/Pembayaran</b></td>
                                                     <td class="border-0 font-14 text-dark text-right"><b>Rp {{number_format($total_masuk+$total_dibayar,2)}}</b></td>
                                                 </tr>
-                                                <tr style="background-color: #000000 !important; color: white;">
+                                                <tr class="nota-row-sisa">
                                                     <th colspan="5" class="border-0"></th>
                                                     <td class="border-0 font-14 text-right"><b>Sisa/Kurang</b></td>
-                                                    <td class="border-0 font-14 text-right text-nowrap"><b>Rp {{number_format($transaksi->harga+$total_tbh-$total_dibayar-$total_masuk,2)}}</b></td>
+                                                    <td class="border-0 font-14 text-right text-nowrap"><b>Rp {{number_format($sisa,2)}}</b></td>
                                                 </tr>
                                         </tbody>
                                     </table>
@@ -275,6 +292,9 @@ if (!$__signedUserQr) {
                         <!--end row-->
                     </div>
                     <!--end card-body-->
+                    @if(round($sisa, 2) <= 0)
+                    <div class="nota-paid" aria-label="Lunas">PAID</div>
+                    @endif
                 </div>
                 <!--end card-->
             </div>
@@ -332,7 +352,8 @@ if (!$__signedUserQr) {
                 return;
             }
 
-            html2canvas(element).then(function(canvas) {
+            // Fixed landscape width so the PNG matches the printed nota whatever the window size
+            html2canvas(element, { scale: 2, useCORS: true, backgroundColor: '#ffffff', windowWidth: 1140 }).then(function(canvas) {
             $("#previewImage").append(canvas);
             // Prefer toBlob (binary), then FileSaver.saveAs if available, else fallback to anchor download
             function fallbackDownload(dataUrl, filename) {
@@ -349,7 +370,7 @@ if (!$__signedUserQr) {
                 }
             }
 
-            var filename = 'Receipt_{{$transaksi->renter->nama}}.png';
+            var filename = @json('Nota_' . $transaksi->trans_id . '_' . ($transaksi->renter->nama ?? '') . '.png');
 
             if (canvas.toBlob) {
                 canvas.toBlob(function(blob) {
@@ -399,5 +420,10 @@ if (!$__signedUserQr) {
             });
         });
     }
+
+    @if(request()->boolean('gambar'))
+    // ?embed=1&gambar=1 (button "Gambar" in Transaksi Sewa): save the nota as PNG once logo and QR have loaded
+    window.addEventListener('load', function() { download_receipt(); });
+    @endif
 </script>
 @stop

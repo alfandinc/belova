@@ -175,22 +175,78 @@ class ContentPlanController extends Controller
             'link_publikasi.*' => 'nullable|string|max:1000',
             'catatan' => 'nullable|string',
             'assigned_to' => 'nullable|integer|exists:users,id',
-            'program_id' => 'nullable|integer|exists:marketing_programs,id',
+            'campaign_id' => 'nullable|integer',
         ];
     }
 
-    /** Programs a content can belong to: not cancelled, not ended more than 6 months ago. */
+    /**
+     * Campaigns (of a Program Kerja) a content can belong to: still open, ended at most 6 months ago.
+     *
+     * @return array<int, array{id:int, text:string, group:string, brand:string}>
+     */
     public static function programOptions(): array
     {
         try {
-            return \App\Models\Marketing\Program::query()
-                ->where('status', '!=', 'batal')
+            return \App\Models\Marketing\Campaign::query()->with('program:id,nama,brand,status')
+                ->whereNotIn('status', ['batal', 'ditolak', 'selesai'])
+                ->whereHas('program', fn ($q) => $q->whereNotIn('status', ['batal', 'selesai']))
                 ->where('tanggal_selesai', '>=', Carbon::today()->subMonths(6)->toDateString())
-                ->orderBy('tanggal_mulai')->get(['id', 'nama', 'brand', 'tanggal_mulai', 'tanggal_selesai'])
-                ->map(fn ($p) => ['id' => $p->id, 'text' => $p->nama . ' · ' . $p->brand . ' (' . $p->tanggal_mulai->translatedFormat('d M') . ' – ' . $p->tanggal_selesai->translatedFormat('d M Y') . ')'])
-                ->all();
+                ->orderBy('tanggal_mulai')->get(['id', 'program_id', 'nama', 'tanggal_mulai', 'tanggal_selesai'])
+                ->map(fn ($c) => [
+                    'id' => $c->id,
+                    'text' => $c->nama . ' (' . $c->tanggal_mulai->translatedFormat('d M') . ' – ' . $c->tanggal_selesai->translatedFormat('d M Y') . ')',
+                    'group' => $c->program->nama . ' · ' . $c->program->brand,
+                    'brand' => $c->program->brand,
+                ])->all();
         } catch (\Throwable $e) {
             return []; // program tables not migrated yet
+        }
+    }
+
+    /** Campaign holding this content (a 'konten' link), null when none. */
+    public static function campaignOf(int $planId): ?int
+    {
+        try {
+            $id = \App\Models\Marketing\ProgramLink::where('linkable_type', 'konten')->where('linkable_id', $planId)->value('campaign_id');
+
+            return $id ? (int) $id : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Puts the content into a campaign (or takes it out with null). One content → one campaign: moving it
+     * drops its targets / budget lines in the old campaign. The program's unit must be one of the content's brands.
+     */
+    public static function syncCampaign(ContentPlan $plan, ?int $campaignId): void
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('marketing_campaigns')) {
+            return;
+        }
+        $link = \App\Models\Marketing\ProgramLink::where('linkable_type', 'konten')->where('linkable_id', $plan->id)->first();
+        if ($link && (int) $link->campaign_id === (int) $campaignId) {
+            return;
+        }
+        $c = null;
+        if ($campaignId) {
+            $c = \App\Models\Marketing\Campaign::with('program:id,brand')->find($campaignId);
+            if (!$c) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['campaign_id' => 'Campaign tidak ditemukan.']);
+            }
+            if (!in_array($c->program->brand, (array) $plan->brand, true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['campaign_id' => 'Brand konten ini tidak memuat unit bisnis campaign "' . $c->nama . '".']);
+            }
+        }
+        if ($link) {
+            if ($link->campaign_id) {
+                foreach ([\App\Models\Marketing\ProgramTarget::class, \App\Models\Marketing\ProgramKebutuhan::class] as $m) {
+                    $m::where('campaign_id', $link->campaign_id)->where('linkable_type', 'konten')->where('linkable_id', $plan->id)->delete();
+                }
+            }
+            $campaignId ? $link->update(['program_id' => $c->program_id, 'campaign_id' => $c->id]) : $link->delete();
+        } elseif ($campaignId) {
+            \App\Models\Marketing\ProgramLink::create(['program_id' => $c->program_id, 'campaign_id' => $c->id, 'linkable_type' => 'konten', 'linkable_id' => $plan->id]);
         }
     }
 
@@ -220,8 +276,9 @@ class ContentPlanController extends Controller
         ]);
         $contentListId = $data['content_list_id'] ?? null;
         $designRequestId = $data['design_request_id'] ?? null;
+        $campaignId = !empty($data['campaign_id']) ? (int) $data['campaign_id'] : null;
         $designer = $this->pullDesignerChoice($data);
-        unset($data['content_list_id'], $data['design_request_id']);
+        unset($data['content_list_id'], $data['design_request_id'], $data['campaign_id']);
         // made from an existing design job: that job is the designer, no second one
         if ($designRequestId) {
             $designer = null;
@@ -232,7 +289,7 @@ class ContentPlanController extends Controller
 
         // Scheduling from a content list: check the list first and lock it, so a list that is
         // not approved / already scheduled never produces a (duplicate) plan.
-        $result = DB::transaction(function () use ($data, $contentListId, $designRequestId) {
+        $result = DB::transaction(function () use ($data, $contentListId, $designRequestId, $campaignId) {
             $design = null;
             if ($designRequestId) {
                 $design = DesignRequest::whereKey($designRequestId)->lockForUpdate()->first();
@@ -266,6 +323,7 @@ class ContentPlanController extends Controller
             }
 
             $plan = ContentPlan::create($data);
+            self::syncCampaign($plan, $campaignId);
             $plan->logStatus('created', null, $plan->status, $contentList ? 'Dari ide konten: ' . $contentList->judul
                 : ($design ? 'Dari Request Desain #' . $design->id . ' (desain: ' . $design->status . ')' : null));
             $brief = null;
@@ -327,6 +385,8 @@ class ContentPlanController extends Controller
         $out['status_label'] = self::STATUS_LABELS[$plan->status] ?? $plan->status;
         $out['transitions'] = MarketingAccess::isMarketing(Auth::user()) ? $this->transitionsFor($plan) : [];
         $out['timeline'] = $plan->timeline(self::STATUS_LABELS);
+        $out['campaign_id'] = self::campaignOf($plan->id);
+        $out['campaign_nama'] = $out['campaign_id'] ? \App\Models\Marketing\Campaign::whereKey($out['campaign_id'])->value('nama') : null;
         $out['design_requests'] = $this->designRequestsOf($plan);
         // a finished job still shows (locked) in Penugasan: the content was made by the designer
         $job = DesignSync::activeJob($plan) ?: DesignSync::latestJob($plan);
@@ -373,10 +433,15 @@ class ContentPlanController extends Controller
         // status is only changed through transition()
         $data = $request->validate($this->planRules() + self::designerRules());
         $designer = $this->pullDesignerChoice($data);
+        $campaignId = !empty($data['campaign_id']) ? (int) $data['campaign_id'] : null;
+        unset($data['campaign_id']);
         $data = $this->normalizePlanData($data);
 
         $before = $this->scheduleSnapshot($plan);
-        $plan->update($data);
+        DB::transaction(function () use ($plan, $data, $campaignId) {
+            $plan->update($data);
+            self::syncCampaign($plan, $campaignId);
+        });
         $this->logReschedule($plan, $before);
         if ($designer) {
             DesignSync::applyChoice($plan->fresh(), ...$designer);
@@ -397,6 +462,7 @@ class ContentPlanController extends Controller
         // (the FK is nullOnDelete, but prod schema may lack it)
         ContentList::where('scheduled_plan_id', $plan->id)->update(['scheduled_plan_id' => null]);
         DesignSync::planDeleted($plan);
+        self::syncCampaign($plan, null);
         $plan->delete();
 
         return response()->json(['success' => true]);

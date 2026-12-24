@@ -3,7 +3,7 @@
 @section('title', 'Run 2 Wellness')
 
 @section('navbar')
-    @include('layouts.erm.navbar-ngaji')
+    @include('layouts.erm.navbar')
 @endsection
 
 @section('content')

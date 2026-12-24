@@ -3,7 +3,7 @@
 @section('title', 'Event | ' . $event->nama_event)
 
 @section('navbar')
-    @include('layouts.erm.navbar-ngaji')
+    @include('layouts.erm.navbar')
 @endsection
 
 @section('content')
@@ -42,6 +42,11 @@
                     &middot; {{ optional($event->klinik)->nama ?? '-' }}
                     @if($event->lokasi) &middot; {{ $event->lokasi }} @endif
                 </div>
+                @if($campaign)
+                    <div class="small mt-1">Campaign:
+                        @if($campaign['url'])<a href="{{ $campaign['url'] }}">{{ $campaign['nama'] }}</a>@else{{ $campaign['nama'] }}@endif
+                    </div>
+                @endif
                 @if($event->promos->isNotEmpty())
                     <div class="mt-1">
                         @foreach($event->promos as $promo)
@@ -62,7 +67,7 @@
         <div class="col-6 col-md-3 mb-3"><div class="card mb-0 event-stat"><div class="card-body py-3"><div class="text-muted small">Pasien</div><div class="stat-value" id="stat-patients">-</div></div></div></div>
         <div class="col-6 col-md-3 mb-3"><div class="card mb-0 event-stat"><div class="card-body py-3"><div class="text-muted small">Pasien Baru dari Event</div><div class="stat-value" id="stat-new">-</div></div></div></div>
         <div class="col-6 col-md-3 mb-3"><div class="card mb-0 event-stat"><div class="card-body py-3"><div class="text-muted small">Total Billing</div><div class="stat-value" id="stat-total">-</div></div></div></div>
-        <div class="col-6 col-md-3 mb-3"><div class="card mb-0 event-stat"><div class="card-body py-3"><div class="text-muted small">Sudah Dibayar</div><div class="stat-value text-success" id="stat-paid">-</div></div></div></div>
+        <div class="col-6 col-md-3 mb-3"><div class="card mb-0 event-stat"><div class="card-body py-3"><div class="text-muted small">Omset (invoice lunas)</div><div class="stat-value text-success" id="stat-omset">-</div></div></div></div>
     </div>
 
     <div class="row">
@@ -138,7 +143,7 @@
                     $('#stat-patients').text(s.patients || 0);
                     $('#stat-new').text(s.new_patients || 0);
                     $('#stat-total').text(rupiah(s.total));
-                    $('#stat-paid').text(rupiah(s.paid));
+                    $('#stat-omset').text(rupiah(s.omset));
                     return json.data || [];
                 }
             },

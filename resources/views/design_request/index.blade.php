@@ -14,7 +14,7 @@
 .dr-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
 .dr-filters::-webkit-scrollbar { display: none; }
 .dr-filters .cp-chip i { font-size: .72rem; opacity: .8; }
-.dr-search { flex: 0 1 240px; min-width: 0; border-radius: 8px; }
+.dr-search { flex: 0 1 240px; min-width: 0; border-radius: 4px; }
 @media (max-width: 767.98px) { .dr-search { flex: 1 1 100%; } }
 
 /* ---------- Antrian: one column per status (2 on tablets, stacked on phones) ---------- */
@@ -102,7 +102,6 @@
 .dr-brief { white-space: pre-wrap; word-break: break-word; background: var(--wf-surface-2); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
 .dr-wf-hint { font-size: .85rem; color: var(--wf-muted); margin-top: 8px; }
 .dr-wf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.dr-wf-actions .btn { font-weight: 600; border-radius: 8px; }
 .dr-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .dr-file { position: relative; border: 1px solid var(--wf-border); border-radius: 8px; overflow: hidden; background: var(--wf-surface); }
 .dr-file a { display: block; color: inherit; text-decoration: none; }

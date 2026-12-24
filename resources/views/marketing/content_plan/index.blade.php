@@ -23,18 +23,18 @@
 .cp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .cp-weeknav { display: flex; align-items: center; gap: 4px; position: relative; }
 .cp-icon-btn {
-    width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid);
+    width: 34px; height: 34px; border-radius: 4px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid);
     color: var(--wf-text); display: inline-flex; align-items: center; justify-content: center;
 }
 .cp-icon-btn:hover { border-color: var(--wf-accent); }
 .cp-week-label {
     border: 0; background: transparent; color: var(--wf-text); font-weight: 700; font-size: 1.02rem;
-    padding: 4px 8px; border-radius: 8px; white-space: nowrap;
+    padding: 4px 8px; border-radius: 4px; white-space: nowrap;
 }
 .cp-week-label:hover { background: var(--wf-surface-2); }
 .cp-week-label i { font-size: .7rem; color: var(--wf-muted); margin-left: 4px; }
 .cp-week-date { position: absolute; left: 40px; top: 100%; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.cp-ghost-btn { border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text); border-radius: 8px; padding: 5px 12px; font-size: .82rem; font-weight: 600; margin-left: 6px; }
+.cp-ghost-btn { border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text); border-radius: 4px; padding: 5px 12px; font-size: .82rem; font-weight: 400; margin-left: 6px; }
 .cp-ghost-btn:hover { border-color: var(--wf-accent); }
 .cp-toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
 @media (max-width: 767.98px) {
@@ -53,7 +53,7 @@
 .cp-tb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .cp-action-btn {
     display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--wf-accent); background: var(--wf-surface-solid);
-    color: var(--wf-accent); border-radius: 8px; padding: 6px 12px; font-size: .82rem; font-weight: 700; white-space: nowrap;
+    color: var(--wf-accent); border-radius: 4px; padding: 6px 12px; font-size: .82rem; font-weight: 400; white-space: nowrap;
     transition: background .15s, color .15s;
 }
 .cp-action-btn:hover, .cp-action-btn:focus { background: var(--wf-accent); color: #fff; outline: none; }
@@ -87,7 +87,7 @@
     width: 100%; border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text);
     border-radius: 999px; padding: 5px 28px 5px 30px; font-size: .82rem; outline: none;
 }
-.cp-search input:focus { border-color: var(--wf-accent); box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
+.cp-search input:focus { border-color: var(--wf-accent); box-shadow: 0 0 0 3px rgba(23,97,253,.15); }
 .cp-search input::-webkit-search-cancel-button { display: none; }
 .cp-search.is-active input { border-color: var(--wf-accent); }
 .cp-search-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: .75rem; color: var(--wf-muted); pointer-events: none; }
@@ -160,7 +160,7 @@
 }
 .cp-day-chip b { color: var(--wf-text); font-weight: 800; margin-left: 3px; }
 .cp-day-chip .n { margin-left: 5px; font-size: .68rem; padding: 0 6px; border-radius: 999px; background: var(--wf-surface-2); }
-.cp-day-chip.in-view { border-color: var(--wf-accent); color: var(--wf-accent); background: rgba(13,110,253,.06); }
+.cp-day-chip.in-view { border-color: var(--wf-accent); color: var(--wf-accent); background: rgba(23,97,253,.06); }
 .cp-day-chip.is-today { box-shadow: inset 0 0 0 1px var(--wf-accent); }
 @media (max-width: 575.98px) {
     .cp-day-bar { display: none; }
@@ -185,7 +185,7 @@
 .cp-day-date span { color: var(--wf-muted); font-weight: 600; }
 .cp-day-today { font-size: .68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--wf-accent); color: #fff; white-space: nowrap; }
 /* today: its column header is tinted (no outline around the whole column) */
-.cp-day.is-today .cp-day-head { background: rgba(13,110,253,.12); }
+.cp-day.is-today .cp-day-head { background: rgba(23,97,253,.12); }
 :root.theme-dark .cp-day.is-today .cp-day-head { background: rgba(110,168,254,.2); }
 .cp-day.is-today .cp-day-date strong { color: var(--wf-accent); }
 .cp-day.is-past .cp-day-date, .cp-day.is-past .cp-day-date span { color: var(--wf-muted); }
@@ -194,7 +194,7 @@
 .cp-day-stat.red { background: var(--st-red-bg); color: var(--st-red-fg); }
 .cp-day-stat.yellow { background: var(--st-amber-bg); color: var(--st-amber-fg); }
 .cp-day-add {
-    margin-left: auto; width: 28px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--wf-muted);
+    margin-left: auto; width: 28px; height: 28px; border-radius: 4px; border: 0; background: transparent; color: var(--wf-muted);
     display: inline-flex; align-items: center; justify-content: center; opacity: .6; transition: opacity .15s, background .15s;
 }
 .cp-day:hover .cp-day-add, .cp-day-add:focus { opacity: 1; }
@@ -333,7 +333,7 @@ a.cp-plat::after {
     transition: border-color .15s, box-shadow .15s;
 }
 .cp-choice:last-child { margin-bottom: 0; }
-.cp-choice:hover, .cp-choice:focus { border-color: var(--wf-accent); box-shadow: 0 0 0 3px rgba(13,110,253,.12); outline: none; }
+.cp-choice:hover, .cp-choice:focus { border-color: var(--wf-accent); box-shadow: 0 0 0 3px rgba(23,97,253,.12); outline: none; }
 .cp-choice-icon { width: 44px; height: 44px; border-radius: 12px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; font-size: 1.15rem; }
 .cp-choice-icon.idea { background: var(--st-amber-bg); color: var(--st-amber-fg); }
 .cp-choice-icon.plan { background: var(--st-blue-bg); color: var(--st-blue-fg); }
@@ -379,7 +379,7 @@ a.cp-plat::after {
 .cp-sum-box { border-radius: 12px; padding: 12px 14px; background: var(--wf-surface-2); min-width: 0; }
 .cp-sum-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .9rem; }
 .cp-sum-head > i { color: var(--wf-muted); width: 16px; text-align: center; }
-.cp-sum-head .btn { font-size: .76rem; padding: 2px 10px; border-radius: 8px; }
+.cp-sum-head .btn { font-size: .76rem; padding: 2px 10px; }
 .cp-sum-title { font-weight: 800; font-size: 1rem; line-height: 1.35; margin-bottom: 6px; word-break: break-word; }
 .cp-sum-text { font-size: .84rem; line-height: 1.5; color: var(--wf-text); white-space: pre-wrap; word-break: break-word; }
 .cp-sum-row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; font-size: .84rem; padding: 4px 0; border-top: 1px dashed var(--wf-border); }
@@ -394,7 +394,7 @@ a.cp-plat::after {
 /* small icon buttons on a card: open one part directly */
 .cp-item-tools { display: flex; gap: 4px; margin-top: 8px; }
 .cp-tool {
-    width: 30px; height: 28px; border-radius: 8px; border: 0; background: transparent; color: var(--wf-muted);
+    width: 30px; height: 28px; border-radius: 4px; border: 0; background: transparent; color: var(--wf-muted);
     display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; cursor: pointer; transition: background .15s, color .15s;
 }
 .cp-tool:hover, .cp-tool:focus { background: var(--wf-surface-solid); color: var(--brand, var(--wf-accent)); outline: none; }
@@ -1449,6 +1449,7 @@ $(function () {
     }
     function select2Options($el, $parent) {
         var o = { dropdownParent: $parent, width: '100%', placeholder: $el.data('placeholder') || '', allowClear: !!$el.data('allow-clear') };
+        if ($el.is('#campaign_id')) o.language = { noResults: function () { return ($('#brand').val() || []).length ? 'Tidak ada campaign untuk klinik ini' : 'Pilih klinik dulu'; } };
         if ($el.is('#brand, #cl_brand')) { o.templateResult = brandOptionTemplate; o.templateSelection = brandOptionTemplate; }
         return o;
     }
@@ -1515,6 +1516,7 @@ $(function () {
         $planForm.attr('data-action', 'store').attr('data-id', '');
         $planForm.find('input[name="content_list_id"], input[name="design_request_id"]').val('');
         $planModal.find('.cp-select2').val(null).trigger('change.select2');
+        $('#campaignNote').prop('hidden', true);
         fillWho(null);
         $planModal.find('.js-chip-picker').val([]).trigger('change.select2');
         $('#link_publikasi_wrapper').empty();
@@ -1856,12 +1858,27 @@ $(function () {
         $planModal.modal('show');
     }
 
-    /** Program Marketing of the content; one that is no longer in the list (old / cancelled) stays selectable. */
-    function setProgram(id) {
-        var $s = $('#program_id');
-        if (id && !$s.find('option[value="' + id + '"]').length) $s.append(new Option('Program #' + id, id));
+    /** Campaign (Program Kerja) of the content; one that is no longer in the list (old / cancelled) stays selectable. */
+    function setCampaign(id, nama) {
+        var $s = $('#campaign_id');
+        $('#campaignNote').prop('hidden', true);
+        $s.find('option.is-old').remove();
+        if (id && !$s.find('option[value="' + id + '"]').length) $s.append($(new Option(nama || 'Campaign #' + id, id)).addClass('is-old'));
         $s.val(id ? String(id) : '').trigger('change.select2');
     }
+    // only campaigns of the chosen klinik are offered (the server refuses the others)
+    var $campaignGroups = $('#campaign_id optgroup').clone();
+    function filterCampaigns() {
+        var $s = $('#campaign_id'), brands = $('#brand').val() || [], cur = $s.val();
+        $s.find('optgroup').remove();
+        $s.append($campaignGroups.filter(function () { return brands.indexOf($(this).data('brand')) !== -1; }).clone());
+        var keep = cur && $s.find('option').filter(function () { return this.value === cur; }).length > 0;
+        if (cur) $('#campaignNote').prop('hidden', !!keep); // runs twice per change: the second time there is nothing left to compare
+        $s.val(keep ? cur : '').trigger('change.select2');
+    }
+    $('#brand').on('change change.select2', filterCampaigns);
+    $('#campaign_id').on('select2:select', function () { $('#campaignNote').prop('hidden', true); });
+    filterCampaigns();
 
     function fillPlanForm(p) {
         $('#judul').val(p.judul || '');
@@ -1874,7 +1891,7 @@ $(function () {
         $('#platform').val(p.platform || []).trigger('change.select2');
         $('#jenis_konten').val(p.jenis_konten || []).trigger('change.select2');
         $('#konten_pilar').val(p.konten_pilar || '').trigger('change.select2');
-        setProgram(p.program_id);
+        setCampaign(p.campaign_id, p.campaign_nama);
         $('#caption').val(p.caption || '');
         $('#mention').val(p.mention || '');
         $('#link_referensi').val(p.link_referensi || '');
@@ -3324,8 +3341,11 @@ $(function () {
     if (params.get('new') && CAN_MANAGE) {
         var newDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('tanggal') || '') ? params.get('tanggal') : null;
         prepareNewPlan({ date: newDate, judul: params.get('judul') || '' });
-        // from a Program Marketing ("Buat konten untuk program ini")
-        if (/^\d+$/.test(params.get('program') || '')) setProgram(params.get('program'));
+        // from a campaign of a Program Kerja
+        if (/^\d+$/.test(params.get('campaign') || '')) {
+            var cgBrand = $campaignGroups.filter(function () { return $(this).find('option[value="' + params.get('campaign') + '"]').length; }).data('brand');
+            if (cgBrand) { setBrands($('#brand'), [cgBrand]); setCampaign(params.get('campaign')); }
+        }
     }
     if (params.get('from_design') && CAN_MANAGE) {
         $.getJSON(ROUTES.designPage + '/' + encodeURIComponent(params.get('from_design'))).done(function (d) {

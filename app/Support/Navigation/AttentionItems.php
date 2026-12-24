@@ -37,7 +37,7 @@ class AttentionItems
                         'label' => $item['label'],
                         'module' => $module['label'],
                         'icon' => $item['icon'],
-                        'url' => $item['url'],
+                        'url' => $item['attention_url'] ?? $item['url'],
                         'class' => $item['attrs']['class'] ?? '',
                         'count' => $reasons->sum('count'),
                         'reasons' => $reasons->all(),

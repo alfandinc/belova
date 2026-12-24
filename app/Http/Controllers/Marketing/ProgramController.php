@@ -3,20 +3,18 @@
 namespace App\Http\Controllers\Marketing;
 
 use App\Http\Controllers\Controller;
-use App\Models\Marketing\ContentPlan;
-use App\Models\Marketing\MarketingEvent;
+use App\Models\Marketing\Campaign;
 use App\Models\Marketing\Program;
 use App\Models\Marketing\ProgramKebutuhan;
-use App\Models\Marketing\ProgramLink;
 use App\Models\Marketing\ProgramTarget;
-use App\Models\Marketing\Promo;
+use App\Support\Marketing\Closing;
 use App\Support\Marketing\MarketingAccess;
 use App\Support\Marketing\ProgramRealisasi;
+use App\Support\Marketing\TargetRollup;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /**
@@ -26,7 +24,7 @@ use Illuminate\Validation\Rule;
  *     ▲                  │ tolak (alasan wajib)
  *     └──── ditolak ◀────┘                     (batal from any open status; alasan wajib)
  *
- * Changing nama / unit / periode / kebutuhan / proposal / targets of an approved or running program sends it back
+ * Changing nama / unit / periode / kebutuhan / targets of an approved or running program sends it back
  * to "diajukan". Realisasi (targets, money spent), evaluasi and linked promo / event never need a new approval.
  */
 class ProgramController extends Controller
@@ -42,16 +40,19 @@ class ProgramController extends Controller
     ];
 
     public const ACTION_LABELS = [
-        'buat' => 'Membuat program',
-        'ubah' => 'Mengubah program',
-        'ubah_perlu_acc' => 'Mengubah program (perlu ACC ulang)',
+        'buat' => 'Membuat',
+        'ubah' => 'Mengubah',
+        'ubah_perlu_acc' => 'Mengubah (perlu approval ulang)',
         'ajukan' => 'Mengajukan ke Manager',
         'setujui' => 'Menyetujui',
         'tolak' => 'Menolak',
-        'mulai' => 'Memulai program',
-        'selesai' => 'Menyelesaikan program',
+        'mulai' => 'Memulai',
+        'selesai' => 'Menyelesaikan',
         'batal' => 'Membatalkan',
-        'hasil' => 'Memperbarui hasil / evaluasi',
+        'hasil' => 'Mencatat capaian / biaya terpakai / evaluasi',
+        'tambah_item' => 'Menambah item',
+        'ubah_item' => 'Mengubah item',
+        'lepas_item' => 'Melepas item',
     ];
 
     private function user()
@@ -71,7 +72,7 @@ class ProgramController extends Controller
 
     private function authorizeView(): void
     {
-        abort_unless(Program::isViewer($this->user()), 403, 'Anda tidak punya akses ke Program Marketing.');
+        abort_unless(Program::isViewer($this->user()), 403, 'Anda tidak punya akses ke Program Kerja.');
     }
 
     private function authorizeManage(): void
@@ -83,7 +84,30 @@ class ProgramController extends Controller
     {
         $this->authorizeView();
 
-        return view('marketing.program.index', [
+        return app(RencanaTahunanController::class)->page('program');
+    }
+
+    /** Program form page (stepper): new program. */
+    public function create()
+    {
+        $this->authorizeManage();
+
+        return view('marketing.program.form', $this->viewData() + ['programId' => null]);
+    }
+
+    /** Program form page (stepper): edit; the page loads the program as JSON from show(). */
+    public function edit($id)
+    {
+        $this->authorizeManage();
+        Program::findOrFail($id);
+
+        return view('marketing.program.form', $this->viewData() + ['programId' => (int) $id]);
+    }
+
+    /** Shared data of the list page, the program / campaign pages and their forms (labels, options). */
+    public function viewData(): array
+    {
+        return [
             'canManage' => $this->canManage(),
             'canApprove' => $this->canApprove(),
             'brands' => RencanaTahunanController::brandsWithColors(),
@@ -93,30 +117,47 @@ class ProgramController extends Controller
             'users' => MarketingAccess::users(),
             'actionLabels' => self::ACTION_LABELS,
             'kategoriKebutuhan' => ProgramKebutuhan::KATEGORI,
+            'levelMetrik' => ProgramTarget::LEVEL_METRIK,
+            'kpiTujuan' => ProgramTarget::KPI_TUJUAN,
+            'kpiInfo' => ProgramTarget::KPI_INFO,
+            'persenMetrik' => ProgramTarget::PERSEN,
             'sumberPasien' => collect(\App\Models\ERM\Pasien::referralTypes())->mapWithKeys(fn ($t) => [$t => \App\Models\ERM\Pasien::referralTypeLabel($t)])->all(),
-        ]);
+            // item categories per unit bisnis, for the omset KPI: konsultasi / vaksin / slimming only where the klinik provides that layanan
+            'kategoriUnit' => collect(RencanaTahunanController::brandsWithColors())->mapWithKeys(function ($b) {
+                $off = ($k = ProgramRealisasi::klinikId($b['value'])) ? (\App\Models\ERM\KlinikLayanan::nonaktifMap()[$k] ?? []) : [];
+                $needs = ['konsultasi' => \App\Models\ERM\Visitation::TYPE_KONSULTASI, 'vaksin' => \App\Models\ERM\Visitation::TYPE_VAKSIN, 'slimming' => \App\Models\ERM\Visitation::TYPE_SLIMMING];
+
+                return [$b['value'] => collect(\App\Support\Dashboard\Revenue::KATEGORI_ITEM)
+                    ->reject(fn ($label, $key) => isset($needs[$key]) && in_array($needs[$key], $off, true))->all()];
+            })->all(),
+            // older omset rows that kept a layanan (jenis kunjungan) instead of an item category
+            'layananLama' => collect(\App\Models\ERM\KlinikLayanan::JENIS)->mapWithKeys(fn ($j) => [$j => \App\Models\ERM\Visitation::typeLabel($j)])->all(),
+        ];
     }
 
-    /** List of one year (programs overlapping it), with achievement. */
+    /** List of one year (programs overlapping it), with achievement; ?perlu=1: every program waiting for this user, any year. */
     public function data(Request $request)
     {
         $this->authorizeView();
         $year = max(2020, min(2100, (int) $request->input('year', Carbon::today()->year)));
 
-        $programs = Program::query()
-            ->with(['targets', 'links', 'kebutuhan', 'pic:id,name'])
+        $with = ['targets', 'links', 'allKebutuhan', 'campaigns.targets', 'campaigns.kebutuhan', 'pic:id,name'];
+        $programs = ($request->boolean('perlu') ? Program::perluTindakan($this->user()) : Program::query()
             ->where('tanggal_mulai', '<=', $year . '-12-31')
-            ->where('tanggal_selesai', '>=', $year . '-01-01')
+            ->where('tanggal_selesai', '>=', $year . '-01-01'))
+            ->with($with)
             ->orderBy('tanggal_mulai')->orderBy('id')
             ->get();
 
-        // waiting for ACC, whatever the year: the approver's to-do list
-        $pending = Program::query()->with(['targets', 'links', 'kebutuhan', 'pic:id,name'])
-            ->where('status', 'diajukan')->orderBy('tanggal_mulai')->get();
-
         return response()->json([
-            'data' => $programs->map(fn (Program $p) => $this->summary($p))->values(),
-            'pending' => $pending->map(fn (Program $p) => $this->summary($p))->values(),
+            'perlu_total' => Program::perluTindakan($this->user())->count(),
+            // campaigns still in play, by name: running first, finished last
+            'data' => $programs->map(fn (Program $p) => $this->summary($p) + [
+                'perlu' => $p->perluAlasan($this->user()),
+                'campaign_list' => $p->campaigns->filter(fn (Campaign $c) => $c->isAktif())
+                    ->sortBy(fn (Campaign $c) => array_search($c->status, ['berjalan', 'diajukan', 'disetujui', 'draft', 'selesai'], true) . $c->tanggal_mulai->toDateString())
+                    ->map(fn (Campaign $c) => ['id' => $c->id, 'nama' => $c->nama, 'status' => $c->status])->values(),
+            ])->values(),
         ]);
     }
 
@@ -124,54 +165,88 @@ class ProgramController extends Controller
     public function summary(Program $p): array
     {
         $targets = ProgramRealisasi::targets($p);
+        $p->loadMissing('campaigns.targets', 'campaigns.kebutuhan', 'allKebutuhan');
+        $aktif = $p->campaigns->filter(fn (Campaign $c) => $c->isAktif())->pluck('id')->all();
+        // budget = program's own lines + lines of campaigns still in play
+        $lines = $p->allKebutuhan->filter(fn ($k) => $k->campaign_id === null || in_array($k->campaign_id, $aktif));
+        $spent = $lines->whereNotNull('realisasi');
+        $coverage = TargetRollup::program(
+            $p->targets->map(fn ($t) => ['metrik' => $t->metrik, 'label' => $t->label, 'target' => (float) $t->target])->all(),
+            $p->campaigns->map(fn (Campaign $c) => ['status' => $c->status, 'totals' => CampaignController::totals($c)])->all()
+        );
+        foreach ($coverage as &$row) {
+            $row['nama'] = (new ProgramTarget(['metrik' => $row['metrik'], 'label' => $row['label']]))->nama;
+            $row['satuan'] = ProgramTarget::METRIK[$row['metrik']][1] ?? null;
+            $real = collect($targets)->first(fn ($t) => TargetRollup::key($t['metrik'], $t['label']) === $row['key']);
+            $row['satuan'] = $real['satuan'] ?? $row['satuan'];
+            $row['realisasi'] = $real['realisasi'] ?? null;
+            $row['persen'] = $real['persen'] ?? null;
+            $row['catatan'] = $real['catatan'] ?? null;
+            $row['id'] = $real['id'] ?? null;
+            $row['otomatis'] = $real['otomatis'] ?? true;
+        }
+        unset($row);
 
         return [
             'id' => $p->id,
             'nama' => $p->nama,
-            'tujuan' => $p->tujuan,
-            'tujuan_label' => Program::TUJUAN[$p->tujuan] ?? $p->tujuan,
+            'tujuan' => $p->tujuanList(),
+            'tujuan_label' => $p->tujuanLabel(),
+            'coverage' => $coverage,
+            'campaign_count' => count($aktif),
             'brand' => $p->brand,
             'start' => $p->tanggal_mulai->toDateString(),
             'end' => $p->tanggal_selesai->toDateString(),
+            'tahun' => $p->tanggal_mulai->year,
+            'bulan_mulai' => $p->tanggal_mulai->format('Y-m'),
+            'bulan_selesai' => $p->tanggal_selesai->format('Y-m'),
+            'periode_label' => self::periodeLabel($p->tanggal_mulai, $p->tanggal_selesai),
+            'plafon' => $p->plafon_anggaran === null ? null : (float) $p->plafon_anggaran,
             'status' => $p->status,
             'status_label' => $p->status_label,
             'pic' => optional($p->pic)->name,
             // anggaran = sum of the needs; terpakai = sum of what was entered as spent (null while nothing is)
-            'anggaran' => (float) $p->kebutuhan->sum('subtotal'),
-            'kebutuhan_count' => $p->kebutuhan->count(),
-            'ada_proposal' => (bool) $p->proposal_path,
-            'realisasi_biaya' => $p->kebutuhan->whereNotNull('realisasi')->isEmpty() ? null : (float) $p->kebutuhan->sum('realisasi'),
+            'anggaran' => (float) $lines->sum('subtotal'),
+            'anggaran_umum' => (float) $lines->whereNull('campaign_id')->sum('subtotal'),
+            'kebutuhan_count' => $lines->count(),
+            'realisasi_biaya' => $spent->isEmpty() ? null : (float) $spent->sum('realisasi'),
             'targets' => $targets,
             'capaian' => ProgramRealisasi::capaian($targets),
             'promo_count' => $p->links->where('linkable_type', 'promo')->count(),
             'event_count' => $p->links->where('linkable_type', 'event')->count(),
+            'konten_count' => $p->links->where('linkable_type', 'konten')->count(),
         ];
     }
 
-    public function show($id)
+    public function show(Request $request, $id)
     {
         $this->authorizeView();
-        $p = Program::with(['targets', 'links', 'kebutuhan', 'pic:id,name', 'approver:id,name', 'creator:id,name'])->findOrFail($id);
+        // a normal visit opens the program page; the page itself fetches the same URL as JSON
+        if (!$request->ajax() && !$request->wantsJson()) {
+            Program::findOrFail($id);
 
-        $promoIds = $p->links->where('linkable_type', 'promo')->pluck('linkable_id');
-        $eventIds = $p->links->where('linkable_type', 'event')->pluck('linkable_id');
-        $promos = Promo::whereIn('id', $promoIds)->get(['id', 'name', 'start_date', 'end_date'])
-            ->map(fn ($r) => ['id' => $r->id, 'nama' => $r->name, 'periode' => $this->range($r->start_date, $r->end_date)])->values();
-        $events = MarketingEvent::whereIn('id', $eventIds)->get(['id', 'nama_event', 'tanggal_mulai', 'tanggal_selesai'])
-            ->map(fn ($r) => ['id' => $r->id, 'nama' => $r->nama_event, 'periode' => $this->range($r->tanggal_mulai, $r->tanggal_selesai), 'url' => route('events.show', $r->id)])->values();
-        $konten = ContentPlan::where('program_id', $p->id)->orderBy('tanggal_publish')
-            ->get(['id', 'judul', 'status', 'tanggal_publish'])
-            ->map(fn ($c) => ['id' => $c->id, 'judul' => $c->judul, 'status' => $c->status, 'tanggal' => optional($c->tanggal_publish)->toDateString()])->values();
+            return view('marketing.program.show', $this->viewData() + ['programId' => (int) $id]);
+        }
+        $p = Program::with(['targets', 'links', 'kebutuhan', 'allKebutuhan', 'campaigns.targets', 'campaigns.kebutuhan', 'campaigns.links', 'campaigns.pic:id,name', 'pic:id,name', 'approver:id,name', 'creator:id,name'])->findOrFail($id);
+        $cc = app(CampaignController::class);
+        // each campaign also carries its cost lines, grouped per event / promo / konten, for the Anggaran ledger
+        $info = CampaignController::itemInfo($p->campaigns->flatMap->links);
+        $campaigns = $p->campaigns->map(fn (Campaign $c) => $cc->summary($c->setRelation('program', $p)) + ['pos' => $cc->budgetGroups($c, $info), 'hasil' => ($h = CampaignController::hasilKeuangan($c)) ? collect($h)->except('items')->all() : null])->values();
 
         $mine = (int) $p->created_by === (int) Auth::id();
+        $sum = $this->summary($p);
 
-        return response()->json($this->summary($p) + [
+        return response()->json($sum + [
+            'ringkasan_closing' => Closing::ringkasan($sum['targets'], $sum['anggaran'], $sum['realisasi_biaya']),
+            // campaigns that are still open when the program is closed, with the status they get along with it
+            'campaign_closing' => $p->campaigns->filter(fn (Campaign $c) => $c->statusSaatProgramSelesai() !== null)
+                ->map(fn (Campaign $c) => ['id' => $c->id, 'nama' => $c->nama, 'status' => $c->status, 'jadi' => $c->statusSaatProgramSelesai()])->values(),
+            'evaluasi_bagian' => Closing::pisah($p->evaluasi),
             'kebutuhan' => $p->kebutuhan->map(fn ($k) => [
                 'id' => $k->id, 'kategori' => $k->kategori, 'kategori_label' => ProgramKebutuhan::KATEGORI[$k->kategori] ?? $k->kategori,
                 'nama' => $k->nama, 'qty' => $k->qty, 'satuan' => $k->satuan, 'harga' => $k->harga, 'subtotal' => $k->subtotal,
                 'realisasi' => $k->realisasi, 'catatan' => $k->catatan,
             ])->values(),
-            'proposal' => $p->proposal_path ? ['nama' => $p->proposal_nama, 'url' => route('marketing.program.proposal', $p->id)] : null,
             'evaluasi' => $p->evaluasi,
             'pic_id' => $p->pic_id,
             'approved_by' => optional($p->approver)->name,
@@ -179,15 +254,28 @@ class ProgramController extends Controller
             'created_by' => optional($p->creator)->name,
             'mine' => $mine,
             'target_rows' => $p->targets->map(fn ($t) => [
-                'id' => $t->id, 'metrik' => $t->metrik, 'label' => $t->label, 'target' => $t->target, 'satuan' => $t->satuan,
+                'id' => $t->id, 'metrik' => $t->metrik, 'label' => $t->label, 'tujuan' => $t->tujuan, 'target' => $t->target, 'satuan' => $t->satuan,
             ])->values(),
-            'promos' => $promos,
-            'events' => $events,
-            'konten' => $konten,
+            'campaigns' => $campaigns,
+            'can_add_campaign' => $this->canManage() && !in_array($p->status, ['selesai', 'batal'], true),
             'riwayat' => $p->timeline(Program::STATUS),
             'actions' => $this->allowedActions($p),
             'editable' => $this->canManage() && !in_array($p->status, ['selesai', 'batal'], true),
         ]);
+    }
+
+    /** "Jan – Des 2026", "Mar – Agu 2027", "Nov 2026 – Feb 2027"; one month: "Mar 2027". */
+    public static function periodeLabel($start, $end): string
+    {
+        $s = Carbon::parse($start);
+        $e = Carbon::parse($end);
+        if ($s->format('Y-m') === $e->format('Y-m')) {
+            return $s->translatedFormat('M Y');
+        }
+
+        return $s->year === $e->year
+            ? $s->translatedFormat('M') . ' – ' . $e->translatedFormat('M Y')
+            : $s->translatedFormat('M Y') . ' – ' . $e->translatedFormat('M Y');
     }
 
     private function range($start, $end): string
@@ -217,64 +305,18 @@ class ProgramController extends Controller
         return $out;
     }
 
-    /**
-     * Promo & events to link. Without `q`: the ones around the program period (60 days either side), each
-     * flagged when it really overlaps the period. With `q`: a name search over every date.
-     */
-    public function options(Request $request)
-    {
-        $this->authorizeView();
-        try {
-            $start = Carbon::parse($request->input('start', Carbon::today()->startOfYear()->toDateString()))->startOfDay();
-            $end = Carbon::parse($request->input('end', Carbon::today()->endOfYear()->toDateString()))->startOfDay();
-        } catch (\Throwable $e) {
-            $start = Carbon::today()->startOfYear();
-            $end = Carbon::today()->endOfYear()->startOfDay();
-        }
-        $from = $start->copy()->subDays(60);
-        $to = $end->copy()->addDays(60);
-        $q = trim((string) $request->input('q', ''));
-
-        $overlaps = function ($s, $e) use ($start, $end): bool {
-            $s = $s ? Carbon::parse($s)->startOfDay() : null;
-            $e = $e ? Carbon::parse($e)->startOfDay() : $s;
-
-            return (!$s || $s->lte($end)) && (!$e || $e->gte($start));
-        };
-
-        $promos = Promo::query()->withCount('promoItems')
-            ->when($q !== '', fn ($w) => $w->where('name', 'like', '%' . $q . '%'), fn ($w) => $w
-                ->where(fn ($x) => $x->whereNull('start_date')->orWhere('start_date', '<=', $to->toDateString()))
-                ->where(fn ($x) => $x->whereNull('end_date')->orWhere('end_date', '>=', $from->toDateString())))
-            ->orderByDesc('start_date')->limit($q !== '' ? 50 : 300)->get(['id', 'name', 'start_date', 'end_date'])
-            ->map(fn ($r) => [
-                'id' => $r->id, 'nama' => $r->name, 'periode' => $this->range($r->start_date, $r->end_date),
-                'info' => $r->promo_items_count . ' item promo', 'overlap' => $overlaps($r->start_date, $r->end_date),
-            ]);
-        $events = MarketingEvent::query()->with('klinik:id,nama')
-            ->when($q !== '', fn ($w) => $w->where('nama_event', 'like', '%' . $q . '%'), fn ($w) => $w
-                ->where('tanggal_mulai', '<=', $to->copy()->endOfDay())
-                ->where(fn ($x) => $x->where('tanggal_selesai', '>=', $from)->orWhereNull('tanggal_selesai')))
-            ->orderByDesc('tanggal_mulai')->limit($q !== '' ? 50 : 300)->get(['id', 'nama_event', 'tanggal_mulai', 'tanggal_selesai', 'klinik_id', 'lokasi'])
-            ->map(fn ($r) => [
-                'id' => $r->id, 'nama' => $r->nama_event, 'periode' => $this->range($r->tanggal_mulai, $r->tanggal_selesai),
-                'info' => trim(implode(' · ', array_filter([optional($r->klinik)->nama, $r->lokasi]))),
-                'overlap' => $overlaps($r->tanggal_mulai, $r->tanggal_selesai),
-            ]);
-
-        return response()->json(['promos' => $promos->values(), 'events' => $events->values()]);
-    }
-
     private function validated(Request $request): array
     {
         $brands = array_column(ContentPlanController::brandOptions(), 'value');
 
         $data = $request->validate([
             'nama' => 'required|string|max:150',
-            'tujuan' => ['required', Rule::in(array_keys(Program::TUJUAN))],
+            'tujuan' => 'required|array|min:1',
+            'tujuan.*' => ['required', 'distinct', Rule::in(array_keys(Program::TUJUAN))],
             'brand' => ['required', Rule::in($brands)],
-            'tanggal_mulai' => 'required|date',
-            'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
+            'bulan_mulai' => 'required|date_format:Y-m',
+            'bulan_selesai' => 'required|date_format:Y-m',
+            'plafon_anggaran' => 'nullable|numeric|min:0|max:999999999999',
             'pic_id' => 'nullable|integer|exists:users,id',
             'kebutuhan' => 'nullable|array|max:60',
             'kebutuhan.*.kategori' => ['required', Rule::in(array_keys(ProgramKebutuhan::KATEGORI))],
@@ -288,25 +330,44 @@ class ProgramController extends Controller
             'targets.*.label' => 'nullable|string|max:100|required_if:targets.*.metrik,lainnya,pasien_baru_sumber',
             'targets.*.target' => 'required|numeric|gt:0|max:999999999999',
             'targets.*.satuan' => 'nullable|string|max:20',
-            'promo_ids' => 'nullable|array',
-            'promo_ids.*' => 'integer|exists:marketing_promos,id',
-            'event_ids' => 'nullable|array',
-            'event_ids.*' => 'integer|exists:marketing_event,id',
+            'targets.*.tujuan' => ['nullable', Rule::in((array) $request->input('tujuan', []))],
         ], [
             'brand.required' => 'Pilih unit bisnis.',
+            'tujuan.required' => 'Pilih minimal satu tujuan.',
+            'tujuan.min' => 'Pilih minimal satu tujuan.',
+            'targets.*.tujuan.in' => 'Tujuan target harus salah satu tujuan program.',
             'targets.required' => 'Isi minimal satu target.',
             'targets.min' => 'Isi minimal satu target.',
             'targets.*.target.gt' => 'Angka target harus lebih dari 0.',
             'targets.*.label.required_if' => 'Beri nama untuk target "Lainnya" / pilih sumber pasien.',
             'kebutuhan.*.nama.required' => 'Isi nama setiap kebutuhan.',
             'kebutuhan.*.qty.gt' => 'Jumlah kebutuhan harus lebih dari 0.',
-            'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
+            'bulan_mulai.required' => 'Pilih bulan mulai program.',
+            'bulan_selesai.required' => 'Pilih bulan selesai program.',
         ]);
+
+        // a program runs whole months: first day of the start month to the last day of the end month (at most 24 months)
+        $from = Carbon::createFromFormat('!Y-m', $data['bulan_mulai'])->startOfMonth();
+        $to = Carbon::createFromFormat('!Y-m', $data['bulan_selesai'])->endOfMonth();
+        if ($to->lt($from)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['bulan_selesai' => 'Bulan selesai tidak boleh sebelum bulan mulai.']);
+        }
+        if ($from->diffInMonths($to) >= 24) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['bulan_selesai' => 'Periode program maksimal 24 bulan.']);
+        }
+        $data['tanggal_mulai'] = $from->toDateString();
+        $data['tanggal_selesai'] = $to->toDateString();
+        $data['plafon_anggaran'] = isset($data['plafon_anggaran']) && $data['plafon_anggaran'] !== '' ? (float) $data['plafon_anggaran'] : null;
 
         // "pasien baru dari sumber" keeps a referral type of the patient record in its label
         foreach ($data['targets'] as $i => $t) {
             if ($t['metrik'] === 'pasien_baru_sumber' && !in_array($t['label'] ?? '', \App\Models\ERM\Pasien::referralTypes(), true)) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['targets.' . $i . '.label' => 'Pilih sumber pasien untuk target "Pasien baru dari sumber tertentu".']);
+            }
+            $omsetLabel = (string) ($t['label'] ?? '');
+            if ($t['metrik'] === 'omset_klinik' && $omsetLabel !== '' && !isset(\App\Support\Dashboard\Revenue::KATEGORI_ITEM[$omsetLabel])
+                && !(ctype_digit($omsetLabel) && in_array((int) $omsetLabel, \App\Models\ERM\KlinikLayanan::JENIS, true))) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['targets.' . $i . '.label' => 'Kategori item untuk target omset tidak dikenal.']);
             }
         }
 
@@ -323,22 +384,12 @@ class ProgramController extends Controller
             $p->targets()->create([
                 'metrik' => $r['metrik'],
                 'label' => in_array($r['metrik'], ProgramTarget::WITH_LABEL, true) ? ($r['label'] ?? null) : null,
+                'tujuan' => $r['tujuan'] ?? null,
                 'target' => $r['target'],
                 'satuan' => ($r['satuan'] ?? null) ?: (ProgramTarget::METRIK[$r['metrik']][1] ?? null),
                 'realisasi_manual' => optional($old->get($key))->realisasi_manual,
                 'urutan' => $i,
             ]);
-        }
-    }
-
-    private function saveLinks(Program $p, array $data): void
-    {
-        foreach (['promo' => 'promo_ids', 'event' => 'event_ids'] as $type => $field) {
-            $ids = array_values(array_unique(array_map('intval', $data[$field] ?? [])));
-            $p->links()->where('linkable_type', $type)->whereNotIn('linkable_id', $ids ?: [0])->delete();
-            foreach ($ids as $id) {
-                ProgramLink::firstOrCreate(['program_id' => $p->id, 'linkable_type' => $type, 'linkable_id' => $id]);
-            }
         }
     }
 
@@ -354,13 +405,13 @@ class ProgramController extends Controller
                 'brand' => $data['brand'],
                 'tanggal_mulai' => $data['tanggal_mulai'],
                 'tanggal_selesai' => $data['tanggal_selesai'],
+                'plafon_anggaran' => $data['plafon_anggaran'],
                 'pic_id' => $data['pic_id'] ?? null,
                 'status' => 'draft',
                 'created_by' => Auth::id(),
             ]);
             $this->saveTargets($p, $data['targets']);
             $this->saveKebutuhan($p, $data['kebutuhan'] ?? []);
-            $this->saveLinks($p, $data);
             $p->logStatus('buat', null, 'draft');
 
             return $p;
@@ -391,6 +442,14 @@ class ProgramController extends Controller
         $result = DB::transaction(function () use ($id, $data) {
             $p = Program::lockForUpdate()->findOrFail($id);
             abort_if(in_array($p->status, ['selesai', 'batal'], true), 422, 'Program yang sudah selesai / batal tidak bisa diubah.');
+            // campaigns still in play must stay inside the (new) program period
+            $start = Carbon::parse($data['tanggal_mulai'])->startOfDay();
+            $end = Carbon::parse($data['tanggal_selesai'])->startOfDay();
+            foreach ($p->campaigns()->whereNotIn('status', Campaign::NON_AKTIF)->get() as $c) {
+                if ($c->tanggal_mulai->lt($start) || $c->tanggal_selesai->gt($end)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['bulan_mulai' => 'Campaign "' . $c->nama . '" (' . $this->range($c->tanggal_mulai, $c->tanggal_selesai) . ') di luar periode program yang baru. Ubah atau batalkan campaign itu dulu.']);
+                }
+            }
 
             $before = $this->approvalSnapshot($p);
             $p->fill([
@@ -399,12 +458,12 @@ class ProgramController extends Controller
                 'brand' => $data['brand'],
                 'tanggal_mulai' => $data['tanggal_mulai'],
                 'tanggal_selesai' => $data['tanggal_selesai'],
+                'plafon_anggaran' => $data['plafon_anggaran'],
                 'pic_id' => $data['pic_id'] ?? null,
                 'updated_by' => Auth::id(),
             ])->save();
             $this->saveTargets($p, $data['targets']);
             $this->saveKebutuhan($p, $data['kebutuhan'] ?? []);
-            $this->saveLinks($p, $data);
             $after = $this->approvalSnapshot($p->fresh());
 
             $reapprove = $before != $after && in_array($p->status, ['disetujui', 'berjalan'], true);
@@ -455,19 +514,32 @@ class ProgramController extends Controller
             'terpakai' => 'nullable|array',
             'terpakai.*' => 'nullable|numeric|min:0|max:999999999999',
         ]);
-        $p = Program::with(['targets', 'kebutuhan'])->findOrFail($id);
+        $p = Program::with(['targets', 'allKebutuhan', 'campaigns'])->findOrFail($id);
         abort_if($p->status === 'batal', 422, 'Program sudah dibatalkan.');
+        abort_if($p->status === 'selesai' && $request->has('evaluasi') && !trim((string) ($data['evaluasi'] ?? '')), 422, 'Catatan evaluasi tidak boleh kosong.');
 
-        DB::transaction(function () use ($p, $data) {
-            $p->update([
-                'evaluasi' => $data['evaluasi'] ?? null,
-                'updated_by' => Auth::id(),
-            ]);
-            foreach ($p->kebutuhan as $k) {
-                if (array_key_exists((string) $k->id, $data['terpakai'] ?? [])) {
-                    $v = $data['terpakai'][(string) $k->id];
-                    $k->update(['realisasi' => $v === null || $v === '' ? null : $v]);
+        // each window sends only its own part (capaian, biaya terpakai or evaluasi): leave the rest alone
+        $withEval = $request->has('evaluasi');
+        DB::transaction(function () use ($p, $data, $withEval) {
+            $p->update(($withEval ? ['evaluasi' => Closing::gantiCatatan($p->evaluasi, (string) ($data['evaluasi'] ?? '')) ?: null] : []) + ['updated_by' => Auth::id()]);
+            // spending of the whole program in one window: its general lines and those of its campaigns (not cancelled / rejected ones)
+            $campaigns = $p->campaigns->filter(fn (Campaign $c) => $c->isAktif())->keyBy('id');
+            $touched = [];
+            foreach ($p->allKebutuhan as $k) {
+                if (!array_key_exists((string) $k->id, $data['terpakai'] ?? []) || ($k->campaign_id !== null && !$campaigns->has($k->campaign_id))) {
+                    continue;
                 }
+                $v = $data['terpakai'][(string) $k->id];
+                $k->realisasi = $v === null || $v === '' ? null : $v;
+                if ($k->isDirty('realisasi')) {
+                    $k->save();
+                    if ($k->campaign_id !== null) {
+                        $touched[$k->campaign_id] = true;
+                    }
+                }
+            }
+            foreach (array_keys($touched) as $cid) {
+                $campaigns[$cid]->logStatus('hasil');
             }
             foreach ($p->targets as $t) {
                 if (!$t->isOtomatis() && array_key_exists((string) $t->id, $data['realisasi'] ?? [])) {
@@ -493,99 +565,70 @@ class ProgramController extends Controller
             return response()->json(['message' => 'Catatan / alasan wajib diisi.', 'errors' => ['notes' => ['Catatan / alasan wajib diisi.']]], 422);
         }
 
-        DB::transaction(function () use ($id, $action, $from, $to, $notes) {
+        $ikut = $request->boolean('campaign_ikut');
+        DB::transaction(function () use ($id, $action, $from, $to, $notes, $ikut) {
             $p = Program::lockForUpdate()->findOrFail($id);
             abort_unless(in_array($p->status, $from, true), 422, 'Status program sudah berubah (sekarang: ' . $p->status_label . '). Muat ulang halaman.');
             if ($action === 'ajukan') {
                 abort_if($p->targets()->count() === 0, 422, 'Isi minimal satu target sebelum mengajukan.');
-                abort_if($p->kebutuhan()->count() === 0, 422, 'Isi minimal satu kebutuhan (anggaran) sebelum mengajukan.');
+                abort_if($p->allKebutuhan()->count() === 0, 422, 'Isi minimal satu anggaran (di program atau campaign) sebelum mengajukan.');
             }
             $old = $p->status;
             $update = ['status' => $to, 'updated_by' => Auth::id()];
             if ($action === 'setujui') {
                 $update += ['approved_by' => Auth::id(), 'approved_at' => now()];
             }
-            if ($action === 'selesai' && $notes !== '' && !$p->evaluasi) {
-                $update['evaluasi'] = $notes;
+            if ($action === 'selesai') {
+                $catatan = $notes !== '' ? $notes : Closing::pisah($p->evaluasi)['catatan'];
+                abort_if($catatan === '', 422, 'Tulis catatan evaluasi sebelum menyelesaikan program.');
+                $this->closeCampaigns($p, $ikut);
+                $sum = $this->summary($p->fresh());
+                $update['evaluasi'] = Closing::gabung(Closing::ringkasan($sum['targets'], $sum['anggaran'], $sum['realisasi_biaya']), $catatan, today()->translatedFormat('j M Y'));
             }
             $p->update($update);
             $p->logStatus($action, $old, $to, $notes ?: null);
+
+            // campaigns follow the program: approved with it, started with it (when their own date has come), cancelled with it
+            $follow = [
+                'mulai' => [['disetujui'], 'berjalan', 'Dimulai bersama program'],
+                'setujui' => [['draft', 'diajukan'], 'disetujui', 'Disetujui bersama program'],
+                'batal' => [['draft', 'diajukan', 'disetujui', 'ditolak', 'berjalan'], 'batal', 'Program dibatalkan'],
+            ][$action] ?? null;
+            if ($follow) {
+                foreach ($p->campaigns()->whereIn('status', $follow[0])->when($action === 'mulai', fn ($q) => $q->where('tanggal_mulai', '<=', today()->toDateString()))->lockForUpdate()->get() as $c) {
+                    $cOld = $c->status;
+                    $c->update(['status' => $follow[1], 'updated_by' => Auth::id()]
+                        + ($action === 'setujui' ? ['approved_by' => Auth::id(), 'approved_at' => now()] : []));
+                    $c->logStatus($action, $cOld, $follow[1], $follow[2]);
+                }
+            }
         });
 
         return response()->json(['success' => true]);
     }
 
-    /** Proposal file: PDF / Word / Excel / PowerPoint, kept private (local disk) and only downloadable here. */
-    public function uploadProposal(Request $request, $id)
+    /** Closes the campaigns that are still open along with the program; only when the user agreed to it. */
+    private function closeCampaigns(Program $p, bool $ikut): void
     {
-        $this->authorizeManage();
-        $request->validate([
-            'proposal' => 'required|file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx|max:20480',
-        ], [
-            'proposal.mimes' => 'Proposal harus PDF, Word, Excel atau PowerPoint.',
-            'proposal.max' => 'Ukuran proposal maksimal 20 MB.',
-        ]);
-
-        $reapprove = DB::transaction(function () use ($request, $id) {
-            $p = Program::lockForUpdate()->findOrFail($id);
-            abort_if(in_array($p->status, ['selesai', 'batal'], true), 422, 'Program yang sudah selesai / batal tidak bisa diubah.');
-            $file = $request->file('proposal');
-            $old = $p->proposal_path;
-            $p->update([
-                'proposal_path' => $file->store('marketing/program/proposal', 'local'),
-                'proposal_nama' => mb_substr($file->getClientOriginalName(), 0, 255),
-                'updated_by' => Auth::id(),
-            ]);
-            if ($old) {
-                Storage::disk('local')->delete($old);
-            }
-
-            return $this->afterKeyChange($p, $old ? 'Proposal diganti setelah disetujui.' : 'Proposal ditambahkan setelah disetujui.', 'Proposal diunggah: ' . $p->proposal_nama);
-        });
-
-        return response()->json(['success' => true, 'reapprove' => $reapprove]);
-    }
-
-    public function deleteProposal($id)
-    {
-        $this->authorizeManage();
-        $reapprove = DB::transaction(function () use ($id) {
-            $p = Program::lockForUpdate()->findOrFail($id);
-            abort_if(in_array($p->status, ['selesai', 'batal'], true), 422, 'Program yang sudah selesai / batal tidak bisa diubah.');
-            if (!$p->proposal_path) {
-                return false;
-            }
-            Storage::disk('local')->delete($p->proposal_path);
-            $p->update(['proposal_path' => null, 'proposal_nama' => null, 'updated_by' => Auth::id()]);
-
-            return $this->afterKeyChange($p, 'Proposal dihapus setelah disetujui.', 'Proposal dihapus');
-        });
-
-        return response()->json(['success' => true, 'reapprove' => $reapprove]);
-    }
-
-    public function downloadProposal($id)
-    {
-        $this->authorizeView();
-        $p = Program::findOrFail($id);
-        abort_unless($p->proposal_path && Storage::disk('local')->exists($p->proposal_path), 404, 'Proposal tidak ditemukan.');
-
-        return Storage::disk('local')->download($p->proposal_path, $p->proposal_nama ?: basename($p->proposal_path));
-    }
-
-    /** An approved / running program whose proposal changed goes back to the approvers. */
-    private function afterKeyChange(Program $p, string $reapproveNote, string $plainNote): bool
-    {
-        if (in_array($p->status, ['disetujui', 'berjalan'], true)) {
-            $from = $p->status;
-            $p->update(['status' => 'diajukan', 'approved_by' => null, 'approved_at' => null]);
-            $p->logStatus('ubah_perlu_acc', $from, 'diajukan', $reapproveNote);
-
-            return true;
+        $open = $p->campaigns()->with(['kebutuhan', 'targets', 'links'])->lockForUpdate()->get()
+            ->filter(fn (Campaign $c) => $c->statusSaatProgramSelesai() !== null);
+        if ($open->isEmpty()) {
+            return;
         }
-        $p->logStatus('ubah', null, null, $plainNote);
-
-        return false;
+        abort_unless($ikut, 422, 'Masih ada campaign yang belum selesai: ' . $open->pluck('nama')->implode(', ') . '. Selesaikan dulu, atau setujui untuk menutupnya bersama program.');
+        $cc = app(CampaignController::class);
+        foreach ($open as $c) {
+            $from = $c->status;
+            $to = $c->statusSaatProgramSelesai();
+            $update = ['status' => $to, 'updated_by' => Auth::id()];
+            if ($to === 'selesai') {
+                $sum = $cc->summary($c->setRelation('program', $p));
+                $update['evaluasi'] = Closing::gabung(Closing::ringkasan($sum['item_targets'], $sum['anggaran'], $sum['realisasi_biaya'], CampaignController::JUDUL_RINGKASAN),
+                    Closing::pisah($c->evaluasi)['catatan'] ?: 'Diselesaikan bersama program, lihat evaluasi program.', today()->translatedFormat('j M Y'));
+            }
+            $c->update($update);
+            $c->logStatus($to, $from, $to, $to === 'selesai' ? 'Diselesaikan bersama program' : 'Belum berjalan saat program diselesaikan');
+        }
     }
 
     public function destroy($id)
@@ -593,8 +636,15 @@ class ProgramController extends Controller
         $this->authorizeManage();
         $p = Program::findOrFail($id);
         abort_unless(in_array($p->status, ['draft', 'ditolak', 'batal'], true), 422, 'Hanya program Draft / Ditolak / Batal yang bisa dihapus. Batalkan dulu program yang sedang berjalan.');
-        ContentPlan::where('program_id', $p->id)->update(['program_id' => null]);
-        $p->delete();
+        DB::transaction(function () use ($p) {
+            // free the items (one item → one campaign) before the soft delete, which skips FK cascades
+            foreach ($p->campaigns as $c) {
+                CampaignController::release($c);
+                $c->delete();
+            }
+            $p->links()->delete();
+            $p->delete();
+        });
 
         return response()->json(['success' => true]);
     }

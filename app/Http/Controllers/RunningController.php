@@ -61,7 +61,7 @@ class RunningController extends Controller
         $namaInput = trim((string) $request->input('nama', ''));
         $hpInput = (string) $request->input('no_hp', '');
         $emailInput = trim((string) $request->input('email', ''));
-        if ($request->has('require_all_inputs') && (! $request->filled('nama') || ! $request->filled('no_hp') || ! $request->filled('email'))) {
+        if (($request->routeIs('belovapremiererun.data') || $request->has('require_all_inputs')) && (! $request->filled('nama') || ! $request->filled('no_hp') || ! $request->filled('email'))) {
             // Force empty result when not all required inputs are present
             $query->whereRaw('0 = 1');
             return DataTables::of($query)->make(true);
