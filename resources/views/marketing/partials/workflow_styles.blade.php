@@ -7,8 +7,10 @@
     --wf-surface-2: #f3f5f8;
     --wf-border: #e3e6ea;
     --wf-text: #212529;
-    --wf-muted: #6c757d;
+    --wf-muted: #5f6874;
     --wf-accent: #1761fd; /* the theme's primary */
+    --wf-accent-fill: #1761fd; /* behind white text */
+    --wf-success-fill: #267d39;
     --wf-today: rgba(23,97,253, 0.06);
     --wf-danger: #c92a2a;
     --st-gray-bg: #eef0f3;      --st-gray-fg: #495057;
@@ -27,6 +29,8 @@
     --wf-text: #e9ecef;
     --wf-muted: #9aa4b2;
     --wf-accent: #6ea8fe;
+    --wf-accent-fill: #1761fd; /* the light accent is too pale behind white text */
+    --wf-success-fill: #267d39;
     --wf-today: rgba(110, 168, 254, 0.10);
     --wf-danger: #ff8787;
     --st-gray-bg: rgba(255,255,255,.09);   --st-gray-fg: #ced4da;
@@ -76,7 +80,7 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
     flex: 0 0 auto; border: 1px solid var(--wf-border); background: var(--wf-surface);
     color: var(--wf-text); border-radius: 999px; padding: 4px 12px; font-size: .82rem; font-weight: 600;
 }
-.wf-filter-chip.active { background: var(--wf-accent); border-color: var(--wf-accent); color: #fff; }
+.wf-filter-chip.active { background: var(--wf-accent-fill); border-color: var(--wf-accent-fill); color: #fff; }
 .wf-filter-chip .wf-count { margin-left: 6px; }
 
 /* Generic item card */
@@ -151,6 +155,12 @@ a.wf-chip:hover { text-decoration: none; border-color: var(--wf-accent); }
     .wf-modal .modal-footer .btn { flex: 1 1 auto; }
 }
 .wf-modal .modal-footer { background-color: inherit; }
+body.modal-open .belova-chat-widget { display: none; } /* also on a wide screen: it lies on the left button of the footer */
+/* phones: the floating chat button would cover the buttons in the footer of an open window,
+   and the last card of the page */
+@media (max-width: 767.98px) {
+    .cp-page { padding-bottom: 88px !important; }
+}
 
 /* ===== Shared page parts of Content Plan & Request Desain ===== */
 /* page header */
@@ -183,7 +193,7 @@ a.cp-new, a.cp-install { font-family: 'GT America', sans-serif; }
     color: var(--wf-text); border-radius: 999px; padding: 5px 12px; font-size: .8rem; font-weight: 600; white-space: nowrap;
 }
 .cp-chip:hover { border-color: var(--wf-accent); }
-.cp-chip.active { background: var(--wf-accent); border-color: var(--wf-accent); color: #fff; }
+.cp-chip.active { background: var(--wf-accent-fill); border-color: var(--wf-accent-fill); color: #fff; }
 .cp-chip.is-danger { background: var(--st-red-bg); border-color: transparent; color: var(--st-red-fg); }
 .cp-chip.is-ok { background: var(--st-green-bg); border-color: transparent; color: var(--st-green-fg); }
 .cp-chip.is-idea { background: var(--st-indigo-bg); border-color: transparent; color: var(--st-indigo-fg); }
@@ -206,7 +216,7 @@ a.cp-new, a.cp-install { font-family: 'GT America', sans-serif; }
 .cp-chip-ico svg { width: 15px; height: 15px; fill: currentColor; }
 .cp-chip-check {
     position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; border-radius: 50%; font-size: .6rem;
-    display: inline-flex; align-items: center; justify-content: center; background: var(--wf-accent); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; background: var(--wf-accent-fill); color: #fff;
 }
 .cp-chips.is-disabled .cp-chip-opt { cursor: default; opacity: .75; }
 .cp-chips.is-disabled .cp-chip-opt:not(.is-on) { display: none; }
@@ -221,11 +231,12 @@ a.cp-new, a.cp-install { font-family: 'GT America', sans-serif; }
 }
 .cp-act:hover { filter: brightness(.95); }
 .cp-act i { font-size: .72rem; }
-.cp-act.is-primary { background: var(--wf-accent); color: #fff; }
-.cp-act.is-success { background: #2f9e44; color: #fff; }
+.cp-act.is-primary { background: var(--wf-accent-fill); color: #fff; }
+.cp-act.is-success { background: var(--wf-success-fill); color: #fff; }
 .cp-act.is-warning { background: var(--st-amber-bg); color: var(--st-amber-fg); }
 .cp-act.is-wait { background: var(--st-indigo-bg); color: var(--st-indigo-fg); cursor: default; filter: none; }
 .cp-act.is-alert { background: var(--st-red-bg); color: var(--st-red-fg); cursor: default; filter: none; }
+@media (max-width: 575.98px) { .cp-act { min-height: 40px; } }
 
 /* small tags on cards */
 .cp-tag {
@@ -245,7 +256,7 @@ a.cp-new, a.cp-install { font-family: 'GT America', sans-serif; }
 .cp-step.done { color: var(--wf-text); }
 .cp-step.done .dot { background: var(--st-green-bg); border-color: transparent; color: var(--st-green-fg); }
 .cp-step.current { color: var(--wf-text); }
-.cp-step.current .dot { background: var(--wf-accent); border-color: var(--wf-accent); color: #fff; }
+.cp-step.current .dot { background: var(--wf-accent-fill); border-color: var(--wf-accent-fill); color: #fff; }
 .cp-step.current.is-revisi .dot { background: #e8590c; border-color: #e8590c; }
 .cp-step-line { flex: 0 0 18px; height: 2px; background: var(--wf-border); }
 

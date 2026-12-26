@@ -41,9 +41,12 @@ class ContentBriefController extends Controller
                 return response()->json(['success' => false, 'message' => 'Brief not found'], 404);
             }
 
-            $brief->headline = $data['headline'] ?? $brief->headline;
-            $brief->sub_headline = $data['sub_headline'] ?? $brief->sub_headline;
-            $brief->isi_konten = $data['isi_konten'] ?? $brief->isi_konten;
+            // a field that was sent empty clears the old text (empty strings arrive as null); a field not sent stays
+            foreach (['headline', 'sub_headline', 'isi_konten'] as $field) {
+                if ($request->exists($field)) {
+                    $brief->$field = $data[$field] ?? null;
+                }
+            }
 
             // merge existing visual references with newly uploaded ones,
             // but first handle any removals requested by the client

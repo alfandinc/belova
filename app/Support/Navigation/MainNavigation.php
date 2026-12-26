@@ -230,7 +230,6 @@ class MainNavigation
 
         return $this->module('sosmed', 'Sosmed & Desain', 'instagram', [
             $marketing ? $this->item('Content Plan', 'layout', url('/marketing/content-plan'), $this->badge('content_scheduled', 'warning', 'Konten menunggu review')) : null,
-            $marketing ? $this->item('Analisa Konten', 'bar-chart-2', url('/marketing/content-analytics')) : null,
             $this->can(...\App\Support\Marketing\MarketingAccess::LIVE_VIEWERS) ? $this->item('Live', 'video', $this->route('marketing.live.index')) : null,
             $this->item('Request Desain', 'pen-tool', $this->route('design-request.index'), $this->badge('design_request_action', 'warning', 'Request desain perlu tindakan')),
             $marketing ? $this->item('Before After Gallery', 'image', $this->route('marketing.before_after_gallery.index')) : null,

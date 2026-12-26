@@ -17,64 +17,45 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-bs4.min.css" rel="stylesheet">
 @include('marketing.partials.workflow_styles')
 <style>
-/* page header, segmented tabs, chips, card buttons and step bars: marketing/partials/workflow_styles */
+@include('marketing.program.partials.styles')
+</style>
+@include('marketing.content_analytics.styles')
+<style>
+/* Same look as Live: header, tabs (.pk-tabs), filter card (.pl-filterbar), figures (.pk-kpis) and cards come from
+   workflow_styles + program/partials/styles; below is only what this page adds. */
+#cpMainTabs { margin: 0 0 14px; padding: 0; }
+#cpMainTabs .wf-count { margin-left: 4px; opacity: 1; }
+.cp-act { display: contents; }
+.cp-page .wf-pill, .cp-page .cp-tag, .cp-page .wf-chip { border-radius: 4px; }
+:root.theme-dark .cp-page .btn-outline-primary:not(.active):not(:hover) { color: var(--wf-accent); border-color: var(--wf-accent); }
+:root.theme-dark .cp-page .btn-outline-danger:not(:hover) { color: var(--wf-danger); border-color: var(--wf-danger); }
+.cp-page button:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
 
-/* ---------- toolbar ---------- */
-.cp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
-.cp-weeknav { display: flex; align-items: center; gap: 4px; position: relative; }
-.cp-icon-btn {
-    width: 34px; height: 34px; border-radius: 4px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid);
-    color: var(--wf-text); display: inline-flex; align-items: center; justify-content: center;
-}
-.cp-icon-btn:hover { border-color: var(--wf-accent); }
-.cp-week-label {
-    border: 0; background: transparent; color: var(--wf-text); font-weight: 700; font-size: 1.02rem;
-    padding: 4px 8px; border-radius: 4px; white-space: nowrap;
-}
-.cp-week-label:hover { background: var(--wf-surface-2); }
-.cp-week-label i { font-size: .7rem; color: var(--wf-muted); margin-left: 4px; }
+/* ---------- filter card ---------- */
+.cp-filterbar .btn { white-space: nowrap; }
+.cp-filterbar .btn-outline-secondary.active, .cp-filterbar .btn-outline-secondary.is-on { background: #1761fd !important; border-color: #1761fd !important; color: #fff !important; }
+.cp-filterbar .cp-menu.show > .btn { background: var(--wf-surface-2) !important; border-color: var(--wf-muted) !important; color: var(--wf-text) !important; box-shadow: none !important; }
+.cp-week-wrap { position: relative; display: flex; align-items: center; }
+.cp-week-label { min-width: 150px; }
 .cp-week-date { position: absolute; left: 40px; top: 100%; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.cp-ghost-btn { border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text); border-radius: 4px; padding: 5px 12px; font-size: .82rem; font-weight: 400; margin-left: 6px; }
-.cp-ghost-btn:hover { border-color: var(--wf-accent); }
-.cp-toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
-@media (max-width: 767.98px) {
-    .cp-top .cp-new { width: 100%; }
-    .cp-weeknav { width: 100%; }
-    .cp-week-label { flex: 1 1 auto; text-align: center; }
-    .cp-toolbar-right { margin-left: 0; width: 100%; }
-}
-
-/* ---------- toolbar by purpose: AKSI (do something) · FILTER (which content) · TAMPILAN (how it looks) ·
-   PERLU PERHATIAN (information, click to see the list) ---------- */
-.cp-toolbar { justify-content: space-between; }
-.cp-mainbar { gap: 10px 16px; }
-.cp-mainbar #cpMainTabs { flex: 0 0 auto; }
-@media (max-width: 767.98px) { .cp-mainbar #cpMainTabs { width: 100%; } .cp-mainbar #cpMainTabs .nav-link { flex: 1 1 0; text-align: center; } }
-.cp-tb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
-.cp-action-btn {
-    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--wf-accent); background: var(--wf-surface-solid);
-    color: var(--wf-accent); border-radius: 4px; padding: 6px 12px; font-size: .82rem; font-weight: 400; white-space: nowrap;
-    transition: background .15s, color .15s;
-}
-.cp-action-btn:hover, .cp-action-btn:focus { background: var(--wf-accent); color: #fff; outline: none; }
-.cp-action-btn:hover .cp-insight-last { color: rgba(255,255,255,.8); }
-.cp-action-btn.is-icon { padding: 6px 10px; }
-.cp-action-btn[disabled] { opacity: .6; }
-.cp-controls {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 8px 12px; margin-bottom: 12px;
-    border-radius: 12px; background: var(--wf-surface-2);
-}
-.cp-ctl-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
-.cp-ctl-label { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--wf-muted); white-space: nowrap; }
-.cp-ctl-label i { margin-right: 3px; }
-.cp-brand-filter { display: flex; flex-wrap: wrap; gap: 6px; }
-.cp-filter-chip {
-    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--wf-border); background: var(--wf-surface-solid);
-    color: var(--wf-text); border-radius: 999px; padding: 4px 12px; font-size: .8rem; font-weight: 600; white-space: nowrap; cursor: pointer;
-}
-.cp-filter-chip:hover { border-color: var(--wf-accent); }
-.cp-filter-chip.active { background: var(--wf-accent); border-color: var(--wf-accent); color: #fff; }
-.cp-filter-chip .cp-logo { width: 18px; height: 18px; box-shadow: 0 0 0 1px var(--wf-border); }
+.cp-menu { margin-left: auto; }
+.cp-menu .dropdown-menu { min-width: 230px; padding: 6px 0; border-radius: 4px; background: var(--wf-surface-solid); border: 1px solid var(--wf-border); }
+.cp-menu .dropdown-item { display: flex; align-items: center; gap: 9px; padding: 8px 14px; font-size: 13px; color: var(--wf-text); }
+.cp-menu .dropdown-item:hover, .cp-menu .dropdown-item:focus { background: var(--wf-surface-2); color: var(--wf-text); outline: none; }
+.cp-menu .dropdown-item[aria-checked=true]::after { content: '\f00c'; font-family: 'Font Awesome 5 Free'; font-weight: 900; font-size: .7rem; margin-left: auto; color: var(--wf-accent); }
+.cp-menu .dropdown-item small { margin-left: auto; color: var(--wf-muted); }
+.cp-menu .dropdown-divider { border-color: var(--wf-border); margin: 6px 0; }
+/* jump to a day; not needed when the 7 days are all on screen */
+.cp-day-nav.is-idle { display: none; }
+.cp-day-chip.is-today:not(.in-view) { color: var(--wf-accent) !important; }
+.cp-day-chip.in-view { background: var(--wf-surface-2) !important; }
+.cp-day-chip.in-view.is-today { color: var(--wf-accent) !important; }
+@media (max-width: 1599.98px) { .cp-day-chip { min-width: 32px; padding-left: 6px; padding-right: 6px; } .cp-day-chip .d { display: none; } } /* only the dates, so the line stays one line */
+@media (min-width: 1200px) { .cp-bar .cp-filterbar { flex-wrap: nowrap; } .cp-bar .cp-week-wrap, .cp-bar .cp-day-nav, #btnMine { flex: 0 0 auto; } .cp-bar .pl-select { min-width: 110px; } }
+/* a button group that is too long for a phone scrolls sideways */
+.cp-scroll-x { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.cp-scroll-x::-webkit-scrollbar { display: none; }
+.cp-scroll-x > .btn { flex: 0 0 auto; }
 /* Jadwalkan ulang in the terlewat list */
 .cp-resched { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--wf-border); cursor: default; }
 .cp-resched-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -82,203 +63,158 @@
 .cp-resched-row input[type=date] { width: 150px; }
 .cp-resched-row input[type=time] { width: 100px; }
 /* search: filters this week's board and lists matches of all weeks below the box */
-.cp-search { position: relative; width: 240px; max-width: 100%; }
-.cp-search input {
-    width: 100%; border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-text);
-    border-radius: 999px; padding: 5px 28px 5px 30px; font-size: .82rem; outline: none;
-}
-.cp-search input:focus { border-color: var(--wf-accent); box-shadow: 0 0 0 3px rgba(23,97,253,.15); }
+.cp-search { position: relative; flex: 0 1 220px; min-width: 110px; }
+.cp-search input.form-control { padding-left: 30px; padding-right: 26px; }
+.cp-search.is-active input.form-control { border-color: var(--wf-accent); }
 .cp-search input::-webkit-search-cancel-button { display: none; }
-.cp-search.is-active input { border-color: var(--wf-accent); }
 .cp-search-ico { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); font-size: .75rem; color: var(--wf-muted); pointer-events: none; }
 .cp-search-clear {
     position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none;
     color: var(--wf-muted); font-size: 1.1rem; line-height: 1; padding: 0 4px; cursor: pointer;
 }
 .cp-search-drop {
-    position: absolute; z-index: 1050; top: calc(100% + 6px); left: 0; width: 420px; max-width: calc(100vw - 32px);
+    position: absolute; z-index: 1050; top: calc(100% + 6px); right: 0; width: 420px; max-width: calc(100vw - 32px);
     max-height: 60vh; overflow-y: auto; background: var(--wf-surface-solid); border: 1px solid var(--wf-border);
-    border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 6px;
+    border-radius: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px;
 }
-.cp-search-head { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--wf-muted); padding: 6px 8px 4px; }
-.cp-search-item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--wf-text); border-radius: 8px; padding: 7px 8px; cursor: pointer; }
+.cp-search-head { font-size: 12px; font-weight: 600; color: var(--wf-muted); padding: 6px 8px 4px; }
+.cp-search-item { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--wf-text); border-radius: 4px; padding: 7px 8px; cursor: pointer; }
 .cp-search-item:hover, .cp-search-item.is-focus { background: var(--wf-surface-2); }
 .cp-search-item .t { font-weight: 600; font-size: .85rem; line-height: 1.35; }
 .cp-search-item .t mark { background: rgba(250,204,21,.45); color: inherit; padding: 0; border-radius: 2px; }
 .cp-search-item .m { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: .74rem; color: var(--wf-muted); margin-top: 2px; }
 .cp-search-item .m .wf-pill { font-size: .66rem; padding: 0 7px; }
 .cp-search-empty { padding: 14px 8px; text-align: center; font-size: .82rem; color: var(--wf-muted); }
-@media (max-width: 767.98px) { .cp-search { width: 100%; } .cp-search-drop { width: 100%; } }
-.cp-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-.cp-alert {
-    display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 8px; padding: 5px 12px;
-    font-size: .8rem; font-weight: 700; cursor: pointer; white-space: nowrap;
-}
-.cp-alert:hover { filter: brightness(.96); text-decoration: underline; }
-.cp-alert.is-danger { background: var(--st-red-bg); color: var(--st-red-fg); }
-.cp-alert.is-warn { background: var(--st-amber-bg); color: var(--st-amber-fg); }
-.cp-alert.is-idea { background: var(--st-indigo-bg); color: var(--st-indigo-fg); }
 @media (max-width: 767.98px) {
-    .cp-tb-actions { margin-left: 0; width: 100%; }
-    .cp-controls { gap: 10px; }
+    .cp-week-wrap { flex: 1 1 100%; }
+    .cp-weeknav { flex: 1 1 auto; }
+    .cp-week-label { flex: 1 1 auto; min-width: 0; }
+    .cp-weeknav > .btn:not(.cp-week-label) { flex: 0 0 40px; }
+    .cp-day-nav { display: none; }
+    .cp-filterbar .pl-select { flex: 1 1 40%; min-width: 0; }
+    .cp-filterbar .btn, .cp-filterbar .form-control-sm { min-height: 38px; }
+    .cp-menu .dropdown-item { padding: 11px 14px; }
+    .cp-search { flex: 1 1 40%; }
+    .cp-search.is-open, .cp-search.is-active { flex-basis: 100%; }
+    .cp-search input.form-control { font-size: 16px; } /* below 16px the iPhone zooms the page in */
+    .cp-search-drop { width: 100%; }
 }
 
-/* ---------- week board: wide day columns (about 4 per row on a laptop), agenda list on phones ---------- */
-/* days as a slider: N comfortable columns visible (N from the screen width, set by script as --cp-col-w),
-   ◀ ▶ move one day; each day scrolls down on its own. Phones: one day under the other. */
-/* width 0 + min-width 100%: the slider takes the page width but never widens the page with its 7 days
-   (otherwise the whole page grew sideways and the columns were measured on that wider page) */
-.cp-board-wrap, .cp-day-bar { width: 0; min-width: 100%; }
-.cp-board-wrap { position: relative; }
+/* ---------- board: one column per day ----------
+   Wide columns that scroll sideways, or the 7 days next to each other (width set by script as --cp-col-w).
+   The board is the only thing that scrolls (height set by script); the day headers stay on top.
+   Phones: one day under the other, the page scrolls. */
+:root { --cp-col: #f1f4f9; }
+:root.theme-dark { --cp-col: #262a3f; } /* solid: cards slide under the day header */
+/* width 0 + min-width 100%: takes the page width but never widens the page with its 7 days */
+.cp-board-wrap { width: 0; min-width: 100%; }
 .cp-page { min-width: 0; }
-.cp-board {
-    display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; scroll-behavior: smooth;
-    scroll-snap-type: x mandatory; scrollbar-width: none;
-}
-.cp-board::-webkit-scrollbar { display: none; }
-.cp-day {
-    background: var(--wf-surface-2); border-radius: 12px; min-width: 0; display: flex; flex-direction: column;
-    box-shadow: 0 1px 3px rgba(0,0,0,.07), 0 0 0 1px var(--wf-border);
-    flex: 0 0 var(--cp-col-w, 340px); max-height: calc(100vh - 230px); scroll-snap-align: start;
-}
-.cp-day-list { overflow-y: auto; scrollbar-width: thin; }
-/* bar above the slider: ◀ day chips ▶ (the arrows never cover a day) */
-.cp-day-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-.cp-slide-btn {
-    flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--wf-border);
-    background: var(--wf-surface-solid); color: var(--wf-text);
-    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .15s, border-color .15s;
-}
-.cp-slide-btn:hover { color: var(--wf-accent); border-color: var(--wf-accent); }
-.cp-slide-btn[disabled] { opacity: .35; cursor: default; }
-/* day chips: jump to a day; the days in view are marked */
-.cp-day-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
-.cp-day-nav::-webkit-scrollbar { display: none; }
-.cp-day-chip {
-    flex: 0 0 auto; border: 1px solid var(--wf-border); background: var(--wf-surface-solid); color: var(--wf-muted);
-    border-radius: 999px; padding: 4px 12px; font-size: .78rem; font-weight: 600; white-space: nowrap; cursor: pointer;
-}
-.cp-day-chip b { color: var(--wf-text); font-weight: 800; margin-left: 3px; }
-.cp-day-chip .n { margin-left: 5px; font-size: .68rem; padding: 0 6px; border-radius: 999px; background: var(--wf-surface-2); }
-.cp-day-chip.in-view { border-color: var(--wf-accent); color: var(--wf-accent); background: rgba(23,97,253,.06); }
-.cp-day-chip.is-today { box-shadow: inset 0 0 0 1px var(--wf-accent); }
-@media (max-width: 575.98px) {
-    .cp-day-bar { display: none; }
-    .cp-board { flex-direction: column; overflow-x: visible; gap: 8px; scroll-snap-type: none; }
-    .cp-day { flex: 0 0 auto; width: 100%; max-height: none; }
-    .cp-day-list { overflow-y: visible; }
-}
-/* section icons on the cards: hidden unless "Ikon bagian" is on (the workflow buttons always show) */
-.cp-board:not(.show-tools) .cp-item-tools { display: none; }
-/* "Ringkas": title, time, status, PIC and the next step only */
-.cp-board.is-compact .cp-thumb, .cp-board.is-compact .cp-item-tools, .cp-board.is-compact .cp-item-tags,
-.cp-board.is-compact .cp-icons, .cp-board.is-compact .cp-insight, .cp-board.is-compact .cp-late { display: none; }
-.cp-board.is-compact .cp-item { --py: 9px; --px: 12px; padding-bottom: 8px; margin-bottom: 8px; }
-.cp-board.is-compact .cp-item-title { font-size: .88rem; -webkit-line-clamp: 2; }
-.cp-board.is-compact .cp-item-top { margin-bottom: 6px; padding-top: 7px; padding-bottom: 6px; }
-.cp-board.is-compact .cp-item-foot { margin-top: 6px; padding-top: 6px; }
-.cp-board.is-compact .cp-item-actions { margin-top: 6px; }
-/* day header: "Jumat 23 Oktober 2026" written out */
-.cp-day-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px 12px; }
-.cp-day-date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; font-size: .92rem; color: var(--wf-text); line-height: 1.3; }
-.cp-day-date strong { font-weight: 800; }
-.cp-day-date span { color: var(--wf-muted); font-weight: 600; }
-.cp-day-today { font-size: .68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--wf-accent); color: #fff; white-space: nowrap; }
-/* today: its column header is tinted (no outline around the whole column) */
-.cp-day.is-today .cp-day-head { background: rgba(23,97,253,.12); }
-:root.theme-dark .cp-day.is-today .cp-day-head { background: rgba(110,168,254,.2); }
+/* a grid (not flex): every column is as tall as the longest day, also when the board scrolls */
+.cp-board { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: var(--cp-col-w, 340px); grid-auto-rows: minmax(100%, auto); gap: 12px; overflow: auto; scroll-snap-type: x proximity; }
+.cp-board::-webkit-scrollbar { width: 8px; height: 0; }
+.cp-board::-webkit-scrollbar-thumb { background: var(--wf-border); border-radius: 4px; }
+.cp-day { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--wf-border); border-radius: 4px; background: var(--cp-col); scroll-snap-align: start; }
+.cp-day-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px 4px 14px; border-radius: 4px 4px 0 0; background: var(--cp-col); }
+.cp-day-date { min-width: 0; font-size: .95rem; color: var(--wf-text); white-space: nowrap; }
+.cp-day-date strong { margin-right: 3px; }
+.cp-day-date span { color: var(--wf-muted); }
 .cp-day.is-today .cp-day-date strong { color: var(--wf-accent); }
-.cp-day.is-past .cp-day-date, .cp-day.is-past .cp-day-date span { color: var(--wf-muted); }
-.cp-day-stat { font-size: .7rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--wf-surface-solid); color: var(--wf-muted); }
-.cp-day-stat.green { background: var(--st-green-bg); color: var(--st-green-fg); }
-.cp-day-stat.red { background: var(--st-red-bg); color: var(--st-red-fg); }
-.cp-day-stat.yellow { background: var(--st-amber-bg); color: var(--st-amber-fg); }
-.cp-day-add {
-    margin-left: auto; width: 28px; height: 28px; border-radius: 4px; border: 0; background: transparent; color: var(--wf-muted);
-    display: inline-flex; align-items: center; justify-content: center; opacity: .6; transition: opacity .15s, background .15s;
-}
-.cp-day:hover .cp-day-add, .cp-day-add:focus { opacity: 1; }
+.cp-day-today { padding: 2px 8px; border-radius: 4px; background: var(--wf-accent-fill); color: #fff; font-size: .74rem; white-space: nowrap; }
+.cp-day-stat { margin-left: auto; font-size: .8rem; color: var(--wf-muted); font-variant-numeric: tabular-nums; }
+.cp-day-add { width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: var(--wf-muted); font-size: .8rem; }
 .cp-day-add:hover { background: var(--wf-surface-solid); color: var(--wf-accent); }
-@media (hover: none) { .cp-day-add { opacity: 1; } }
-.cp-day-list { padding: 4px 8px 8px; min-height: 64px; flex: 1 1 auto; }
-.cp-hp-list { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 6px 12px; }
-.cp-hp { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 1px solid var(--hp); border-radius: 999px; padding: 1px 9px;
-    font-size: .72rem; font-weight: 700; color: var(--wf-text); background: transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-hp i { color: var(--hp); font-size: .65rem; }
-.cp-hp:hover { background: var(--wf-surface-2); }
-.cp-day-head { position: sticky; top: 0; z-index: 2; background: inherit; border-radius: 12px 12px 0 0; }
-.cp-day-empty { color: var(--wf-muted); font-size: .76rem; text-align: center; padding: 14px 0; opacity: .7; }
-@media (max-width: 575.98px) {
-    .cp-day-list { min-height: 0; }
-    .cp-day-empty { text-align: left; padding: 4px 4px 8px; }
-}
+.cp-day-list { flex: 1 1 auto; min-height: 90px; padding: 0 8px 10px; }
+.cp-day-empty { padding: 18px 0; text-align: center; font-size: .82rem; color: var(--wf-muted); }
+.cp-hp-list { padding: 0 14px 8px; }
+.cp-hp { display: block; max-width: 100%; border: 0; padding: 1px 0; background: none; color: var(--wf-text); font-size: .8rem; text-align: left; }
+.cp-hp i { color: var(--hp); font-size: .68rem; margin-right: 5px; }
+.cp-hp:hover { text-decoration: underline; }
 
-/* ---------- content card ---------- */
-/* every card has the same body; only its header (logo · time · status) carries the clinic colour */
-.cp-item {
-    --py: 12px; --px: 14px;
-    position: relative; border-radius: 12px; padding: var(--py) var(--px) 10px; margin-bottom: 10px; overflow: hidden;
-    background: var(--wf-surface-solid);
-    cursor: pointer; color: var(--wf-text); box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px var(--wf-border);
-    transition: box-shadow .15s ease;
-}
-.cp-item::before { content: none; }
-.cp-item:last-child { margin-bottom: 0; }
-.cp-item:hover, .cp-item:focus { outline: none; box-shadow: 0 6px 18px rgba(0,0,0,.10), 0 0 0 2px var(--brand, var(--wf-accent)); }
-
-.cp-item-top {
-    display: flex; align-items: center; gap: 8px;
-    margin: calc(-1 * var(--py)) calc(-1 * var(--px)) 10px; padding: 9px var(--px) 8px;
-    background: var(--brand-bg, var(--wf-surface-2));
-}
-/* the time is the second thing read after the title: a clear dark badge with a clock */
-.cp-item-time {
-    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 8px;
-    font-weight: 800; font-size: .9rem; color: var(--wf-text); background: var(--wf-surface-solid);
-    box-shadow: inset 0 0 0 1px var(--wf-border); font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap;
-}
-.cp-item-time i { font-size: .75rem; color: var(--brand, var(--wf-accent)); }
-.cp-item-when { display: inline-flex; align-items: center; gap: 5px; font-size: .76rem; font-weight: 600; color: var(--wf-muted); white-space: nowrap; margin-top: 3px; }
-.cp-item-when i { font-size: .7rem; }
-.cp-item-top > .cp-status, .cp-item-top > .wf-pill { flex-shrink: 0; }
-.cp-item-top .wf-pill { margin-left: auto; font-size: .68rem; padding: 1px 8px; opacity: .9; }
-.cp-warn { color: var(--wf-danger); font-size: .8rem; animation: cp-blink 1.2s linear infinite; }
-@keyframes cp-blink { 50% { opacity: .3; } }
-
-/* the title is what the card is about: biggest and darkest text, everything else is quieter */
-.cp-item-title {
-    font-weight: 700; font-size: .93rem; line-height: 1.4; color: var(--wf-text); word-break: break-word;
-    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-/* title with an optional preview square on its left */
-.cp-item-main { display: flex; gap: 10px; align-items: flex-start; }
-.cp-item-main-text { flex: 1 1 auto; min-width: 0; }
-.cp-thumb {
-    position: relative; flex: 0 0 auto; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; display: block;
-    background: var(--wf-surface-2); box-shadow: 0 0 0 1px var(--wf-border);
-}
+/* ---------- card: header in the klinik colour (logo · time · status), picture + title, PIC + platforms.
+   No buttons: a click opens the content with its next step. Red text = something is wrong. ---------- */
+.cp-item, .cp-rt-line { background: var(--wf-surface-solid); color: var(--wf-text); cursor: pointer; border: 1px solid var(--wf-border); border-radius: 4px; transition: border-color .15s ease; }
+.cp-item { margin-bottom: 8px; overflow: hidden; }
+.cp-item:hover, .cp-rt-line:hover { border-color: var(--wf-accent); }
+.cp-item:focus, .cp-rt-line:focus { outline: none; }
+.cp-item:focus-visible, .cp-rt-line:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
+.cp-item-top { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; background: color-mix(in srgb, var(--brand, #6b7280) 11%, var(--wf-surface-solid)); }
+:root.theme-dark .cp-item-top { background: color-mix(in srgb, var(--brand, #6b7280) 26%, var(--wf-surface-solid)); }
+.cp-item-time { font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp-item-top .wf-pill { margin-left: auto; padding: 1px 8px; border-radius: 4px; font-size: .74rem; font-weight: 400; }
+.cp-item-top .wf-pill i { font-size: .62rem; }
+.cp-item-body { padding: 10px 12px 11px; }
+.cp-item-main { display: flex; gap: 11px; }
+.cp-item-text { flex: 1 1 auto; min-width: 0; }
+.cp-item-title { font-weight: 700; font-size: .93rem; line-height: 1.38; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-item-meta { margin-top: 2px; font-size: .8rem; color: var(--wf-muted); }
+.cp-item-note { margin-top: 2px; font-size: .8rem; line-height: 1.4; color: var(--wf-muted); }
+.cp-item-note.is-alert { color: var(--wf-danger); font-weight: 700; }
+.cp-thumb { flex: 0 0 auto; width: 64px; height: 64px; border-radius: 4px; overflow: hidden; display: block; background: var(--wf-surface-2); }
 .cp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-a.cp-thumb:hover { box-shadow: 0 0 0 2px var(--brand, var(--wf-accent)); }
-.cp-thumb.is-ref img { opacity: .85; }
-.cp-thumb b {
-    position: absolute; left: 4px; bottom: 4px; font-size: .58rem; font-weight: 700; line-height: 1; padding: 2px 5px;
-    border-radius: 5px; background: rgba(0,0,0,.6); color: #fff;
+.cp-item-foot { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-top: 10px; font-size: .8rem; color: var(--wf-muted); }
+.cp-item-foot .pic { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-item-foot .pic i { flex: 0 0 auto; font-size: .8rem; color: var(--wf-muted); }
+.cp-item-foot .views { flex: 0 0 auto; }
+.cp-item .cp-logo, .cp-rt-line .cp-logo { box-shadow: 0 0 0 1px var(--wf-border); }
+.cp-item.is-cancelled { opacity: .6; }
+.cp-item.ui-sortable-helper { box-shadow: 0 12px 30px rgba(15,23,42,.28); }
+.cp-item-placeholder { height: 64px; margin-bottom: 8px; border-radius: 4px; background: color-mix(in srgb, var(--wf-accent) 14%, transparent); }
+
+/* konten rutin: one-line card, tick it when uploaded ("Lewati" and the links are in its window) */
+.cp-rt-box { padding: 0 8px 4px; }
+.cp-rt-line { display: flex; align-items: center; gap: 8px; min-height: 40px; margin-bottom: 6px; padding: 6px 8px 6px 12px; font-size: .84rem; line-height: 1.3; }
+.cp-rt-line .h { flex: 0 0 auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cp-rt-line .t { flex: 1 1 0; min-width: 0; word-break: break-word; }
+.cp-rt-line.is-late .h { color: var(--wf-danger); }
+.cp-rt-line.is-posted, .cp-rt-line.is-skipped { background: color-mix(in srgb, var(--wf-surface-solid) 60%, transparent); }
+.cp-rt-line.is-posted .t, .cp-rt-line.is-skipped .t, .cp-rt-line.is-posted .h, .cp-rt-line.is-skipped .h { color: var(--wf-muted); font-weight: 400; }
+.cp-rt-line.is-skipped .t { text-decoration: line-through; }
+.cp-rt-line .skip { flex: 0 0 auto; font-size: .76rem; color: var(--wf-muted); }
+.cp-rt-check { position: relative; flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 1.5px solid var(--wf-muted); border-radius: 4px; background: none; color: transparent; font-size: .7rem; display: inline-flex; align-items: center; justify-content: center; }
+button.cp-rt-check::after { content: ''; position: absolute; inset: -7px; } /* easier to hit */
+button.cp-rt-check:hover, button.cp-rt-check:focus-visible { border-color: var(--wf-success-fill); background: var(--wf-success-fill); color: #fff; }
+.cp-rt-line.is-posted .cp-rt-check { border-color: transparent; background: var(--st-green-bg); color: var(--st-green-fg); }
+.cp-rt-ico { font-size: .68rem; color: var(--wf-muted); }
+
+/* the 7 days next to each other: the same card without picture and foot */
+.cp-day-short { display: none; }
+.cp-board.is-week { gap: 8px; }
+.cp-board.is-week .cp-thumb, .cp-board.is-week .cp-item-foot, .cp-board.is-week .cp-item-meta, .cp-board.is-week .cp-day-today, .cp-board.is-week .cp-day-long, .cp-board.is-week .cp-rt-line .cp-logos { display: none; }
+.cp-board.is-week .cp-day-short { display: inline; }
+.cp-board.is-week .cp-day-head { padding-left: 10px; }
+.cp-board.is-week .cp-day-list, .cp-board.is-week .cp-rt-box { padding-left: 6px; padding-right: 6px; }
+.cp-board.is-week .cp-item { margin-bottom: 7px; }
+.cp-board.is-week .cp-item-top { gap: 6px; padding: 5px 7px 5px 9px; }
+.cp-board.is-week .cp-item-top .cp-logo { width: 18px; height: 18px; }
+.cp-board.is-week .cp-item-top .cp-logo + .cp-logo { margin-left: -10px; }
+.cp-board.is-week .cp-item-time { font-size: .82rem; }
+.cp-board.is-week .cp-item-top .wf-pill { padding: 0 6px; font-size: .7rem; }
+.cp-board.is-week .cp-item-body { padding: 7px 9px 9px; }
+.cp-board.is-week .cp-item-title { font-size: .84rem; }
+.cp-board.is-week .cp-item-note { font-size: .76rem; }
+.cp-board.is-week .cp-rt-line { gap: 6px; padding: 5px 6px 5px 9px; font-size: .8rem; }
+.cp-board.is-week .cp-rt-line .skip { display: none; }
+.cp-board.is-week .cp-hp-list { padding: 0 10px 6px; }
+/* small laptop: the colour of the header already tells the klinik */
+.cp-board.is-narrow .cp-item-top .cp-logos.is-one { display: none; }
+.cp-board.is-narrow .cp-item-top { flex-wrap: wrap; row-gap: 3px; }
+
+/* platforms: grey, in colour and clickable once the post link is filled in */
+.cp-icons { display: inline-flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.cp-plat { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: .92rem; line-height: 1; }
+.cp-plat svg { width: 13px; height: 13px; fill: currentColor; }
+.cp-item span.cp-plat > * { color: var(--wf-muted) !important; }
+a.cp-plat:hover { text-decoration: none; opacity: .7; }
+
+@media (max-width: 575.98px) {
+    .cp-board { display: flex; flex-direction: column; overflow: visible; gap: 10px; }
+    .cp-day-add { width: 44px; height: 44px; }
+    .cp-day-list { min-height: 0; }
+    .cp-day-empty { padding: 4px 0 10px; }
+    .cp-rt-line { min-height: 48px; }
+    .cp-rt-check { width: 30px; height: 30px; font-size: .8rem; }
 }
-.cp-item .cp-item-tags { align-items: center; gap: 4px 10px; margin-top: 6px; }
-.cp-item .cp-item-tags .cp-tag { font-size: .68rem; font-weight: 600; padding: 1px 7px; }
-/* pillar: a quiet coloured label, not a chip */
-.cp-pilar { display: inline-flex; align-items: center; gap: 5px; font-size: .72rem; font-weight: 600; color: var(--p, var(--wf-muted)); }
-.cp-pilar::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--p, var(--wf-muted)); }
-/* published: pill, then go-live date/time, then lateness — stacked on the right of the top row */
-.cp-item-top { align-items: flex-start; }
-.cp-item-top > .cp-logos, .cp-item-top > .cp-item-time { margin-top: 1px; }
-.cp-status { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; min-width: 0; }
-.cp-status .wf-pill { margin-left: 0; font-size: .68rem; padding: 1px 8px; }
-.cp-late { display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; font-weight: 600; color: var(--st-amber-fg); white-space: nowrap; }
-.cp-late i { font-size: .62rem; }
-.cp-item-top .wf-pill i { font-size: .6rem; }
-/* brand chips (each in its own brand colour) + pilar / jenis tags; wraps instead of truncating */
-.cp-item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+
 .cp-chip-opt .cp-logo { width: 22px; height: 22px; box-shadow: 0 0 0 1px var(--wf-border); }
 /* clinic logos (brand) in the card's top row and in idea cards / brand pickers */
 .cp-logos { display: inline-flex; align-items: center; }
@@ -299,30 +235,6 @@ a.cp-thumb:hover { box-shadow: 0 0 0 2px var(--brand, var(--wf-accent)); }
 }
 .cp-tag-brand::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: 0 0 auto; }
 
-.cp-item-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--wf-border); }
-.cp-pic { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; font-size: .76rem; font-weight: 500; color: var(--wf-muted); }
-.cp-pic::before { content: '\f007'; font-family: 'Font Awesome 5 Free'; font-weight: 400; font-size: .7rem; opacity: .8; }
-.cp-pic > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-pic.is-empty { color: var(--wf-muted); font-weight: 400; }
-.cp-avatar {
-    width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto; font-size: .6rem; font-weight: 700;
-    display: inline-flex; align-items: center; justify-content: center; background: var(--st-blue-bg); color: var(--st-blue-fg);
-}
-.cp-icons { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.cp-plat {
-    position: relative; width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
-    background: var(--wf-surface-2); font-size: .9rem; line-height: 1;
-}
-.cp-plat svg { width: 13px; height: 13px; fill: currentColor; }
-a.cp-plat { box-shadow: 0 0 0 1.5px #2f9e44; text-decoration: none; }
-a.cp-plat:hover { background: var(--st-green-bg); }
-a.cp-plat::after {
-    content: ''; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%;
-    background: #2f9e44; border: 2px solid var(--wf-surface-solid);
-}
-.cp-design-icon { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: .78rem; background: var(--st-indigo-bg); color: var(--st-indigo-fg); }
-.cp-item.ui-sortable-helper { box-shadow: 0 10px 28px rgba(0,0,0,.25); }
-.cp-item-placeholder { border: 2px dashed var(--wf-accent); border-radius: 10px; height: 64px; margin-bottom: 8px; }
 
 .cp-tags { display: flex; flex-wrap: wrap; gap: 4px; }
 
@@ -339,25 +251,7 @@ a.cp-plat::after {
 .cp-choice-icon.plan { background: var(--st-blue-bg); color: var(--st-blue-fg); }
 .cp-choice-icon.routine { background: var(--st-green-bg); color: var(--st-green-fg); }
 
-/* ---------- konten rutin: compact card, no workflow; dashed ring tells it apart ---------- */
-.cp-item.cp-routine { --py: 10px; --px: 12px; padding-bottom: 8px; }
-.cp-item.cp-routine .cp-item-title { -webkit-line-clamp: 2; }
-.cp-rt-ico { font-size: .68rem; color: var(--wf-muted); }
-.cp-item.cp-routine.is-late { box-shadow: 0 0 0 1.5px var(--wf-danger); }
-.cp-item.cp-routine.is-posted, .cp-item.cp-routine.is-skipped { opacity: .78; }
-.cp-item.cp-routine .cp-item-foot { margin-top: 8px; padding-top: 6px; }
-.cp-rt-done { margin-top: 8px; font-size: .76rem; font-weight: 600; color: var(--st-green-fg); display: flex; align-items: center; gap: 6px; }
-.cp-rt-done.is-skip { color: var(--wf-muted); font-weight: 400; }
-.cp-rt-done.is-late { color: var(--st-amber-fg); }
-
 /* ---------- Instagram insight ---------- */
-.cp-insight-group { display: inline-flex; align-items: center; gap: 4px; }
-.cp-insight-last { font-weight: 400; color: var(--wf-muted); font-size: .74rem; }
-.cp-chip.active .cp-insight-last { color: rgba(255,255,255,.8); }
-/* numbers under the "Published" pill (right-aligned, one line) */
-.cp-insight { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 9px; font-size: .74rem; color: var(--wf-muted); font-weight: 600; white-space: nowrap; }
-.cp-insight i { font-size: .68rem; margin-right: 3px; }
-.cp-insight .up { color: var(--st-green-fg); font-weight: 700; }
 .cp-insight-box { border: 1px solid var(--wf-border); border-radius: 10px; padding: 10px 12px; background: var(--wf-surface-2); }
 .cp-insight-table td, .cp-insight-table th { white-space: nowrap; font-size: .8rem; }
 .cp-insight-table .up { color: var(--st-green-fg); font-size: .72rem; margin-left: 4px; }
@@ -388,16 +282,9 @@ a.cp-plat::after {
 .cp-sum-row > div { min-width: 0; word-break: break-word; }
 .cp-sum-row .cp-logo { width: 18px; height: 18px; vertical-align: middle; }
 .cp-sum-plat { display: inline-flex; align-items: center; gap: 5px; margin-right: 8px; white-space: nowrap; }
+.cp-sum-plat svg { width: 13px; height: 13px; fill: currentColor; }
 .cp-sum-tl { font-size: .82rem; padding: 4px 0; border-top: 1px dashed var(--wf-border); }
 .cp-sum-tl:first-of-type { border-top: 0; }
-
-/* small icon buttons on a card: open one part directly */
-.cp-item-tools { display: flex; gap: 4px; margin-top: 8px; }
-.cp-tool {
-    width: 30px; height: 28px; border-radius: 4px; border: 0; background: transparent; color: var(--wf-muted);
-    display: inline-flex; align-items: center; justify-content: center; font-size: .8rem; cursor: pointer; transition: background .15s, color .15s;
-}
-.cp-tool:hover, .cp-tool:focus { background: var(--wf-surface-solid); color: var(--brand, var(--wf-accent)); outline: none; }
 
 .cp-link-check { font-size: .78rem; margin-top: 4px; text-align: left; line-height: 1.4; }
 .cp-link-check:empty { display: none; }
@@ -407,7 +294,6 @@ a.cp-plat::after {
 .cp-link-check.is-wait { color: var(--wf-muted); }
 .cp-ig-account { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .cp-ig-account .meta { flex: 1 1 200px; min-width: 0; font-size: .8rem; }
-.cp-act.is-ghost { background: var(--wf-surface-2); color: var(--wf-text); flex: 0 0 auto; padding: 5px 12px; }
 .cp-rt-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--wf-border); }
 .cp-rt-row:last-child { border-bottom: 0; }
 .cp-rt-row-date { width: 86px; flex: 0 0 auto; font-weight: 600; font-size: .82rem; }
@@ -435,7 +321,7 @@ a.cp-plat::after {
     border: 2px solid var(--wf-border); background: var(--wf-surface-solid); font-size: .8rem;
 }
 .cp-wizard-step.is-active { color: var(--wf-text); }
-.cp-wizard-step.is-active .dot { background: var(--wf-accent); border-color: var(--wf-accent); color: #fff; }
+.cp-wizard-step.is-active .dot { background: var(--wf-accent-fill); border-color: var(--wf-accent-fill); color: #fff; }
 .cp-wizard-step.is-done .dot { background: var(--st-green-bg); border-color: transparent; color: var(--st-green-fg); }
 .cp-wizard-line { flex: 1 1 24px; height: 2px; background: var(--wf-border); min-width: 12px; }
 @media (max-width: 575.98px) { .cp-wizard-step small { display: none; } .cp-wizard-step { font-size: .8rem; } }
@@ -454,142 +340,136 @@ a.cp-plat::after {
 .cp-ref-remove { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; border: 0; border-radius: 50%; background: rgba(201,42,42,.92); color: #fff; line-height: 1; }
 
 /* Ide Konten cards */
-.cp-idea-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-.cp-idea-toolbar .wf-filter-chips { flex: 1 1 100%; }
-.cp-idea-filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; }
-.cp-idea-filters .form-control { flex: 1 1 180px; min-width: 0; max-width: 280px; border-radius: 8px; }
-@media (max-width: 575.98px) { .cp-idea-filters .form-control { max-width: none; } }
 .cp-idea-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.cp-idea { display: flex; flex-direction: column; gap: 8px; }
-.cp-idea-head { display: flex; gap: 10px; }
-.cp-idea-thumb { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; cursor: zoom-in; border: 1px solid var(--wf-border); }
-.cp-idea-note { font-size: .84rem; padding: 6px 10px; border-radius: 8px; background: var(--wf-surface-2); white-space: pre-wrap; word-break: break-word; }
-.cp-idea .wf-actions { margin-top: auto; padding-top: 4px; }
-.cp-idea .wf-actions .btn { flex: 1 1 auto; }
+/* an idea is the same card as on the schedule; its buttons are in its window */
+.cp-idea { display: flex; flex-direction: column; margin-bottom: 0; }
+.cp-idea .cp-item-body { display: flex; flex-direction: column; flex: 1 1 auto; }
+.cp-idea .cp-item-foot { margin-top: auto; padding-top: 10px; }
+.cp-idea-klinik { font-weight: 700; font-size: .84rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-idea .cp-item-note { white-space: pre-line; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 1200px) { #ideaTab .cp-filterbar { flex-wrap: nowrap; } #ideaTab .btn-group { flex: 0 0 auto; } #ideaTab .pl-select { min-width: 110px; } }
 
 .cl-preview { position: relative; display: inline-block; }
 .cl-preview img { max-width: 220px; max-height: 180px; border-radius: 10px; border: 1px solid var(--wf-border); cursor: zoom-in; }
 .cl-preview .cp-ref-remove { top: 6px; right: 6px; }
 
 .note-editor.note-frame { border-color: var(--wf-border); }
+.note-editor.note-frame .note-editing-area .note-editable { background: var(--wf-surface-solid); color: var(--wf-text); }
+.note-editor.note-frame .note-toolbar { background: var(--wf-surface-2); border-bottom: 1px solid var(--wf-border); }
+.note-editor.note-frame .note-statusbar { background: var(--wf-surface-2); border-top-color: var(--wf-border); }
 </style>
 @endpush
 
 @section('content')
-<div class="container-fluid cp-page">
+<div class="container-fluid cp-page pk-pane">
     <div class="cp-top">
         <div>
             <h4>Content Plan</h4>
-            <p>Kalender konten sosmed, dari ide sampai report.</p>
+            <p>Kalender konten sosmed, dari ide sampai hasilnya.</p>
         </div>
         <div class="cp-top-actions">
-            <button type="button" class="btn btn-light cp-install" id="btnNotif" style="display:none"><i class="far fa-bell mr-1"></i> Aktifkan notifikasi</button>
-            <button type="button" class="btn btn-light cp-install" id="btnInstallApp" style="display:none"><i class="fas fa-mobile-alt mr-1"></i> Pasang di HP</button>
+            <span class="cp-act js-schedule-only">
+                <button type="button" class="btn btn-outline-danger" id="btnOverdue" style="display:none" title="Lihat konten terlewat"><span id="stat_terlewat">0</span> terlewat</button>
+                @if($canManage)
+                    <button type="button" class="btn btn-outline-primary" id="btnNoLink" style="display:none" title="Konten Instagram yang sudah Published tapi belum ada link postingannya, jadi insight-nya tidak terlacak"><i class="fas fa-link mr-1"></i> <span id="stat_nolink">0</span> belum ada link IG</button>
+                @endif
+            </span>
             @if($canManage)
-                <button type="button" class="btn btn-primary cp-new" id="btnNewContent"><i class="fas fa-plus mr-1"></i> Konten Baru</button>
+                <span class="cp-act js-not-idea"><button type="button" class="btn btn-outline-primary" id="btnInsightSync" title="Ambil views, likes, komentar dll. konten Instagram yang sudah Published"><i class="fas fa-sync-alt mr-1"></i> Update insight</button></span>
+                <button type="button" class="btn btn-primary" id="btnNewContent"><i class="fas fa-plus mr-1"></i> Konten Baru</button>
             @endif
         </div>
     </div>
 
-    {{-- one row: Jadwal / Ide Konten · week (Jadwal only) · actions (Jadwal only) --}}
-    <div class="cp-toolbar cp-mainbar">
-                <div class="nav cp-seg" id="cpMainTabs" role="tablist">
-                    <a class="nav-link active" id="schedule-tab" data-toggle="tab" href="#scheduleTab" role="tab"><i class="far fa-calendar mr-1"></i> Jadwal</a>
-                    <a class="nav-link" id="idea-tab" data-toggle="tab" href="#ideaTab" role="tab"><i class="far fa-lightbulb mr-1"></i> Ide Konten <span class="wf-count" id="ideaPendingCount" style="display:none" title="Menunggu approval"></span></a>
+    {{-- "nav" is what Bootstrap's tabs look for; the look is Live's --}}
+    <div class="nav pk-tabs" id="cpMainTabs" role="tablist">
+        <button type="button" class="pk-tab active" id="schedule-tab" data-toggle="tab" data-target="#scheduleTab" role="tab" aria-selected="true"><i class="far fa-calendar mr-1" aria-hidden="true"></i>Jadwal</button>
+        <button type="button" class="pk-tab" id="idea-tab" data-toggle="tab" data-target="#ideaTab" role="tab" aria-selected="false"><i class="far fa-lightbulb mr-1" aria-hidden="true"></i>Ide Konten <span class="wf-count" id="ideaPendingCount" style="display:none" title="Menunggu approval"></span></button>
+        <button type="button" class="pk-tab" id="analytics-tab" data-toggle="tab" data-target="#analyticsTab" role="tab" aria-selected="false"><i class="fas fa-chart-bar mr-1" aria-hidden="true"></i>Analitik</button>
+    </div>
+
+    {{-- Jadwal: week · day (when not all 7 fit) · filters · search · one menu --}}
+    <div class="card pl-filter-card cp-bar js-schedule-only">
+    <div class="card-body pl-filterbar cp-filterbar">
+        <div class="cp-week-wrap">
+            <div class="btn-group btn-group-sm cp-weeknav" role="group" aria-label="Minggu">
+                <button type="button" class="btn btn-outline-secondary" id="btnPrevWeek" aria-label="Minggu sebelumnya"><i class="fas fa-chevron-left"></i></button>
+                <button type="button" class="btn btn-outline-secondary font-weight-bold cp-week-label" id="btnWeekLabel" title="Pilih tanggal"><span id="cpWeekLabel"></span></button>
+                <button type="button" class="btn btn-outline-secondary" id="btnNextWeek" aria-label="Minggu berikutnya"><i class="fas fa-chevron-right"></i></button>
+            </div>
+            <input type="date" class="cp-week-date" id="cpWeekDate" tabindex="-1" aria-label="Pilih minggu">
+            <button type="button" class="btn btn-sm btn-link" id="btnThisWeek">Hari ini</button>
+        </div>
+        <div class="btn-group btn-group-sm cp-day-nav" id="cpDayNav" role="group" aria-label="Lompat ke hari"></div>
+        <select class="form-control form-control-sm pl-select" id="cpBrand" aria-label="Klinik">
+            <option value="">Semua klinik</option>
+            @foreach($brands as $b)<option value="{{ $b['value'] }}">{{ $b['label'] }}</option>@endforeach
+        </select>
+        <div class="cp-search" id="cpSearch">
+            <i class="fas fa-search cp-search-ico"></i>
+            <input type="search" class="form-control form-control-sm" id="cpSearchInput" placeholder="Cari konten" autocomplete="off" aria-label="Cari konten" title="Cari judul konten di semua minggu (Ctrl+K)">
+            <button type="button" class="cp-search-clear" id="cpSearchClear" aria-label="Hapus pencarian" style="display:none">&times;</button>
+            <div class="cp-search-drop" id="cpSearchDrop" style="display:none"></div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnMine" aria-pressed="false" title="Hanya konten dengan PIC saya">Tugas saya</button>
+        {{-- how the board looks + things done now and then --}}
+        <div class="dropdown cp-menu">
+            <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" id="cpViewBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"><span id="cpViewLabel">Atur</span> <i class="fas fa-chevron-down ml-1" style="font-size:.6rem" aria-hidden="true"></i></button>
+            <div class="dropdown-menu dropdown-menu-right" aria-labelledby="cpViewBtn">
+                <div id="cpMode">
+                    <button type="button" class="dropdown-item" role="menuitemradio" data-mode="tanggal_publish" title="Konten per tanggal &amp; jam tayang">Menurut tanggal publish</button>
+                    <button type="button" class="dropdown-item" role="menuitemradio" data-mode="tanggal_produksi" title="Konten per deadline produksi (kapan harus jadi)">Menurut deadline produksi</button>
                 </div>
-                <div class="cp-weeknav js-schedule-only">
-                    <button type="button" class="cp-icon-btn" id="btnPrevWeek" title="Minggu sebelumnya"><i class="fas fa-chevron-left"></i></button>
-                    <button type="button" class="cp-week-label" id="btnWeekLabel" title="Pilih tanggal"><span id="cpWeekLabel"></span><i class="fas fa-chevron-down"></i></button>
-                    <input type="date" class="cp-week-date" id="cpWeekDate" tabindex="-1" aria-label="Pilih minggu">
-                    <button type="button" class="cp-icon-btn" id="btnNextWeek" title="Minggu berikutnya"><i class="fas fa-chevron-right"></i></button>
-                    <button type="button" class="cp-ghost-btn" id="btnThisWeek">Hari ini</button>
+                <div id="cpDensity" class="d-none d-sm-block">
+                    <div class="dropdown-divider"></div>
+                    <button type="button" class="dropdown-item" role="menuitemradio" data-density="full" title="Dengan gambar, PIC, platform dan views">Kartu lengkap</button>
+                    <button type="button" class="dropdown-item" role="menuitemradio" data-density="week" title="Kartu kecil tanpa gambar">7 hari sekaligus</button>
                 </div>
-                {{-- AKSI: buttons that do something --}}
-                <div class="cp-tb-actions js-schedule-only">
-                    <button type="button" class="cp-action-btn" id="btnRoutines" title="Kelola konten yang diupload rutin (mis. We Are Open)"><i class="fas fa-redo-alt"></i> Konten rutin</button>
-                    @if($canManage)
-                        <span class="cp-insight-group">
-                            <button type="button" class="cp-action-btn" id="btnInsightSync" title="Ambil views, likes, komentar dll. konten Instagram yang sudah Published"><i class="fas fa-sync-alt"></i> Update insight <span class="cp-insight-last" id="cpInsightLast"></span></button>
-                            <button type="button" class="cp-action-btn is-icon" id="btnIgAccounts" title="Akun Instagram yang terhubung"><i class="fab fa-instagram"></i></button>
-                        </span>
-                    @endif
-                </div>
+                <div class="dropdown-divider"></div>
+                <button type="button" class="dropdown-item" id="btnRoutines" title="Konten yang diupload rutin (mis. We Are Open)">Konten rutin</button>
+                @if($canManage)
+                    <button type="button" class="dropdown-item" id="btnIgAccounts">Akun Instagram</button>
+                @endif
+                <button type="button" class="dropdown-item" id="btnNotif" style="display:none">Aktifkan notifikasi</button>
+                <button type="button" class="dropdown-item" id="btnInstallApp" style="display:none">Pasang di HP</button>
+            </div>
+        </div>
+    </div>
     </div>
 
     <div class="tab-content">
         {{-- JADWAL --}}
         <div class="tab-pane fade show active" id="scheduleTab" role="tabpanel">
-            {{-- FILTER (which content shows) · TAMPILAN (how the board looks) --}}
-            <div class="cp-controls">
-                <div class="cp-ctl-group">
-                    <span class="cp-ctl-label"><i class="fas fa-filter"></i> Filter</span>
-                    <div class="cp-search" id="cpSearch">
-                        <i class="fas fa-search cp-search-ico"></i>
-                        <input type="search" id="cpSearchInput" placeholder="Cari judul konten…" autocomplete="off" aria-label="Cari konten" title="Cari judul konten di semua minggu (Ctrl+K)">
-                        <button type="button" class="cp-search-clear" id="cpSearchClear" aria-label="Hapus pencarian" style="display:none">&times;</button>
-                        <div class="cp-search-drop" id="cpSearchDrop" style="display:none"></div>
-                    </div>
-                    <div class="cp-brand-filter" id="cpBrandFilter" role="group" aria-label="Filter klinik"></div>
-                    <button type="button" class="cp-filter-chip" id="btnMine" aria-pressed="false" title="Hanya konten dengan PIC saya"><i class="far fa-user"></i> Tugas saya</button>
-                </div>
-                <div class="cp-ctl-group">
-                    <span class="cp-ctl-label"><i class="far fa-eye"></i> Tampilan</span>
-                    <div class="cp-seg cp-seg-sm" id="cpMode" role="group" aria-label="Kelompokkan menurut">
-                        <button type="button" class="active" data-mode="tanggal_publish" title="Kartu per tanggal & jam tayang">Tanggal publish</button>
-                        <button type="button" data-mode="tanggal_produksi" title="Kartu per deadline produksi (kapan konten harus jadi)">Deadline produksi</button>
-                    </div>
-                    <div class="cp-seg cp-seg-sm" id="cpDensity" role="group" aria-label="Kepadatan kartu">
-                        <button type="button" class="active" data-density="full" title="Kartu lengkap: pratinjau, tag, statistik">Lengkap</button>
-                        <button type="button" data-density="compact" title="Kartu ringkas: lebih banyak konten terlihat">Ringkas</button>
-                    </div>
-                    <div class="cp-seg cp-seg-sm" role="group" aria-label="Ikon bagian di kartu">
-                        <button type="button" id="btnTools" aria-pressed="false" title="Tampilkan ikon Dasar / PIC / Brief / Riwayat di setiap kartu"><i class="fas fa-th mr-1"></i>Ikon bagian</button>
-                    </div>
-                </div>
-            </div>
-
-            {{-- PERLU PERHATIAN: information only (click to see the list); hidden when there is nothing --}}
-            <div class="cp-alerts" id="cpAlerts" style="display:none">
-                <span class="cp-ctl-label"><i class="fas fa-bell"></i> Perlu perhatian</span>
-                <button type="button" class="cp-alert is-danger" id="btnOverdue" style="display:none" title="Lihat konten terlewat"><i class="fas fa-exclamation-triangle"></i> <span id="stat_terlewat">0</span> terlewat</button>
-                <button type="button" class="cp-alert is-warn" id="btnNoLink" style="display:none" title="Konten Instagram yang sudah Published tapi belum ada link postingannya, jadi insight-nya tidak terlacak"><i class="fas fa-link"></i> <span id="stat_nolink">0</span> belum ada link IG</button>
-                <button type="button" class="cp-alert is-idea" id="cpReadyIdeas" style="display:none" title="Ide yang sudah di-approve, tinggal dijadwalkan"><i class="far fa-lightbulb"></i> <span id="cpReadyCount">0</span> ide siap dijadwalkan</button>
-            </div>
-            {{-- days as a slider: a few comfortable columns at a time, ◀ ▶ or a day chip to move --}}
-            <div class="cp-day-bar">
-                <button type="button" class="cp-slide-btn" id="cpSlidePrev" aria-label="Hari sebelumnya" title="Hari sebelumnya"><i class="fas fa-chevron-left"></i></button>
-                <div class="cp-day-nav" id="cpDayNav"></div>
-                <button type="button" class="cp-slide-btn" id="cpSlideNext" aria-label="Hari berikutnya" title="Hari berikutnya"><i class="fas fa-chevron-right"></i></button>
-            </div>
-            <div class="cp-board-wrap">
-                <div class="cp-board" id="weekBoard"></div>
-            </div>
+            <div class="cp-board-wrap"><div class="cp-board" id="weekBoard"></div></div>
         </div>
 
         {{-- IDE KONTEN --}}
         <div class="tab-pane fade" id="ideaTab" role="tabpanel">
-            <div class="cp-idea-toolbar">
-                <div class="wf-filter-chips" id="ideaStatusChips">
-                    <button type="button" class="wf-filter-chip active" data-status="pending">Menunggu Approval <span class="wf-count" data-count="pending">0</span></button>
-                    <button type="button" class="wf-filter-chip" data-status="approved">Siap Dijadwalkan <span class="wf-count" data-count="approved">0</span></button>
-                    <button type="button" class="wf-filter-chip" data-status="rejected">Rejected <span class="wf-count" data-count="rejected">0</span></button>
-                    <button type="button" class="wf-filter-chip" data-status="scheduled">Sudah Dijadwalkan <span class="wf-count" data-count="scheduled">0</span></button>
-                    <button type="button" class="wf-filter-chip" data-status="all">Semua</button>
+            <div class="card pl-filter-card"><div class="card-body pl-filterbar cp-filterbar">
+                <div class="btn-group btn-group-sm cp-scroll-x" id="ideaStatusChips" role="group" aria-label="Status ide">
+                    <button type="button" class="btn btn-outline-primary active" data-status="pending">Menunggu (<span data-count="pending">0</span>)</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="approved">Siap dijadwalkan (<span data-count="approved">0</span>)</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="scheduled">Dijadwalkan (<span data-count="scheduled">0</span>)</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="rejected">Rejected (<span data-count="rejected">0</span>)</button>
+                    <button type="button" class="btn btn-outline-primary" data-status="all">Semua</button>
                 </div>
-                <div class="cp-idea-filters">
-                    <input type="search" class="form-control form-control-sm" id="ideaSearch" placeholder="Cari judul ide…">
-                    <select class="form-control form-control-sm" id="ideaBrand">
-                        <option value="">Semua brand</option>
-                        @foreach($brands as $b)<option value="{{ $b['value'] }}">{{ $b['label'] }}</option>@endforeach
-                    </select>
-                    <select class="form-control form-control-sm" id="ideaPic">
-                        <option value="">Semua PIC</option>
-                        @foreach($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
-                    </select>
-                </div>
-            </div>
+                <select class="form-control form-control-sm pl-select" id="ideaBrand" aria-label="Klinik">
+                    <option value="">Semua klinik</option>
+                    @foreach($brands as $b)<option value="{{ $b['value'] }}">{{ $b['label'] }}</option>@endforeach
+                </select>
+                <select class="form-control form-control-sm pl-select" id="ideaPic" aria-label="PIC">
+                    <option value="">Semua PIC</option>
+                    @foreach($users as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach
+                </select>
+                <input type="search" class="form-control form-control-sm pl-select" id="ideaSearch" placeholder="Cari judul ide" aria-label="Cari judul ide">
+            </div></div>
             <div class="cp-idea-grid" id="ideaList"></div>
             <div class="text-center mt-3"><button type="button" class="btn btn-light" id="ideaMore" style="display:none">Muat lagi</button></div>
+        </div>
+
+        {{-- ANALITIK --}}
+        <div class="tab-pane fade" id="analyticsTab" role="tabpanel">
+            @include('marketing.content_analytics.tab')
         </div>
     </div>
 </div>
@@ -603,6 +483,11 @@ a.cp-plat::after {
                 <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
+                <button type="button" class="cp-choice" data-choice="ready" id="cpReadyIdeas" style="display:none">
+                    <span class="cp-choice-icon idea"><i class="fas fa-check"></i></span>
+                    <span><strong>Pakai ide yang sudah di-approve</strong><small><span id="cpReadyCount">0</span> ide tinggal dijadwalkan.</small></span>
+                    <i class="fas fa-chevron-right"></i>
+                </button>
                 <button type="button" class="cp-choice" data-choice="idea">
                     <span class="cp-choice-icon idea"><i class="far fa-lightbulb"></i></span>
                     <span><strong>Ajukan ide</strong><small>Belum pasti atau perlu persetujuan. Masuk ke daftar Ide Konten; setelah di-approve, tinggal dijadwalkan.</small></span>
@@ -678,7 +563,9 @@ $(function () {
     var SELF_APPROVER = @json($selfApprover ?? null);
     var BRAND_LIST = @json($brands), BRAND_META = {};
     (BRAND_LIST || []).forEach(function (b) { BRAND_META[b.value] = b; });
-    var IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    // drag needs a mouse / touchpad; a laptop that also has a touch screen still counts
+    var HAS_MOUSE = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    function isPhoneWidth() { return window.innerWidth < 576; }
 
     function planPill(status) { return W.pill('plan', status, STATUS_LABELS[status] || status); }
 
@@ -708,25 +595,15 @@ $(function () {
         return p;
     }
 
-    // Filter klinik: chips with the clinic logos (remembered in this browser)
-    function renderBrandFilter() {
-        var chip = function (value, inner, title) {
-            return '<button type="button" class="cp-filter-chip' + (brandFilter === value ? ' active' : '') + '" data-brand="' + esc(value) + '" title="' + esc(title) + '">' + inner + '</button>';
-        };
-        $('#cpBrandFilter').html(chip('', 'Semua klinik', 'Semua klinik')
-            + (BRAND_LIST || []).map(function (b) { return chip(b.value, brandLogo(b.value) + esc(b.label), b.title || b.label); }).join(''));
-    }
-    $('#cpBrandFilter').on('click', '.cp-filter-chip', function () {
-        brandFilter = String($(this).data('brand') || '');
+    // Filter klinik (remembered in this browser)
+    $('#cpBrand').val(brandFilter);
+    if ($('#cpBrand').val() === null) { brandFilter = ''; $('#cpBrand').val(''); } // a klinik that no longer exists
+    function updateMine() { $('#btnMine').toggleClass('active', onlyMine).attr('aria-pressed', onlyMine); }
+    $('#cpBrand').on('change', function () {
+        brandFilter = $(this).val() || '';
         try { localStorage.setItem('cp_brand', brandFilter); } catch (e) {}
-        renderBrandFilter();
         loadBoard();
     });
-
-    // "Perlu perhatian" only shows when one of its items has something
-    function refreshAlerts() {
-        $('#cpAlerts').toggle($('#cpAlerts .cp-alert').filter(function () { return this.style.display !== 'none'; }).length > 0);
-    }
 
     // Same "terlewat" rule as the server (ContentPlanController::OVERDUE_STATUSES)
     function isOverdue(row) {
@@ -734,14 +611,6 @@ $(function () {
         return scheduleBy === 'tanggal_produksi'
             ? moment(row.schedule_date, 'YYYY-MM-DD').isBefore(moment(), 'day')
             : moment(row.schedule_date).isBefore(moment());
-    }
-
-    function IS_DARK() { return document.documentElement.classList.contains('theme-dark'); }
-
-    function rgba(hex, alpha) {
-        var h = String(hex || '#6b7280').replace('#', '');
-        if (h.length === 3) h = h.replace(/(.)/g, '$1$1');
-        return 'rgba(' + parseInt(h.substr(0, 2), 16) + ',' + parseInt(h.substr(2, 2), 16) + ',' + parseInt(h.substr(4, 2), 16) + ',' + alpha + ')';
     }
 
     function brandColor(row) {
@@ -762,10 +631,6 @@ $(function () {
 
     var PLATFORM_ICONS = { Instagram: 'fab fa-instagram', TikTok: 'fab fa-tiktok', YouTube: 'fab fa-youtube', Facebook: 'fab fa-facebook', Website: 'fas fa-globe', Other: 'fas fa-ellipsis-h' };
 
-    function initials(name) {
-        return String(name || '').replace(/[^A-Za-z\s]/g, ' ').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || '?';
-    }
-
     // platform logo colors (TikTok follows the text color so it shows in light and dark theme)
     var PLATFORM_COLORS = { Instagram: '#E4405F', TikTok: 'var(--wf-text)', YouTube: '#FF0000', Facebook: '#1877F2', Website: '#0d9488', Other: 'var(--wf-muted)' };
 
@@ -779,13 +644,6 @@ $(function () {
             : '<i class="' + (PLATFORM_ICONS[name] || 'fas fa-circle') + '" style="color:' + color + '"></i>';
     }
 
-    var CARD_ACTIONS = {
-        start: { label: 'Mulai produksi', icon: 'fas fa-play', cls: 'is-primary' },
-        submit_review: { label: 'Ajukan review', icon: 'fas fa-paper-plane', cls: 'is-primary' },
-        approve: { label: 'Approved', icon: 'fas fa-check', cls: 'is-success' },
-        revise: { label: 'Revisi masuk', icon: 'fas fa-undo', cls: 'is-warning' },
-        publish: { label: 'Tandai published', icon: 'fas fa-bullhorn', cls: 'is-success' }
-    };
     // Before production the card leads through the preparation in order: PIC → brief → mulai produksi
     function prepStep(plan) {
         if (plan.status !== 'Scheduled' && plan.status !== 'Draft') return null;
@@ -794,176 +652,116 @@ $(function () {
         return null;
     }
 
-    function cardActions(row) {
-        var prep = (row.transitions || []).length ? prepStep(row) : null;
-        if (prep) {
-            return '<div class="cp-item-actions"><button type="button" class="cp-act js-stop js-card-prep is-primary" data-step="' + prep + '">'
-                + (prep === 2 ? '<i class="fas fa-user-plus"></i> Tentukan PIC' : '<i class="fas fa-pen"></i> Isi brief') + '</button></div>';
+    // One line under the title: what is wrong (red), what is missing, or who it waits for
+    function noteHtml(row) {
+        var line = function (text, alert, title) {
+            return '<div class="cp-item-note' + (alert ? ' is-alert' : '') + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(text) + '</div>';
+        };
+        var prep = prepStep(row), open = row.status === 'Scheduled' || row.status === 'Draft';
+        var who = row.designer_name ? shortName(row.designer_name) : 'designer';
+        if (isOverdue(row)) {
+            var h = moment().diff(moment(row.schedule_date), 'hours'), days = Math.floor(h / 24);
+            return line((scheduleBy === 'tanggal_produksi' ? 'Lewat deadline ' : 'Terlewat ') + (days ? days + ' hari' : (h ? h + ' jam' : 'barusan')), true);
         }
-        // made by the designer: the designer's own buttons (Ambil / Selesai dikerjakan) move this card
-        if (row.needs_designer && (row.transitions || []).length) {
-            var who = row.designer_name || 'designer';
-            if (row.status === 'Scheduled' || row.status === 'Draft') {
-                // H-1: deadline produksi close / past and the designer has not started
-                var urgent = { tomorrow: 'Deadline besok', today: 'Deadline hari ini', late: 'Lewat deadline' }[row.design_urgency];
-                return '<div class="cp-item-actions"><span class="cp-act ' + (urgent ? 'is-alert' : 'is-wait') + '" title="Produksi mulai otomatis saat designer mengambil job">'
-                    + '<i class="fas ' + (urgent ? 'fa-exclamation-triangle' : 'fa-hourglass-half') + '"></i> '
-                    + (urgent ? urgent + ', belum diambil ' + esc(row.designer_name || 'designer') : 'Menunggu ' + esc(row.designer_name ? who + ' mengambil job' : 'diambil designer')) + '</span></div>';
-            }
-            if (row.status === 'Produksi' || row.status === 'Revisi') {
-                return '<div class="cp-item-actions"><span class="cp-act is-wait" title="Review otomatis saat designer menandai selesai">'
-                    + '<i class="fas fa-pen-nib"></i> ' + (row.status === 'Revisi' ? 'Direvisi ' : 'Dikerjakan ') + esc(who) + '</span></div>';
-            }
-        }
-        var list = (row.transitions || []).filter(function (t) {
-            if (!CARD_ACTIONS[t.action]) return false;
-            // only the main next step on the card; shortcuts (review straight from Terjadwal,
-            // revisi from Siap Publish) stay in the modal
-            if ((row.status === 'Scheduled' || row.status === 'Draft') && t.action !== 'start') return false;
-            if (row.status === 'Done' && t.action === 'revise') return false;
-            return true;
-        });
-        if (!list.length) return '';
-        return '<div class="cp-item-actions">' + list.map(function (t) {
-            var a = CARD_ACTIONS[t.action];
-            return '<button type="button" class="cp-act js-stop js-card-action ' + a.cls + '" data-action="' + t.action + '" title="' + esc(t.label) + '">'
-                + '<i class="' + a.icon + '"></i> ' + a.label + '</button>';
-        }).join('') + '</div>';
+        if (row.no_deadline) return line('Belum ada deadline', false, 'Ditaruh di hari tayang. Geser atau isi tanggal produksi.');
+        // H-1: the production deadline is close / past and the designer has not started
+        var urgent = open && row.needs_designer && { tomorrow: 'Deadline besok', today: 'Deadline hari ini', late: 'Lewat deadline' }[row.design_urgency];
+        if (urgent) return line(urgent + ', belum diambil ' + who, true);
+        if (prep) return line(prep === 2 ? 'Belum ada PIC' : 'Belum ada brief');
+        if (row.needs_designer && open) return line(row.designer_name ? 'Menunggu ' + who : 'Menunggu designer', false, 'Produksi mulai otomatis saat designer mengambil job');
+        if (row.needs_designer && (row.status === 'Produksi' || row.status === 'Revisi')) return line('Dikerjakan ' + who, false, 'Review otomatis saat designer menandai selesai');
+        return '';
     }
 
-    // Card, top to bottom: time + status / title / one muted line "brand · pilar · jenis" /
-    // PIC on the left, platform logos on the right (green dot + clickable once the post link is filled in)
+    // "Review, 2 hari" / "Revisi ke-2" / "✓ Published", in the colour of the status
+    function statePill(row) {
+        if (row.status === 'Published') return '<span class="wf-pill st-green"><i class="fas fa-check"></i>Published</span>';
+        var label = STATUS_LABELS[row.status] || row.status;
+        if (row.status === 'Revisi' && row.revisi_count) label = 'Revisi ke-' + row.revisi_count;
+        if (row.status === 'Review' && row.review_since) {
+            var d = moment().diff(moment(row.review_since), 'days');
+            if (d >= 1) label = 'Review, ' + d + ' hari';
+        }
+        return W.pill('plan', row.status, label);
+    }
+
+    // "M. Alfandi Nurcahyono, Amd. Kom" → "M. Alfandi" (the full name is in the tooltip)
+    function shortName(name) {
+        return String(name || '').split(',')[0].trim().split(/\s+/).slice(0, 2).join(' ');
+    }
+
+    // Card: klinik, time, status / picture, title, pilar and one note / PIC, views, platforms
     function itemHtml(row) {
-        var color = brandColor(row);
+        var color = (row.brand || []).length ? brandColor(row) : null;
         var time = scheduleBy === 'tanggal_publish'
             ? (row.tanggal_publish ? moment(row.tanggal_publish).format('HH.mm') : '')
             : 'Tayang ' + W.date(row.tanggal_publish, { weekday: false, year: false, short: true });
-
-        // the clinic shows as logo (top-left) + card color; the only tag is the content pillar
-        var logos = (row.brand || []).map(brandLogo).join('');
-        var tags = pilarLabel(row.konten_pilar);
-        // production view without a production date: shown on its publish day until a deadline is set
-        if (row.no_deadline) tags += '<span class="cp-late" title="Belum ada deadline produksi: kartu ditaruh di hari tayang. Geser kartu atau isi tanggal produksi."><i class="far fa-calendar-times"></i>Belum ada deadline</span>';
-
+        var pub = row.status === 'Published' ? row.published : null;
+        var names = (row.platforms || []).map(function (p) { return p.name; }).join(', ');
+        // everything that is not on the block itself
+        var info = [row.judul, (row.brand || []).map(function (b) { return (BRAND_META[b] || {}).title || b; }).join(', '),
+            row.assigned_to_name ? 'PIC ' + row.assigned_to_name : 'Belum ada PIC', names, row.konten_pilar,
+            pub && pub.at ? 'Tayang ' + W.date(pub.at, { time: true }) + (pub.late_by ? ', telat ' + pub.late_by : '') : ''].filter(Boolean).join('\n');
         var icons = (row.platforms || []).map(function (p) {
             return p.url
                 ? '<a class="cp-plat js-stop" href="' + esc(p.url) + '" target="_blank" rel="noopener" title="Lihat postingan ' + esc(p.name) + '">' + platformGlyph(p.name) + '</a>'
-                : '<span class="cp-plat" title="' + esc(p.name) + ' (belum ada link)">' + platformGlyph(p.name) + '</span>';
+                : '<span class="cp-plat" title="' + esc(p.name) + '">' + platformGlyph(p.name) + '</span>';
         }).join('');
-        if (row.design_status) icons = '<span class="cp-design-icon" title="Desain: ' + esc(row.design_status) + '"><i class="fas fa-pen-nib"></i></span>' + icons;
-
-        var pic = row.assigned_to_name
-            ? '<span class="cp-pic" title="PIC: ' + esc(row.assigned_to_name) + '"><span>' + esc(row.assigned_to_name) + '</span></span>'
-            : '<span class="cp-pic is-empty"><span>Belum ada PIC</span></span>';
-
-        // the main next step(s) as buttons on the card; cancel / reopen stay in the modal
-        var actions = cardActions(row);
-
-        // progress recorded from the WA group: revision count and how long it has waited for review
-        var progress = '';
-        if (row.revisi_count) progress += '<span class="cp-tag cp-tag-rev" title="Jumlah revisi yang dicatat"><i class="fas fa-undo"></i>' + row.revisi_count + '× revisi</span>';
-        if (row.status === 'Review' && row.review_since) {
-            var waited = moment().diff(moment(row.review_since), 'hours');
-            progress += '<span class="cp-tag" title="Menunggu review sejak ' + esc(W.date(row.review_since, { time: true })) + '"><i class="far fa-clock"></i>'
-                + (waited < 24 ? waited + ' jam' : Math.floor(waited / 24) + ' hari') + ' di review</span>';
-        }
-        var pub = row.status === 'Published' ? row.published : null;
-
-        // card tinted with the clinic color (light enough to keep the text readable in both themes)
-        var style = color ? ' style="--brand:' + color + ';--brand-bg:' + rgba(color, IS_DARK() ? .22 : .12) + '"' : '';
-        return '<div class="cp-item' + (row.status === 'Published' ? ' is-published' : '') + '" tabindex="0" role="button" data-id="' + row.id + '"' + style + '>'
+        var views = row.status === 'Published' && row.insight && row.insight.views !== null ? row.insight.views : null;
+        var cls = row.status === 'Published' ? ' is-published' : (row.status === 'Cancelled' ? ' is-cancelled' : '');
+        return '<div class="cp-item' + cls + '" tabindex="0" role="button" data-id="' + row.id + '" title="' + esc(info) + '"' + (color ? ' style="--brand:' + color + '"' : '') + '>'
             + '<div class="cp-item-top">'
-            + (logos ? '<span class="cp-logos">' + logos + '</span>' : '')
-            + (time ? (scheduleBy === 'tanggal_publish'
-                ? '<span class="cp-item-time" title="Jam tayang"><i class="far fa-clock"></i>' + esc(time) + '</span>'
-                // production view: the column is the production deadline; the go-live date is only a quiet hint
-                : '<span class="cp-item-when" title="Tayang ' + esc(W.date(row.tanggal_publish, { time: true })) + '"><i class="far fa-calendar"></i>' + esc(time) + '</span>') : '')
-            + (isOverdue(row) ? '<i class="fas fa-exclamation-triangle cp-warn" title="Terlewat"></i>' : '')
-            + (row.status === 'Published' ? publishedPill(pub && pub.at, pub && pub.by, pub && pub.late_by, row.tanggal_publish, insightLine(row)) : planPill(row.status)) + '</div>'
-            + '<div class="cp-item-main">' + thumbHtml(row) + '<div class="cp-item-main-text">'
+            + '<span class="cp-logos' + ((row.brand || []).length === 1 ? ' is-one' : '') + '">' + (row.brand || []).map(brandLogo).join('') + '</span>'
+            + (time ? '<span class="cp-item-time">' + esc(time) + '</span>' : '') + statePill(row) + '</div>'
+            + '<div class="cp-item-body"><div class="cp-item-main">' + thumbHtml(row) + '<div class="cp-item-text">'
             + '<div class="cp-item-title">' + esc(row.judul) + '</div>'
-            + (tags || progress ? '<div class="cp-item-tags">' + tags + progress + '</div>' : '')
-            + '</div></div>'
-            + '<div class="cp-item-foot">' + pic + (icons ? '<span class="cp-icons">' + icons + '</span>' : '') + '</div>'
-            + cardTools(row)
-            + actions
-            + '</div>';
+            + (row.konten_pilar ? '<div class="cp-item-meta">' + esc(row.konten_pilar) + '</div>' : '') + noteHtml(row) + '</div></div>'
+            + '<div class="cp-item-foot"><span class="pic">' + (row.assigned_to_name ? '<i class="fas fa-user" aria-hidden="true"></i>' + esc(shortName(row.assigned_to_name)) : '') + '</span>'
+            + (views !== null ? '<span class="views">' + fmtNum(views) + ' views</span>' : '')
+            + '<span class="cp-icons">' + icons + '</span></div></div></div>';
     }
 
-    /**
-     * Status of published content and uploaded konten rutin, the same for both, on the right of the card:
-     * "✓ Published · 09.00" (the card already sits under its day: the date only shows when it went live on
-     * another day), under it the numbers (views, likes, comments), under that how late it was.
-     * Who recorded it: tooltip.
-     */
-    function publishedPill(at, by, lateBy, day, stats) {
-        var when = '';
-        if (at) {
-            when = day && !moment(at).isSame(moment(day), 'day')
-                ? W.date(at, { weekday: false, year: false, short: true, time: true })
-                : moment(at).format('HH.mm');
-        }
-        return '<span class="cp-status"' + (by ? ' title="Dicatat oleh ' + esc(by) + (at ? ' · tayang ' + esc(W.date(at, { time: true })) : '') + '"' : '') + '>'
-            + '<span class="wf-pill st-green"><i class="fas fa-check"></i>Published' + (when ? ' · ' + esc(when) : '') + '</span>'
-            + (stats || '')
-            + (lateBy ? '<span class="cp-late"><i class="far fa-clock"></i>telat ' + esc(lateBy) + '</span>' : '')
-            + '</span>';
+    // When something went live: the time, with the date only when it was another day than planned
+    function liveWhen(at, day) {
+        if (!at) return '';
+        return day && !moment(at).isSame(moment(day), 'day')
+            ? W.date(at, { weekday: false, year: false, short: true, time: true })
+            : moment(at).format('HH.mm');
     }
-    /**
-     * Preview square next to the title, in this order: the published Instagram post (click = open it),
-     * the picture of the link referensi (click = open the reference), the first reference picture of the
-     * brief. The last two are marked "Ref".
-     */
+
+    // Picture: the published Instagram post (click = open it), else the picture of the link referensi or the brief
     function thumbHtml(row) {
         var t = row.thumb;
         if (!t) return '';
         var img = '<img src="' + esc(t.url) + '" alt="" loading="lazy">';
-        if (t.kind === 'post') {
-            var ig = (row.platforms || []).filter(function (p) { return p.name === 'Instagram' && p.url; })[0];
-            return ig
-                ? '<a class="cp-thumb js-stop" href="' + esc(ig.url) + '" target="_blank" rel="noopener" title="Lihat postingan di Instagram">' + img + '</a>'
-                : '<span class="cp-thumb">' + img + '</span>';
-        }
-        if (t.kind === 'link' && t.link) {
-            return '<a class="cp-thumb is-ref js-stop" href="' + esc(t.link) + '" target="_blank" rel="noopener" title="Buka link referensi">' + img + '<b><i class="fas fa-link"></i> Ref</b></a>';
-        }
-        return '<span class="cp-thumb is-ref" title="Gambar referensi dari brief">' + img + '<b>Ref</b></span>';
+        var ig = t.kind === 'post' && (row.platforms || []).filter(function (p) { return p.name === 'Instagram' && p.url; })[0];
+        return ig
+            ? '<a class="cp-thumb js-stop" href="' + esc(ig.url) + '" target="_blank" rel="noopener" title="Lihat postingan di Instagram">' + img + '</a>'
+            : '<span class="cp-thumb">' + img + '</span>';
     }
 
-    // pillar as a small coloured label (same colours as the weekly pillar mix)
     function pilarLabel(p) {
-        if (!p) return '';
-        var i = PILAR_LIST.indexOf(p);
-        var color = PILAR_COLORS[(i < 0 ? 5 : i) % PILAR_COLORS.length];
-        return '<span class="cp-pilar" style="--p:' + color + '" title="Pilar konten">' + esc(p) + '</span>';
+        return p ? '<span title="Pilar konten">' + esc(p) + '</span>' : '';
     }
 
-    // "(selesai/total)": done = Published (publish mode) or Review/Siap Publish/Published (production mode).
-    // Red only for past days with unfinished items; cancelled items are not counted.
-    // Konten rutin count too: uploaded = done, skipped days are left out.
-    function dayStat(day, rows, routines) {
+    // "2/5": done = Published (publish mode) or Review/Siap Publish/Published (production mode).
+    // Cancelled and skipped items are not counted.
+    function dayStat(rows, routines) {
         var doneSt = scheduleBy === 'tanggal_produksi' ? ['Review', 'Done', 'Published'] : ['Published'];
         var active = rows.filter(function (r) { return r.status !== 'Cancelled'; });
         var rt = (routines || []).filter(function (o) { return o.state !== 'skipped'; });
         var total = active.length + rt.length;
-        if (!total) return '';
+        if (!total) return '<span class="cp-day-stat"></span>';
         var done = active.filter(function (r) { return doneSt.indexOf(r.status) !== -1; }).length
             + rt.filter(function (o) { return o.state === 'posted'; }).length;
-        var cls = done === total ? 'green' : (day.isBefore(moment(), 'day') ? 'red' : (done ? 'yellow' : ''));
-        var title = scheduleBy === 'tanggal_produksi' ? 'Sudah diproduksi / total' : 'Sudah published / total';
-        return '<span class="cp-day-stat ' + cls + '" title="' + title + '">' + done + '/' + total + '</span>';
+        return '<span class="cp-day-stat" title="' + (scheduleBy === 'tanggal_produksi' ? 'Sudah diproduksi / total' : 'Sudah published / total') + '">' + done + '/' + total + '</span>';
     }
 
-    // Content and konten rutin of one day, in order of time
-    function dayItems(rows, routines) {
-        var list = rows.map(function (r) {
-            return { t: r.tanggal_publish ? moment(r.tanggal_publish).format('HH:mm') : '99:99', html: itemHtml(r) };
-        });
-        if (scheduleBy === 'tanggal_publish') {
-            (routines || []).forEach(function (o) { list.push({ t: o.time, html: routineHtml(o) }); });
-            list.sort(function (a, b) { return a.t < b.t ? -1 : (a.t > b.t ? 1 : 0); });
-        }
-        return list.map(function (x) { return x.html; }).join('');
+    // Content of one day, in order of time (konten rutin has its own checklist above it)
+    function dayItems(rows) {
+        return rows.map(function (r) {
+            return { t: scheduleBy === 'tanggal_publish' && r.tanggal_publish ? moment(r.tanggal_publish).format('HH:mm') : '', html: itemHtml(r) };
+        }).sort(function (a, b) { return a.t < b.t ? -1 : (a.t > b.t ? 1 : 0); }).map(function (x) { return x.html; }).join('');
     }
 
     // hari penting of a day (from the Hari Penting calendar), under the day header
@@ -988,54 +786,66 @@ $(function () {
             var routines = routinesByDay[key] || [];
             rows.forEach(function (r) { rowsById[r.id] = r; });
             routines.forEach(function (o) { routineByKey[o.key] = o; });
+            var rutin = scheduleBy === 'tanggal_publish' ? routineBox(routines) : '';
             var isToday = d.isSame(moment(), 'day');
             var isPast = d.isBefore(moment(), 'day');
             html += '<div class="cp-day' + (isToday ? ' is-today' : '') + (isPast ? ' is-past' : '') + '" data-date="' + key + '">'
                 + '<div class="cp-day-head">'
-                + '<div class="cp-day-date"><strong>' + W.HARI[d.day()] + '</strong><span>' + d.date() + ' ' + W.BULAN_PANJANG[d.month()] + ' ' + d.year() + '</span></div>'
+                + '<div class="cp-day-date" title="' + esc(W.dayTitle(d)) + '"><strong><span class="cp-day-long" style="color:inherit">' + W.HARI[d.day()] + '</span><span class="cp-day-short" style="color:inherit">' + W.HARI[d.day()].slice(0, 3) + '</span></strong>'
+                + '<span class="cp-day-long">' + d.date() + ' ' + W.BULAN_PANJANG[d.month()] + '</span><span class="cp-day-short">' + d.date() + '</span></div>'
                 + (isToday ? '<span class="cp-day-today">Hari ini</span>' : '')
-                + dayStat(d, rows, scheduleBy === 'tanggal_publish' ? routines : [])
-                + (CAN_MANAGE ? '<button type="button" class="cp-day-add" data-date="' + key + '" title="Jadwalkan konten di ' + W.dayTitle(d) + '"><i class="fas fa-plus"></i></button>' : '')
-                + '</div>' + hpPills(hariPenting[key], key) + '<div class="cp-day-list" data-date="' + key + '">'
-                + (rows.length || (scheduleBy === 'tanggal_publish' && routines.length) ? dayItems(rows, routines) : '<div class="cp-day-empty">Kosong</div>')
+                + dayStat(rows, scheduleBy === 'tanggal_publish' ? routines : [])
+                + (CAN_MANAGE ? '<button type="button" class="cp-day-add" data-date="' + key + '" title="Jadwalkan konten di ' + W.dayTitle(d) + '" aria-label="Jadwalkan konten di ' + W.dayTitle(d) + '"><i class="fas fa-plus"></i></button>' : '')
+                + '</div>' + hpPills(hariPenting[key], key) + rutin + '<div class="cp-day-list" data-date="' + key + '">'
+                + (rows.length ? dayItems(rows) : (rutin ? '' : '<div class="cp-day-empty">Belum ada konten</div>'))
                 + '</div></div>';
         }
         $('#weekBoard').html(html);
         enableDrag();
-        renderDayNav(grouped, routinesByDay);
+        renderDayNav();
         layoutSlider();
     }
 
-    // pillar colours of the coloured pillar label on the cards
-    var PILAR_LIST = @json($kontenPilar);
-    var PILAR_COLORS = ['#2563eb', '#db2777', '#f59f00', '#16a34a', '#7c3aed', '#0891b2'];
+    function scrollBoard(x, y) {
+        var b = document.getElementById('weekBoard');
+        try { b.scrollTo({ left: x, top: y, behavior: 'instant' }); } catch (e) { b.scrollLeft = x; b.scrollTop = y; }
+    }
+    // puts a day at the left edge of the slider, without the smooth scroll (nothing slides past on opening a week)
+    function jumpToDay($day) {
+        var x = $day && $day.length ? $day[0].offsetLeft : 0;
+        scrollBoard(x, 0);
+    }
 
-    var lastBoardKey = null;
+    var lastBoardKey = null, hiddenFocus = null; // hiddenFocus: day to open on once the board is visible
+    var firstBoard = @json($firstBoard); // this week without filters, came along with the page
     function loadBoard(opts) {
         opts = opts || {};
         var seq = ++boardSeq;
-        if (!opts.silent) $('#weekBoard').css('opacity', .5);
-        var params = boardParams();
-        $.get(ROUTES.week, $.extend({ with_counts: 1 }, params)).done(function (resp) {
+        var params = boardParams(), ready = null;
+        if (firstBoard && JSON.stringify(params) === JSON.stringify(firstBoard.params)) ready = $.Deferred().resolve(firstBoard.resp);
+        firstBoard = null; // only for opening the page
+        if (!opts.silent && !ready) $('#weekBoard').css('opacity', .5);
+        (ready || $.get(ROUTES.week, $.extend({ with_counts: 1 }, params))).done(function (resp) {
             if (seq !== boardSeq) return; // week/mode changed meanwhile
             if (resp && resp.counts) applyCounts(resp.counts);
-            // the 10-second refresh only redraws when something changed (no flicker, hover / focus kept)
+            // the 20-second refresh only redraws when something changed (no flicker, hover / focus kept)
             var key = JSON.stringify([params, resp && resp.data, resp && resp.routines, resp && resp.hari_penting]);
             if (opts.silent && key === lastBoardKey) return;
             lastBoardKey = key;
-            // a redraw keeps where the user was looking (days scroll sideways, each day scrolls down)
+            // a redraw keeps where the user was looking (sideways and down)
             var $board = $('#weekBoard');
-            var keepX = $board.scrollLeft(), keepY = {};
-            $board.find('.cp-day-list').each(function () { keepY[$(this).data('date')] = this.scrollTop; });
+            var keepX = $board.scrollLeft(), keepY = $board.scrollTop();
             renderBoard((resp && resp.data) || {}, (resp && resp.routines) || {}, (resp && resp.hari_penting) || {});
             if (opts.silent) {
-                $board.scrollLeft(keepX);
-                $board.find('.cp-day-list').each(function () { if (keepY[$(this).data('date')]) this.scrollTop = keepY[$(this).data('date')]; });
+                scrollBoard(keepX, keepY);
             }
-            if (opts.scrollToday) {
-                var $today = $board.find('.cp-day.is-today');
-                if ($today.length && window.innerWidth < 576) $('html, body').animate({ scrollTop: $today.offset().top - 70 }, 200);
-                else if ($today.length) $board.scrollLeft($today[0].offsetLeft);
+            // another week opens on the asked day, on today, or on its Monday (not where the last week was left)
+            if (opts.focusDay) {
+                var $day = $board.find('.cp-day[data-date="' + opts.focusDay + '"]');
+                if (!$board.is(':visible')) hiddenFocus = opts.focusDay;
+                else if (!isPhoneWidth()) jumpToDay($day);
+                else if ($day.length && opts.scrollPage) $('html, body').animate({ scrollTop: $day.offset().top - 70 }, 200);
+                updateSlider();
             }
         }).fail(function () {
             if (seq === boardSeq) $('#weekBoard').html('<div class="wf-empty">Gagal memuat jadwal. Coba muat ulang halaman.</div>');
@@ -1044,12 +854,12 @@ $(function () {
         });
     }
 
-    // Drag a card to another day (desktop only; on phones change the date in the form)
+    // Drag a card to another day (with a mouse; on phones change the date in the form)
     function enableDrag() {
-        if (!CAN_MANAGE || IS_TOUCH || !$.fn.sortable) return;
+        if (!CAN_MANAGE || !HAS_MOUSE || !$.fn.sortable) return;
         $('#weekBoard .cp-day-list').sortable({
             connectWith: '#weekBoard .cp-day-list',
-            items: '.cp-item:not(.cp-routine):not(.is-published)', // konten rutin follows its own days; published stays
+            items: '.cp-item:not(.is-published)', // published stays; konten rutin is not in this list
             placeholder: 'cp-item-placeholder',
             tolerance: 'pointer',
             start: function () { window._cpDragging = true; },
@@ -1072,11 +882,11 @@ $(function () {
         });
     }
 
-    $(document).on('click keydown', '#weekBoard .cp-item', function (e) {
+    $(document).on('click keydown', '#weekBoard .cp-item, #weekBoard .cp-rt-line', function (e) {
         if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
         if ($(e.target).closest('.js-stop').length) return;
         e.preventDefault();
-        if ($(this).hasClass('cp-routine')) { openRoutine($(this).data('routine')); return; }
+        if ($(this).hasClass('cp-rt-line')) { openRoutine($(this).data('routine')); return; }
         openPlan($(this).data('id'));
     });
     $(document).on('click', '#weekBoard .cp-day-add', function () { prepareNewPlan({ date: $(this).data('date') }); });
@@ -1086,93 +896,101 @@ $(function () {
         prepareNewPlan({ date: String($(this).data('date')), judul: String($(this).data('title')) });
     });
 
-    // ---- day slider: N comfortable columns (from the board width), ◀ ▶ one day, chips to jump
-    var colStep = 0;
+    // ---- day slider: N comfortable columns (from the board width), chips to jump
+    // the board fills the window down to its bottom edge and scrolls inside; on phones the page scrolls
+    function fitBoard() {
+        var b = document.getElementById('weekBoard');
+        if (!b) return;
+        if (!b.offsetParent) return; // Ide Konten is open
+        b.style.height = Math.max(360, window.innerHeight - (b.getBoundingClientRect().top + window.pageYOffset) - 16) + 'px';
+        if (isPhoneWidth()) b.style.height = '';
+    }
     function layoutSlider() {
         var b = document.getElementById('weekBoard');
         if (!b) return;
-        if (window.innerWidth < 576) { b.style.removeProperty('--cp-col-w'); return; }
+        $(b).toggleClass('is-week', density === 'week' && !isPhoneWidth()).removeClass('is-narrow');
+        if (isPhoneWidth()) { b.style.removeProperty('--cp-col-w'); fitBoard(); return; }
         var w = b.clientWidth;
         if (w < 100) return; // board hidden (Ide Konten tab): measured again when Jadwal opens
-        var n = w >= 1500 ? 4 : (w >= 1050 ? 3 : (w >= 640 ? 2 : 1));
-        var col = Math.floor((w - 12 * (n - 1)) / n);
+        var week = density === 'week', gap = week ? 8 : 12;
+        var n = week ? 7 : (w >= 1500 ? 4 : (w >= 1050 ? 3 : (w >= 640 ? 2 : 1)));
+        var col = Math.floor((w - gap * (n - 1)) / n);
+        if (week) col = Math.max(140, col); // a small window scrolls sideways instead of squeezing the cards
         b.style.setProperty('--cp-col-w', col + 'px');
-        colStep = col + 12;
+        $(b).toggleClass('is-narrow', col < 180);
+        $('#cpDayNav').toggleClass('is-idle', week && col * 7 + gap * 6 <= w + 1);
+        fitBoard();
         updateSlider();
     }
     function updateSlider() {
         var b = document.getElementById('weekBoard');
         if (!b) return;
-        var max = b.scrollWidth - b.clientWidth - 2;
-        $('#cpSlidePrev').prop('disabled', b.scrollLeft <= 2);
-        $('#cpSlideNext').prop('disabled', b.scrollLeft >= max);
         var left = b.scrollLeft, right = left + b.clientWidth;
         $('#weekBoard .cp-day').each(function (i) {
             var mid = this.offsetLeft + this.offsetWidth / 2;
             $('#cpDayNav .cp-day-chip').eq(i).toggleClass('in-view', mid >= left && mid <= right);
         });
     }
-    function renderDayNav(grouped, routinesByDay) {
+    // days in view are marked
+    function renderDayNav() {
         var html = '';
         for (var i = 0; i < 7; i++) {
-            var d = weekStart.clone().add(i, 'days'), key = d.format('YYYY-MM-DD');
-            var n = (grouped[key] || []).filter(function (r) { return r.status !== 'Cancelled'; }).length
-                + (scheduleBy === 'tanggal_publish' ? ((routinesByDay || {})[key] || []).length : 0);
-            html += '<button type="button" class="cp-day-chip' + (d.isSame(moment(), 'day') ? ' is-today' : '') + '" data-index="' + i + '" title="' + esc(W.dayTitle(d)) + '">'
-                + W.HARI[d.day()].slice(0, 3) + '<b>' + d.date() + '</b>' + (n ? '<span class="n">' + n + '</span>' : '') + '</button>';
+            var d = weekStart.clone().add(i, 'days');
+            html += '<button type="button" class="btn btn-outline-secondary cp-day-chip' + (d.isSame(moment(), 'day') ? ' is-today' : '') + '" data-index="' + i + '" title="' + esc(W.dayTitle(d)) + '">' + '<span class="d">' + W.HARI[d.day()].slice(0, 3) + '</span> <b>' + d.date() + '</b></button>';
         }
         $('#cpDayNav').html(html);
     }
     $('#cpDayNav').on('click', '.cp-day-chip', function () {
         var day = $('#weekBoard .cp-day').get(+$(this).data('index'));
-        if (day) document.getElementById('weekBoard').scrollLeft = day.offsetLeft;
-    });
-    $('#cpSlidePrev, #cpSlideNext').on('click', function () {
-        var b = document.getElementById('weekBoard');
-        b.scrollLeft += (this.id === 'cpSlideNext' ? 1 : -1) * (colStep || b.clientWidth);
+        if (day) document.getElementById('weekBoard').scrollTo({ left: day.offsetLeft, behavior: 'smooth' });
     });
     var sliderTick = null;
     $('#weekBoard').on('scroll', function () {
         if (sliderTick) return;
         sliderTick = requestAnimationFrame(function () { sliderTick = null; updateSlider(); });
     });
-    $('#schedule-tab').on('shown.bs.tab', function () { layoutSlider(); loadBoard({ silent: true }); });
-    // the week and the board actions belong to Jadwal only
-    $('#cpMainTabs').on('shown.bs.tab', 'a', function () { $('.js-schedule-only').toggle(this.id === 'schedule-tab'); });
+    $('#schedule-tab').on('shown.bs.tab', function () {
+        layoutSlider();
+        if (hiddenFocus && !isPhoneWidth()) jumpToDay($('#weekBoard .cp-day[data-date="' + hiddenFocus + '"]'));
+        hiddenFocus = null;
+        updateSlider();
+        loadBoard({ silent: true });
+    });
+    // the second line belongs to Jadwal only
+    $('#cpMainTabs').on('shown.bs.tab', '.pk-tab', function () {
+        $('.js-schedule-only').toggle(this.id === 'schedule-tab');
+        $('.js-not-idea').toggle(this.id !== 'idea-tab');
+        // a refresh stays on the same tab
+        var tab = { 'idea-tab': 'ide', 'analytics-tab': 'analitik' }[this.id];
+        window.history.replaceState(null, '', window.location.pathname + (tab ? '?tab=' + tab : ''));
+    });
+    function showTab(name) { $({ ide: '#idea-tab', analitik: '#analytics-tab' }[name]).tab('show'); }
     var sliderResize = null;
     $(window).on('resize', function () { clearTimeout(sliderResize); sliderResize = setTimeout(layoutSlider, 150); });
 
-    // ---- section icons on the cards: off by default (remembered in this browser)
-    var showTools = false;
-    try { showTools = localStorage.getItem('cp_tools') === '1'; } catch (e) {}
-    function applyTools() {
-        $('#weekBoard').toggleClass('show-tools', showTools);
-        $('#btnTools').toggleClass('active', showTools).attr('aria-pressed', showTools);
-    }
-    $('#btnTools').on('click', function () {
-        showTools = !showTools;
-        try { localStorage.setItem('cp_tools', showTools ? '1' : '0'); } catch (e) {}
-        applyTools();
-    });
-    applyTools();
-
-    // ---- card density: Lengkap / Ringkas (remembered in this browser)
+    // ---- view: full cards in wide columns, or the 7 days at once (remembered in this browser; phones have one list)
     var density = 'full';
-    try { density = localStorage.getItem('cp_density') || 'full'; } catch (e) {}
+    try { density = localStorage.getItem('cp_view') || 'full'; } catch (e) {}
     function applyDensity() {
-        $('#weekBoard').toggleClass('is-compact', density === 'compact');
-        $('#cpDensity button').each(function () { $(this).toggleClass('active', $(this).data('density') === density); });
+        $('#cpDensity .dropdown-item').each(function () { $(this).attr('aria-checked', $(this).data('density') === density); });
+        layoutSlider();
     }
-    $('#cpDensity').on('click', 'button', function () {
+    $('#cpDensity').on('click', '.dropdown-item', function () {
         density = $(this).data('density');
-        try { localStorage.setItem('cp_density', density); } catch (e) {}
+        try { localStorage.setItem('cp_view', density); } catch (e) {}
         applyDensity();
+        jumpToDay($('#weekBoard .cp-day.is-today'));
+        updateSlider();
     });
     applyDensity();
 
     // ---- mode, week navigation, "Tugas Saya"
     function updateModeUi() {
-        $('#cpMode button').each(function () { $(this).toggleClass('active', $(this).data('mode') === scheduleBy); });
+        $('#cpMode button').each(function () { $(this).attr('aria-checked', $(this).data('mode') === scheduleBy); });
+        // the unusual order stays readable on the button
+        var prod = scheduleBy === 'tanggal_produksi';
+        $('#cpViewLabel').text(prod ? 'Deadline produksi' : 'Atur');
+        $('#cpViewBtn').toggleClass('is-on', prod);
     }
     $('#cpMode button').on('click', function () {
         scheduleBy = $(this).data('mode');
@@ -1182,8 +1000,8 @@ $(function () {
 
     $('#btnMine').on('click', function () {
         onlyMine = !onlyMine;
-        $(this).toggleClass('active', onlyMine).attr('aria-pressed', onlyMine);
         try { localStorage.setItem('cp_only_mine', onlyMine ? '1' : '0'); } catch (e) {}
+        updateMine();
         loadBoard();
     });
 
@@ -1191,26 +1009,28 @@ $(function () {
     function updateWeekLabel() {
         var end = weekEnd();
         var label = weekStart.month() === end.month()
-            ? weekStart.date() + ' – ' + end.date() + ' ' + W.BULAN_PANJANG[end.month()] + ' ' + end.year()
-            : weekStart.date() + ' ' + W.BULAN_PANJANG[weekStart.month()] + ' – ' + end.date() + ' ' + W.BULAN_PANJANG[end.month()] + ' ' + end.year();
+            ? weekStart.date() + ' – ' + end.date() + ' ' + W.BULAN[end.month()] + ' ' + end.year()
+            : weekStart.date() + ' ' + W.BULAN[weekStart.month()] + ' – ' + end.date() + ' ' + W.BULAN[end.month()] + ' ' + end.year();
         $('#cpWeekLabel').text(label);
         $('#cpWeekDate').val(weekStart.format('YYYY-MM-DD'));
         $('#btnThisWeek').toggle(!weekStart.isSame(moment().startOf('isoWeek'), 'day'));
     }
-    function goToWeek(day) {
+    // exact: open on that very day (date picker, search result, "Hari ini"); otherwise today when it is in the week, else Monday
+    function goToWeek(day, exact) {
         weekStart = moment(day).startOf('isoWeek');
         updateWeekLabel();
-        loadBoard();
+        var focus = exact ? moment(day) : (weekStart.isSame(moment(), 'isoWeek') ? moment() : weekStart);
+        loadBoard({ focusDay: focus.format('YYYY-MM-DD'), scrollPage: !!exact });
     }
     $('#btnWeekLabel').on('click', function () {
         var input = document.getElementById('cpWeekDate');
         try { if (input.showPicker) { input.showPicker(); return; } } catch (e) {}
         input.focus(); input.click();
     });
-    $('#cpWeekDate').on('change', function () { if (this.value) goToWeek(this.value); });
+    $('#cpWeekDate').on('change', function () { if (this.value) goToWeek(this.value, true); });
     $('#btnPrevWeek').on('click', function () { goToWeek(weekStart.clone().subtract(7, 'days')); });
     $('#btnNextWeek').on('click', function () { goToWeek(weekStart.clone().add(7, 'days')); });
-    $('#btnThisWeek').on('click', function () { goToWeek(moment()); });
+    $('#btnThisWeek').on('click', function () { goToWeek(moment(), true); });
 
     // ---- search: typing filters this week's board and lists the matches of all weeks under the box;
     // a result jumps to its week and opens the content. "#123" finds content number 123.
@@ -1283,6 +1103,7 @@ $(function () {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(runSearch, 300);
     }).on('focus', function () {
+        $('#cpSearch').addClass('is-open'); // phones: the box takes the whole line
         if (searchQ && $('#cpSearchDrop').children().length) $('#cpSearchDrop').show();
     }).on('keydown', function (e) {
         var $items = $('#cpSearchDrop .cp-search-item'), $cur = $items.filter('.is-focus'), i = $items.index($cur);
@@ -1309,11 +1130,13 @@ $(function () {
         if ($it.data('routine')) { openRoutine($it.data('routine')); return; }
         if ($it.data('design')) { window.open(ROUTES.designPage + '?open=' + $it.data('design'), '_blank'); return; }
         var date = String($it.data('date') || '');
-        if (date && !moment(date).isSame(weekStart, 'isoWeek')) goToWeek(date);
+        if (date && !moment(date).isSame(weekStart, 'isoWeek')) goToWeek(date, true);
         openPlan($it.data('id'));
     });
     $(document).on('mousedown', function (e) {
-        if (!$(e.target).closest('#cpSearch').length) $('#cpSearchDrop').hide();
+        if ($(e.target).closest('#cpSearch').length) return;
+        $('#cpSearchDrop').hide();
+        $('#cpSearch').removeClass('is-open');
     }).on('keydown', function (e) {
         if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K') && $('#scheduleTab').is(':visible')) {
             e.preventDefault();
@@ -1329,7 +1152,8 @@ $(function () {
         $('#btnOverdue').toggle(late > 0);
         $('#stat_nolink').text(noLink);
         $('#btnNoLink').toggle(CAN_MANAGE && noLink > 0);
-        refreshAlerts();
+        // the Ide tab with a filter on counts its own ideas
+        if (c.ide && !ideasFiltered()) showIdeaStats(c.ide);
     }
     // Published on Instagram without a post link: open the list, each opens the content to add the link
     $('#btnNoLink').on('click', function () {
@@ -1411,7 +1235,7 @@ $(function () {
         }
         var orig = String($card.data('publish') || '');
         if (!publish && orig && when.isAfter(moment(orig.slice(0, 10)), 'day')) {
-            Swal.fire('Melewati hari tayang', 'Deadline produksi tidak boleh setelah tanggal tayang (' + W.date(orig.slice(0, 10)) + '). Jadwalkan ulang di mode "Tanggal publish" bila tayangnya ikut mundur.', 'warning');
+            Swal.fire('Melewati hari tayang', 'Deadline produksi tidak boleh setelah tanggal tayang (' + W.date(orig.slice(0, 10)) + '). Jadwalkan ulang di mode "Tgl publish" bila tayangnya ikut mundur.', 'warning');
             return;
         }
         var payload = publish ? { tanggal_publish: date + ' ' + time + ':00' } : { tanggal_produksi: date };
@@ -1504,6 +1328,59 @@ $(function () {
         $select.trigger('change'); // redraws the buttons + e.g. the link publikasi inputs for platforms
     });
 
+    /**
+     * Unsaved work in a form window. clean() = "what is on screen now is saved"; closing the window with
+     * other values asks first. extra(): state outside the plain fields (editor text, picked images).
+     */
+    var guards = [];
+    function formGuard($modal, $form, extra) {
+        var base = null, skip = false;
+        function snap() {
+            var out = [];
+            $form.find('input, textarea, select').each(function () {
+                var key = this.name || this.id;
+                if (!key || key === 'files' || $(this).closest('.note-editor, .select2-container').length || this.id === 'cb_isi_konten') return;
+                var v = this.type === 'checkbox' ? (this.checked ? '1' : '')
+                    : this.type === 'file' ? Array.from(this.files || []).map(function (f) { return f.name + f.size; }).join('|')
+                    : [].concat($(this).val() || []).join('|');
+                if (v !== '') out.push(key + '=' + v);
+            });
+            return out.join('\n') + (extra ? '\n' + extra() : '');
+        }
+        var g = {
+            clean: function () { base = snap(); },
+            dirty: function () { return CAN_MANAGE && base !== null && $modal.hasClass('show') && snap() !== base; },
+            /** Runs fn right away, or after "Buang perubahan". */
+            ask: function (fn) {
+                if (!g.dirty()) { fn(); return; }
+                Swal.fire({
+                    title: 'Perubahan belum disimpan', text: 'Isian yang baru diubah akan hilang.', icon: 'warning',
+                    // the safe choice is the main button; Esc or a click beside the dialog also keeps the work
+                    showCancelButton: true, confirmButtonText: 'Lanjut mengisi', cancelButtonText: 'Buang perubahan', reverseButtons: true
+                }).then(function (res) { if (res.dismiss === Swal.DismissReason.cancel) { g.clean(); fn(); } });
+            },
+            /** Close without asking (saved / deleted). */
+            close: function () { skip = true; $modal.modal('hide'); }
+        };
+        $modal.on('hide.bs.modal', function (e) {
+            if (e.target !== this) return;
+            if (skip || !g.dirty()) { skip = false; return; }
+            e.preventDefault();
+            g.ask(function () { g.close(); });
+        }).on('hidden.bs.modal', function (e) { if (e.target === this) { base = null; skip = false; } });
+        guards.push(g);
+        return g;
+    }
+    function anyDirty() { return guards.some(function (g) { return g.dirty(); }); }
+    window.addEventListener('beforeunload', function (e) { if (anyDirty()) { e.preventDefault(); e.returnValue = ''; } });
+    // a window closed on top of another one (e.g. the editor's link window) must not unlock the page behind it
+    $(document).on('hidden.bs.modal', '.modal', function () { if ($('.modal.show').length) $('body').addClass('modal-open'); });
+
+    var planGuard = formGuard($planModal, $planForm, function () {
+        var html = briefHtml();
+        return [isEmptyHtml(html) ? '' : html, briefFiles ? briefFiles.files.length : 0, briefRemoved.join('|')].join('\n');
+    });
+
     function setPlanReadOnly(readOnly) {
         $planForm.find('input, textarea, select').not('[type=hidden]').prop('disabled', readOnly);
         $planModal.find('.js-chip-picker').trigger('change.select2'); // redraw buttons as (not) clickable
@@ -1542,6 +1419,7 @@ $(function () {
         $('#tab-' + name + '-tab').addClass('active').attr('aria-selected', 'true');
         $planModal.find('.tab-content:first > .tab-pane').removeClass('active show');
         $('#tab-' + name).addClass('active show');
+        if (name === 'brief') initEditor(); // the brief is opened from here, not by a click on its tab
     }
 
     // ---- new content = 3 steps (Dasar required; Penugasan & Brief optional). 0 = editing: all fields + tabs.
@@ -1627,6 +1505,7 @@ $(function () {
         $planModal.find('.modal-body').scrollTop(0);
         if (currentSection === 'penugasan') showDesignerLoad();
         if (currentSection === 'dasar') showBestTime();
+        if (currentSection === 'ringkasan') showCurrentStep();
     }
     function clearSection() {
         currentSection = null;
@@ -1637,7 +1516,14 @@ $(function () {
         $('#cpBackSummary').hide();
         $planModal.find('.btn-save-plan').show();
     }
-    $('#cpBackSummary').on('click', function () { sectionFromSummary = false; setSection('ringkasan'); });
+    $('#cpBackSummary').on('click', function () {
+        var changed = planGuard.dirty(), id = currentPlan && currentPlan.id;
+        planGuard.ask(function () {
+            sectionFromSummary = false;
+            // thrown-away edits: load the saved content again, so they are not sent along with a later save
+            if (changed && id) openPlan(id, false, { section: 'ringkasan' }); else setSection('ringkasan');
+        });
+    });
     $(document).on('click', '#cpSummary .js-section', function () {
         sectionFromSummary = true;
         openSectionNow($(this).data('section'));
@@ -1659,17 +1545,6 @@ $(function () {
     // inside the summary (preparation checklist)
     $(document).on('click', '#cpWorkflowActions .js-prep', function () { sectionFromSummary = true; focusSection(+$(this).data('step')); });
 
-    // on the card: preparation buttons and the small section icons
-    $(document).on('click', '#weekBoard .js-card-prep', function (e) {
-        e.preventDefault();
-        openPlan($(this).closest('.cp-item').data('id'), false, { section: +$(this).data('step') === 3 ? 'brief' : 'penugasan' });
-    });
-    $(document).on('click', '#weekBoard .js-card-section', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        openPlan($(this).closest('.cp-item').data('id'), false, { section: $(this).data('section') });
-    });
-
     // which parts a content has at its stage
     function sectionsFor(p) {
         var produced = ['Produksi', 'Review', 'Revisi', 'Done', 'Published'].indexOf(p.status) !== -1;
@@ -1680,18 +1555,6 @@ $(function () {
         if (p.status === 'Published') list.push('report');
         list.push('riwayat');
         return list;
-    }
-
-    // small icon buttons on a card, straight to one part
-    function cardTools(row) {
-        var list = ['dasar', 'penugasan', 'brief'];
-        if (row.needs_designer || row.design_status) list.push('desain');
-        if (row.status === 'Published') list.push('report');
-        list.push('riwayat');
-        return '<div class="cp-item-tools">' + list.map(function (k) {
-            return '<button type="button" class="cp-tool js-stop js-card-section" data-section="' + k + '" title="' + esc(SECTIONS[k].label) + '" aria-label="' + esc(SECTIONS[k].label) + '">'
-                + '<i class="' + SECTIONS[k].icon + '"></i></button>';
-        }).join('') + '</div>';
     }
 
     function optionText(sel, value) {
@@ -1855,6 +1718,7 @@ $(function () {
         }
         renderLinkInputs($('#platform').val() || [], {});
         setWizard(1);
+        planGuard.clean();
         $planModal.modal('show');
     }
 
@@ -1930,7 +1794,7 @@ $(function () {
             Review: 'Menunggu review: Approve bila siap tayang, atau minta revisi dengan catatan.',
             Revisi: 'Perbaiki konten lalu ajukan review lagi.',
             Done: 'Siap tayang. Setelah diposting, tandai Published dan isi link postingan.',
-            Published: 'Sudah tayang. Isi angka performa di tab Report.',
+            Published: 'Sudah tayang. Lihat perkembangannya di bagian Insight & report.',
             Cancelled: 'Konten dibatalkan.'
         }[p.status] || '';
         var note = last ? '<strong>' + esc(last.user) + '</strong> · ' + W.date(last.at, { time: true }) + '\n' + esc(last.notes) : '';
@@ -1965,6 +1829,15 @@ $(function () {
         $('#cpWorkflowActions').html(btns).toggle(!!btns);
         $('#cpWorkflow').show();
     }
+
+    // narrow screens: the bar of steps scrolls sideways, start at the step the content is in
+    function showCurrentStep() {
+        var bar = document.getElementById('cpSteps'), cur = bar && bar.querySelector('.cp-step.current');
+        if (!cur) return;
+        var b = bar.getBoundingClientRect(), c = cur.getBoundingClientRect();
+        bar.scrollLeft += c.left - b.left - (b.width - c.width) / 2;
+    }
+    $planModal.on('shown.bs.modal', showCurrentStep);
 
     function renderDesignList(p) {
         var list = p.design_requests || [];
@@ -2004,6 +1877,7 @@ $(function () {
             renderSummary(p);
             if (!keepTab) sectionFromSummary = false;
             openSectionNow(opts.section || keepSection || 'ringkasan');
+            planGuard.clean();
             if (!$planModal.hasClass('show')) $planModal.modal('show');
         }).fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Konten tidak ditemukan.'), 'error'); });
     }
@@ -2156,18 +2030,6 @@ $(function () {
     });
 
     // Quick actions on the board cards: the main next step without opening the modal
-    $(document).on('click', '#weekBoard .js-card-action', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var row = rowsById[$(this).closest('.cp-item').data('id')];
-        if (!row) return;
-        runTransition({
-            id: row.id, judul: row.judul, transitions: row.transitions, tanggal_publish: row.tanggal_publish,
-            platform: (row.platforms || []).map(function (p) { return p.name; }),
-            jenis_konten: row.jenis_konten || [],
-            link_publikasi: row.link_publikasi || {}
-        }, $(this).data('action'));
-    });
 
     // ---- link publikasi inputs (one per platform)
     function renderLinkInputs(platforms, existing) {
@@ -2212,7 +2074,7 @@ $(function () {
             return;
         }
 
-        var action = $planForm.attr('data-action'), id = $planForm.attr('data-id');
+        var action = $planForm.attr('data-action'), id = $planForm.attr('data-id'), fromSummary = sectionFromSummary;
         var fd = new FormData(this);
         fd.set('tanggal_publish', $('#tanggal_publish_date').val() + ' ' + ($('#tanggal_publish_time').val() || '09:00') + ':00');
         if (action === 'update') fd.append('_method', 'PUT');
@@ -2226,14 +2088,27 @@ $(function () {
                 var planId = (res && res.data && res.data.id) || id;
                 // a plan scheduled from an idea already got a brief with the idea's image: update that one
                 if (res && res.brief_id && !$('#cb_id').val()) $('#cb_id').val(res.brief_id);
-                $.when(saveBrief(planId), saveReport(planId)).always(function () {
-                    // a part opened from the summary goes back to the (refreshed) summary; otherwise close
-                    if (action === 'update' && sectionFromSummary) openPlan(planId, false, { section: 'ringkasan' });
-                    else $planModal.modal('hide');
+                $.when(settled(saveBrief(planId)), settled(saveReport(planId))).done(function (brief, report) {
+                    $btn.prop('disabled', false).html(original);
                     loadBoard({ silent: true });
                     loadIdeas(true);
+                    var failed = [];
+                    if (!brief.ok) failed.push('<strong>Brief</strong>: ' + W.errorMessage(brief.xhr));
+                    if (!report.ok) failed.push('<strong>Report</strong>: ' + W.errorMessage(report.xhr));
+                    if (failed.length) {
+                        // keep the window open with everything typed; the content itself exists now, so
+                        // the next Simpan updates it instead of making a second one
+                        $planForm.attr('data-action', 'update').attr('data-id', planId)
+                            .find('input[name="content_list_id"], input[name="design_request_id"]').val('');
+                        Swal.fire({ icon: 'error', title: 'Belum semuanya tersimpan',
+                            html: '<div class="text-left">' + failed.join('<br>') + '<div class="mt-2">Isian Anda masih ada. Perbaiki lalu klik Simpan lagi.</div></div>' });
+                        return;
+                    }
+                    planGuard.clean();
+                    // a part opened from the summary goes back to the (refreshed) summary; otherwise close
+                    if (action === 'update' && fromSummary) openPlan(planId, false, { section: 'ringkasan' });
+                    else planGuard.close();
                     W.toast(action === 'store' ? 'Jadwal konten dibuat' : 'Perubahan disimpan');
-                    $btn.prop('disabled', false).html(original);
                 });
             })
             .fail(function (xhr) {
@@ -2248,7 +2123,7 @@ $(function () {
             .then(function (res) {
                 if (!res) return;
                 $.ajax({ url: '/marketing/content-plan/' + currentPlan.id, method: 'DELETE' })
-                    .done(function () { $planModal.modal('hide'); loadBoard({ silent: true }); loadIdeas(true); W.toast('Konten dihapus'); })
+                    .done(function () { planGuard.close(); loadBoard({ silent: true }); loadIdeas(true); W.toast('Konten dihapus'); })
                     .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
             });
     });
@@ -2430,13 +2305,14 @@ $(function () {
     $('#cb_visual_references').on('change', function () { addBriefFiles(this.files); $(this).val(''); });
     $(document).on('paste', function (e) {
         // screenshots pasted while the Brief tab is open
+        if (e.isDefaultPrevented() || (e.originalEvent && e.originalEvent.defaultPrevented)) return; // taken by the editor already
         if (!$planModal.hasClass('show') || !$('#tab-brief').hasClass('active') || !CAN_MANAGE) return;
         var items = (e.originalEvent.clipboardData || {}).items || [];
         var files = [];
         Array.from(items).forEach(function (it) { if (it.kind === 'file' && it.type.indexOf('image/') === 0) { var f = it.getAsFile(); if (f) files.push(f); } });
         if (files.length) { e.preventDefault(); addBriefFiles(files); }
     });
-    $(document).on('click', '#cb_preview img, .cl-preview img, .cp-idea-thumb', function () { window.open($(this).attr('src'), '_blank'); });
+    $(document).on('click', '#cb_preview img, .cl-preview img', function () { window.open($(this).attr('src'), '_blank'); });
 
     function initEditor() {
         if (!$.fn.summernote || $('#cb_isi_konten').data('summernote')) return;
@@ -2445,16 +2321,23 @@ $(function () {
             // Bootstrap tooltips of the toolbar stay stuck on the page after the modal closes
             tooltip: false,
             toolbar: [['style', ['bold', 'italic', 'underline', 'clear']], ['para', ['ul', 'ol']], ['insert', ['link']]],
-            callbacks: { onChange: updateBriefCheck }
+            dialogsInBody: true, // its link window must not sit inside this form / window
+            callbacks: {
+                onChange: updateBriefCheck,
+                // a pasted / dropped picture belongs to "Visual referensi", not inside the text
+                onImageUpload: function (files) { addBriefFiles(files); W.toast('Gambar masuk ke Visual referensi'); }
+            }
         });
+        // the editor may write the saved text a little differently: that is not a change by the user
+        var untouched = !planGuard.dirty();
         if (briefLoadedHtml) $('#cb_isi_konten').summernote('code', briefLoadedHtml);
+        if (untouched && $planModal.hasClass('show')) planGuard.clean();
         if (!CAN_MANAGE) $('#cb_isi_konten').summernote('disable');
     }
     function destroyEditor() {
         try { if ($('#cb_isi_konten').data('summernote')) $('#cb_isi_konten').summernote('destroy'); } catch (e) {}
     }
-    $('#tab-brief-tab').on('shown.bs.tab', initEditor);
-    $planModal.on('hidden.bs.modal', function () { destroyEditor(); currentPlan = null; });
+    $planModal.on('hidden.bs.modal', function (e) { if (e.target !== this) return; destroyEditor(); currentPlan = null; });
 
     function briefHtml() {
         var $el = $('#cb_isi_konten');
@@ -2470,8 +2353,16 @@ $(function () {
     function updateBriefCheck() { $('#tab-brief-tab .brief-check').toggle(hasBriefChanges()); }
     $('#cb_headline, #cb_sub_headline').on('input', updateBriefCheck);
 
+    // resolves always, with {ok, xhr}: the caller waits for every request and then tells what failed
+    function settled(req) {
+        var d = $.Deferred();
+        req.done(function () { d.resolve({ ok: true }); }).fail(function (xhr) { d.resolve({ ok: false, xhr: xhr }); });
+        return d.promise();
+    }
+
     function saveBrief(planId) {
-        if (!hasBriefChanges()) return $.Deferred().resolve().promise();
+        // an existing brief is also sent when everything was emptied, otherwise the old text would stay
+        if (!hasBriefChanges() && !$('#cb_id').val()) return $.Deferred().resolve().promise();
         var fd = new FormData();
         fd.append('content_plan_id', planId);
         fd.append('headline', $('#cb_headline').val());
@@ -2482,7 +2373,15 @@ $(function () {
         briefRemoved.forEach(function (p) { fd.append('remove_visual_references[]', p); });
         if ($('#cb_id').val()) fd.append('id', $('#cb_id').val());
         return $.ajax({ url: '/marketing/content-brief', method: 'POST', data: fd, processData: false, contentType: false })
-            .fail(function (xhr) { Swal.fire('Brief gagal disimpan', W.errorMessage(xhr), 'error'); });
+            .done(function (r) {
+                // saved: a second Simpan updates this brief and does not upload the same pictures again
+                var b = (r && r.data) || {};
+                if (b.id) $('#cb_id').val(b.id);
+                briefFiles = newTransfer();
+                briefRemoved = [];
+                $('#cb_preview').empty();
+                (b.visual_references || []).forEach(function (path) { addServerRef(storageUrl(path), path); });
+            });
     }
 
     // =================================================================== REPORT
@@ -2536,9 +2435,10 @@ $(function () {
             $('#cr_id').val(r.id);
             METRICS.forEach(function (m) { $('#cr_' + m).val(r[m] || 0); });
             computeRates();
+            planGuard.clean(); // only looked up, nothing typed yet
         });
     });
-    $('#cr_new_btn').on('click', clearReportForm);
+    $('#cr_new_btn').on('click', function () { clearReportForm(); planGuard.clean(); });
 
     function saveReport(planId) {
         var hasData = $('#cr_id').val() || METRICS.some(function (m) { return metric(m) > 0; });
@@ -2548,7 +2448,7 @@ $(function () {
         var req = $('#cr_id').val()
             ? $.ajax({ url: '/marketing/content-report/' + $('#cr_id').val(), method: 'PUT', data: data })
             : $.post(ROUTES.reportStore, data);
-        return req.fail(function (xhr) { Swal.fire('Report gagal disimpan', W.errorMessage(xhr), 'error'); });
+        return req.done(function (r) { if (r && r.data && r.data.id) $('#cr_id').val(r.data.id); });
     }
 
     // =================================================================== IDE KONTEN
@@ -2558,87 +2458,80 @@ $(function () {
         return { filter_brand: $('#ideaBrand').val() || '', filter_assigned_to: $('#ideaPic').val() || '', q: $.trim($('#ideaSearch').val()) };
     }
 
-    function loadIdeaStats() {
-        $.getJSON(ROUTES.ideaStats, ideaFilters()).done(function (s) {
-            $('#ideaStatusChips [data-count]').each(function () { $(this).text(s[$(this).data('count')] || 0); });
-            var pending = s.pending || 0;
-            $('#ideaPendingCount').text(pending).toggle(pending > 0);
-            var ready = s.approved || 0;
-            $('#cpReadyCount').text(ready);
-            $('#cpReadyIdeas').toggle(CAN_MANAGE && ready > 0);
-            refreshAlerts();
-        });
+    function ideasFiltered() {
+        var f = ideaFilters();
+        return !!(f.filter_brand || f.filter_assigned_to || f.q);
     }
+    function showIdeaStats(s) {
+        $('#ideaStatusChips [data-count]').each(function () { $(this).text(s[$(this).data('count')] || 0); });
+        var pending = s.pending || 0;
+        $('#ideaPendingCount').text(pending).toggle(pending > 0);
+        var ready = s.approved || 0;
+        $('#cpReadyCount').text(ready);
+        $('#cpReadyIdeas').toggle(CAN_MANAGE && ready > 0);
+    }
+    function loadIdeaStats() { $.getJSON(ROUTES.ideaStats, ideaFilters()).done(showIdeaStats); }
 
+    // Same card as on the schedule: klinik / picture, title, pilar + jenis and one note / PIC, reference, platforms
     function ideaCard(it) {
-        var tags = '';
-        if (it.konten_pilar) tags += '<span class="wf-chip">' + esc(it.konten_pilar) + '</span>';
-        (it.jenis_konten || []).forEach(function (j) { tags += '<span class="wf-chip">' + esc(j) + '</span>'; });
-        (it.platform || []).forEach(function (p) { tags += '<span class="wf-chip">' + esc(p) + '</span>'; });
+        var brands = it.brand || [], klinik = brands.length === 1 ? (BRAND_META[brands[0]] || {}).label || brands[0] : (brands.length ? brands.length + ' klinik' : 'Belum pilih klinik');
+        var note = it.catatan ? esc(it.catatan) : '';
+        if (it.approval_notes && it.status !== 'Scheduled') {
+            note = (it.status === 'Rejected' ? 'Alasan reject: ' : (it.status === 'Pending' ? 'Catatan sebelumnya: ' : 'Catatan approval: ')) + esc(it.approval_notes);
+        }
+        if (it.status === 'Scheduled' && it.scheduled_plan) note = 'Tayang ' + W.date(it.scheduled_plan.tanggal_publish, { time: true });
+        var ref = '';
         if (it.link_referensi) {
-            var ref = W.embedInfo(it.link_referensi);
+            var info = W.embedInfo(it.link_referensi);
             var href = /^https?:\/\//i.test(it.link_referensi) ? it.link_referensi : 'https://' + it.link_referensi;
-            tags += '<a class="wf-chip" href="' + esc(href) + '" target="_blank" rel="noopener" title="Buka referensi"><i class="' + (ref ? ref.icon : 'fas fa-link') + '"></i> Referensi</a>';
+            ref = '<a class="js-stop" href="' + esc(href) + '" target="_blank" rel="noopener"><i class="' + (info ? info.icon : 'fas fa-link') + ' mr-1"></i>Referensi</a>';
         }
-
-        var info = '';
-        if (it.status === 'Approved' && it.approved_by_name) info = 'Approved oleh ' + esc(it.approved_by_name) + ' · ' + W.date(it.approved_at, { time: true });
-        if (it.status === 'Scheduled' && it.scheduled_plan) info = 'Dijadwalkan publish ' + W.date(it.scheduled_plan.tanggal_publish, { time: true });
-
-        var note = '';
-        if (it.approval_notes) {
-            var prefix = it.status === 'Rejected' ? 'Alasan reject' : (it.status === 'Pending' ? 'Catatan sebelumnya' : 'Catatan approval');
-            note = '<div class="cp-idea-note"><strong>' + prefix + ':</strong> ' + esc(it.approval_notes) + '</div>';
-        }
-
-        var c = it.can || {}, btn = '';
-        if (c.approve) btn += '<button type="button" class="btn btn-sm btn-success js-idea-approve" data-id="' + it.id + '"><i class="fas fa-check mr-1"></i>Approve</button>';
-        if (c.reject) btn += '<button type="button" class="btn btn-sm btn-outline-danger js-idea-reject" data-id="' + it.id + '"><i class="fas fa-times mr-1"></i>Reject</button>';
-        if (c.schedule) btn += '<button type="button" class="btn btn-sm btn-primary js-idea-schedule" data-id="' + it.id + '"><i class="fas fa-calendar-plus mr-1"></i>Jadwalkan</button>';
-        if (it.status === 'Scheduled' && it.scheduled_plan) btn += '<button type="button" class="btn btn-sm btn-outline-primary js-idea-open-plan" data-plan="' + it.scheduled_plan.id + '"><i class="fas fa-calendar-alt mr-1"></i>Lihat Jadwal</button>';
-        if (c.edit) btn += '<button type="button" class="btn btn-sm btn-light js-idea-edit" data-id="' + it.id + '"><i class="fas fa-edit mr-1"></i>Edit</button>';
-        else btn += '<button type="button" class="btn btn-sm btn-light js-idea-edit" data-id="' + it.id + '"><i class="fas fa-history mr-1"></i>Riwayat</button>';
-        if (c['delete']) btn += '<button type="button" class="btn btn-sm btn-light text-danger js-idea-delete" data-id="' + it.id + '" title="Hapus"><i class="fas fa-trash"></i></button>';
-
-        return '<div class="wf-card cp-idea">'
-            + '<div class="cp-idea-head">'
-            + (it.gambar_url ? '<img class="cp-idea-thumb" src="' + esc(it.gambar_url) + '" alt="">' : '')
-            + '<div style="min-width:0;flex:1">'
-            + '<div class="d-flex justify-content-between align-items-start" style="gap:6px"><div class="wf-card-title">' + esc(it.judul) + '</div>' + W.pill('ide', it.status) + '</div>'
-            + '<div class="wf-meta mt-1 d-flex align-items-center flex-wrap" style="gap:6px">'
-            + ((it.brand || []).length ? '<span class="cp-logos">' + it.brand.map(brandLogo).join('') + '</span>' : '')
-            + '<span>' + (it.assigned_to_name ? esc(it.assigned_to_name) : 'Belum ada PIC') + '</span></div>'
-            + '</div></div>'
-            + (tags ? '<div class="cp-tags">' + tags + '</div>' : '')
-            + (it.catatan ? '<div class="wf-meta" style="white-space:pre-wrap">' + esc(it.catatan) + '</div>' : '')
-            + (info ? '<div class="wf-meta"><i class="fas fa-info-circle mr-1"></i>' + info + '</div>' : '')
-            + note
-            + '<div class="wf-actions">' + btn + '</div>'
-            + '</div>';
+        var meta = [it.konten_pilar].concat(it.jenis_konten || []).filter(Boolean).join(', ');
+        return '<div class="cp-item cp-idea" tabindex="0" role="button" data-id="' + it.id + '"' + (brands.length ? ' style="--brand:' + brandColor(it) + '"' : '') + '>'
+            + '<div class="cp-item-top">' + (brands.length ? '<span class="cp-logos">' + brands.map(brandLogo).join('') + '</span>' : '')
+            + '<span class="cp-idea-klinik">' + esc(klinik) + '</span>' + (ideaStatus === 'all' ? W.pill('ide', it.status) : '') + '</div>'
+            + '<div class="cp-item-body"><div class="cp-item-main">' + (it.gambar_url ? '<span class="cp-thumb"><img src="' + esc(it.gambar_url) + '" alt="" loading="lazy"></span>' : '')
+            + '<div class="cp-item-text"><div class="cp-item-title">' + esc(it.judul) + '</div>'
+            + (meta ? '<div class="cp-item-meta">' + esc(meta) + '</div>' : '') + (note ? '<div class="cp-item-note">' + note + '</div>' : '') + '</div></div>'
+            + '<div class="cp-item-foot"><span class="pic">' + (it.assigned_to_name ? '<i class="fas fa-user" aria-hidden="true"></i>' + esc(shortName(it.assigned_to_name)) : 'Belum ada PIC') + '</span>' + ref
+            + '<span class="cp-icons">' + (it.platform || []).map(function (p) { return '<span class="cp-plat" title="' + esc(p) + '">' + platformGlyph(p) + '</span>'; }).join('') + '</span></div></div></div>';
     }
+    var IDEA_EMPTY = { pending: 'Tidak ada ide yang menunggu approval', approved: 'Belum ada ide yang siap dijadwalkan', scheduled: 'Belum ada ide yang dijadwalkan', rejected: 'Tidak ada ide yang di-reject', all: 'Belum ada ide' };
 
-    var lastIdeasKey = null;
+    var lastIdeasKey = null, ideasAt = 0;
+    var IDEAS_LOADING = '<div class="wf-empty" style="grid-column:1/-1">Memuat ide…</div>';
+    $('#ideaList').html(IDEAS_LOADING);
     function loadIdeas(reset, silent) {
+        // the list itself is only fetched for the open tab; opening the tab fetches it
+        if (!$('#ideaTab').hasClass('active')) {
+            ideasAt = 0; lastIdeasKey = null;
+            $('#ideaList').html(IDEAS_LOADING);
+            $('#ideaMore').hide();
+            loadIdeaStats();
+            return;
+        }
         if (reset) ideaPage = 1;
+        ideasAt = Date.now();
         var params = $.extend({ status: ideaStatus, page: ideaPage }, ideaFilters());
         $.getJSON(ROUTES.ideaList, params).done(function (r) {
+            if (r.stats) showIdeaStats(r.stats);
             var key = JSON.stringify([params, r]);
             if (silent && key === lastIdeasKey) return;
             lastIdeasKey = key;
             var html = (r.data || []).map(ideaCard).join('');
             if (ideaPage === 1) {
-                $('#ideaList').html(html || '<div class="wf-empty" style="grid-column:1/-1">Tidak ada ide pada filter ini.'
+                $('#ideaList').html(html || '<div class="wf-empty" style="grid-column:1/-1">' + IDEA_EMPTY[ideaStatus] + (ideasFiltered() ? ' pada filter ini' : '') + '.'
                     + (CAN_MANAGE && ideaStatus === 'pending' ? '<div class="mt-2"><button type="button" class="btn btn-sm btn-primary js-add-idea"><i class="fas fa-plus mr-1"></i>Tambah ide</button></div>' : '') + '</div>');
             } else {
                 $('#ideaList').append(html);
             }
             $('#ideaMore').toggle(!!r.has_more);
         });
-        if (reset) loadIdeaStats();
     }
+    $('#idea-tab').on('shown.bs.tab', function () { if (!ideasAt || (ideaPage === 1 && Date.now() - ideasAt > 2000)) loadIdeas(true, true); });
 
-    $('#ideaStatusChips').on('click', '.wf-filter-chip', function () {
-        $('#ideaStatusChips .wf-filter-chip').removeClass('active');
+    $('#ideaStatusChips').on('click', '.btn', function () {
+        $('#ideaStatusChips .btn').removeClass('active');
         $(this).addClass('active');
         ideaStatus = $(this).data('status');
         loadIdeas(true);
@@ -2647,6 +2540,12 @@ $(function () {
     $('#ideaSearch').on('input', function () { clearTimeout(ideaSearchTimer); ideaSearchTimer = setTimeout(function () { loadIdeas(true); }, 350); });
     $('#ideaMore').on('click', function () { ideaPage++; loadIdeas(false); });
 
+    $('#ideaList').on('click keydown', '.cp-idea', function (e) {
+        if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+        if ($(e.target).closest('.js-stop').length) return;
+        e.preventDefault();
+        openIdea($(this).data('id'));
+    });
     $(document).on('click', '.js-idea-approve', function () {
         var id = $(this).data('id');
         W.askNote({ title: 'Approve ide ini?', note: 'optional', placeholder: 'Catatan untuk PIC (mis. angle yang diinginkan)…', confirmText: 'Approve', confirmColor: '#198754' })
@@ -2659,27 +2558,43 @@ $(function () {
     });
     function decideIdea(id, status, notes) {
         $.post('/marketing/content-list/' + id + '/approve', { approval_status: status, approval_notes: notes })
-            .done(function () { W.toast(status === 'Approved' ? 'Ide di-approve' : 'Ide di-reject'); loadIdeas(true); })
+            .done(function () { W.toast(status === 'Approved' ? 'Ide di-approve' : 'Ide di-reject'); ideaGuard.close(); loadIdeas(true); })
             .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
     }
     $(document).on('click', '.js-idea-schedule', function () {
         $.getJSON('/marketing/content-list/' + $(this).data('id') + '/schedule-payload')
-            .done(function (src) { prepareNewPlan({ source: src }); })
+            .done(function (src) { afterIdea(function () { prepareNewPlan({ source: src }); }); })
             .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
     });
-    $(document).on('click', '.js-idea-open-plan', function () { openPlan($(this).data('plan')); });
+    $(document).on('click', '.js-idea-open-plan', function () { var plan = $(this).data('plan'); afterIdea(function () { openPlan(plan); }); });
+    // the idea's window closes before the content's window opens
+    function afterIdea(fn) { $ideaModal.one('hidden.bs.modal', fn); ideaGuard.close(); }
     $(document).on('click', '.js-idea-delete', function () {
         var id = $(this).data('id');
         W.askNote({ title: 'Hapus ide ini?', text: 'Data yang dihapus tidak dapat dikembalikan.', confirmText: 'Hapus', confirmColor: '#c92a2a' }).then(function (res) {
             if (!res) return;
             $.ajax({ url: '/marketing/content-list/' + id, method: 'DELETE' })
-                .done(function () { W.toast('Ide dihapus'); loadIdeas(true); })
+                .done(function () { W.toast('Ide dihapus'); ideaGuard.close(); loadIdeas(true); })
                 .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
         });
     });
 
     // ---- idea form
     var $ideaModal = $('#contentListModal'), $ideaForm = $('#contentListForm');
+    var ideaGuard = formGuard($ideaModal, $ideaForm);
+    // Footer of the idea's window: its decisions, or only "Simpan" once something was changed
+    var ideaCan = {};
+    function ideaButtons() {
+        var isNew = $ideaForm.attr('data-action') === 'store', dirty = !isNew && ideaGuard.dirty();
+        $ideaModal.find('.js-idea-act').each(function () {
+            var act = $(this).data('can');
+            $(this).toggle(!isNew && !!ideaCan[act] && (act === 'delete' || !dirty));
+        });
+        $('#btnSaveContentList').toggle(CAN_MANAGE && (isNew || (dirty && !!ideaCan.edit)));
+        $('#clClose').toggle(isNew || !CAN_MANAGE);
+    }
+    $ideaForm.on('input change', ideaButtons);
+    $ideaModal.on('shown.bs.modal', ideaButtons);
     $('.cl-select2').each(function () {
         if (!$.fn.select2) return;
         $(this).select2(select2Options($(this), $ideaModal));
@@ -2695,6 +2610,7 @@ $(function () {
                 $('#cl_gambar_referensi').val('');
                 $('#cl_remove_gambar').val('1');
                 renderIdeaImage(null);
+                ideaButtons();
             }).appendTo($wrap);
         }
         $p.append($wrap);
@@ -2710,6 +2626,7 @@ $(function () {
         try { var dt = new DataTransfer(); dt.items.add(file); $('#cl_gambar_referensi')[0].files = dt.files; } catch (e) { return; }
         setIdeaMore(true); // a pasted screenshot must be visible
         previewIdeaFile(file);
+        ideaButtons();
     }
 
     // Optional idea fields sit behind "Detail tambahan"; opened automatically when they hold data
@@ -2752,10 +2669,13 @@ $(function () {
         $('#cl_gambar_drop').toggle(CAN_MANAGE);
         renderIdeaImage(null);
         setIdeaMore(false);
-        $('#btnSaveContentList').toggle(CAN_MANAGE).html('<i class="fas fa-paper-plane mr-1"></i> ' + (id ? 'Simpan' : 'Simpan & Ajukan'));
+        ideaCan = {};
+        $('#btnSaveContentList').html('<i class="fas fa-paper-plane mr-1"></i> ' + (id ? 'Simpan' : 'Simpan & Ajukan'));
 
         if (!id) {
             $('#contentListModalLabel').text('Ide Konten Baru');
+            ideaGuard.clean();
+            ideaButtons();
             $ideaModal.modal('show');
             return;
         }
@@ -2774,8 +2694,7 @@ $(function () {
                 $ideaForm.find('input, textarea, select').not('[type=hidden]').prop('disabled', true);
                 $ideaModal.find('.js-chip-picker').trigger('change.select2');
                 $('#cl_gambar_drop').hide();
-                $('#btnSaveContentList').hide();
-                $('#clResubmitNote').html('Ide ini sudah dijadwalkan. Ubah detailnya lewat jadwal di Content Plan.').show();
+                $('#clResubmitNote').html('Ide ini sudah dijadwalkan. Ubah detailnya lewat <strong>Lihat jadwal</strong>.').show();
             } else if (r.display_status === 'Approved' || r.display_status === 'Rejected') {
                 $('#clResubmitNote').html('Status saat ini <strong>' + esc(r.display_status) + '</strong>. Menyimpan perubahan akan mengembalikan ide ke <strong>Menunggu Approval</strong>.').show();
                 $('#btnSaveContentList').html('<i class="fas fa-paper-plane mr-1"></i> Simpan & Ajukan Ulang');
@@ -2784,10 +2703,13 @@ $(function () {
             setIdeaMore(!!((r.brand || []).length || r.konten_pilar || r.assigned_to || r.link_referensi || r.catatan || r.gambar_url));
             $('#clTimeline').html(W.timeline(r.timeline, IDEA_ACTIONS));
             showIdeaSide(true);
+            ideaCan = $.extend({}, r.can, { plan: r.display_status === 'Scheduled' && !!r.scheduled_plan_id });
+            $ideaModal.find('.js-idea-act').data('id', r.id).data('plan', r.scheduled_plan_id);
+            ideaGuard.clean();
+            ideaButtons();
             $ideaModal.modal('show');
         }).fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
     }
-    $(document).on('click', '.js-idea-edit', function () { openIdea($(this).data('id')); });
     $(document).on('click', '.js-add-idea', function () { openIdea(null); });
 
     // The header button follows the open tab, so "idea or schedule?" is answered by where the user is
@@ -2799,18 +2721,15 @@ $(function () {
             if (choice === 'idea') {
                 $('#idea-tab').tab('show');
                 openIdea(null);
+            } else if (choice === 'ready') {
+                $('#idea-tab').tab('show');
+                $('#ideaStatusChips [data-status="approved"]').trigger('click');
             } else if (choice === 'routine') {
                 newRoutine();
             } else {
                 prepareNewPlan({ date: moment().format('YYYY-MM-DD') });
             }
         }).modal('hide');
-    });
-
-    // Approved ideas waiting to be scheduled: chip on the Jadwal toolbar
-    $('#cpReadyIdeas').on('click', function () {
-        $('#idea-tab').tab('show');
-        $('#ideaStatusChips .wf-filter-chip[data-status="approved"]').trigger('click');
     });
 
     $ideaForm.on('submit', function (e) {
@@ -2828,7 +2747,7 @@ $(function () {
         $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm mr-1"></span> Menyimpan…');
         $.ajax({ url: action === 'update' ? '/marketing/content-list/' + id : ROUTES.ideaStore, method: 'POST', data: fd, processData: false, contentType: false })
             .done(function (res) {
-                $ideaModal.modal('hide');
+                ideaGuard.close();
                 W.toast(action === 'store' ? 'Ide diajukan, menunggu approval' : (res && res.resubmitted ? 'Disimpan & diajukan ulang' : 'Perubahan disimpan'));
                 loadIdeas(true);
             })
@@ -2894,42 +2813,24 @@ $(function () {
         return '<span class="wf-pill st-' + s.cls + '">' + s.label + '</span>';
     }
 
-    // buttons of an open day (today or missed); recorded days show who did it
-    function routineActions(o) {
-        // uploaded: shown in the status pill ("Published · 09.05"), like regular content
-        if (o.state === 'posted') return '';
-        if (o.state === 'skipped') {
-            return '<div class="cp-rt-done is-skip"><i class="fas fa-forward"></i>Dilewati' + (o.notes ? ': ' + esc(o.notes) : '') + '</div>';
-        }
+    // one-line card: klinik, time, title, tick (= sudah upload). "Lewati" and the links are in its window (click the line)
+    function routineLine(o) {
+        var state = (RT_STATE[o.state] || RT_STATE.upcoming).label, open = o.state !== 'posted' && o.state !== 'skipped';
+        var info = [o.judul, (o.brand || []).map(function (b) { return (BRAND_META[b] || {}).title || b; }).join(', '),
+            state + (o.done_at ? ' ' + liveWhen(o.done_at, o.date) : '') + (o.late_by ? ', telat ' + o.late_by : '') + (o.state === 'skipped' && o.notes ? ': ' + o.notes : ''),
+            'PIC ' + (o.assigned_to_name || 'semua tim'), (o.platforms || []).map(function (p) { return p.name; }).join(', '), o.days_label].filter(Boolean).join('\n');
         // future days too: posts are often scheduled ahead in the platform's own scheduler
-        if (!CAN_MANAGE) return '';
-        return '<div class="cp-item-actions">'
-            + '<button type="button" class="cp-act is-success js-stop js-rt-post" data-key="' + esc(o.key) + '"><i class="fas fa-check"></i> Sudah upload</button>'
-            + '<button type="button" class="cp-act is-ghost js-stop js-rt-skip" data-key="' + esc(o.key) + '" title="Tidak diupload hari ini (mis. klinik tutup)">Lewati</button>'
-            + '</div>';
+        var check = open && CAN_MANAGE
+            ? '<button type="button" class="cp-rt-check js-stop js-rt-post" data-key="' + esc(o.key) + '" title="Tandai sudah upload" aria-label="Tandai sudah upload: ' + esc(o.judul) + '"><i class="fas fa-check"></i></button>'
+            : (o.state === 'posted' ? '<span class="cp-rt-check"><i class="fas fa-check"></i></span>' : (o.state === 'skipped' ? '<span class="skip">Dilewati</span>' : ''));
+        var color = brandColor(o);
+        return '<div class="cp-rt-line is-' + o.state + '" tabindex="0" role="button" data-routine="' + o.routine_id + '" data-key="' + esc(o.key) + '" title="' + esc(info) + '"' + (color ? ' style="--brand:' + color + '"' : '') + '>'
+            + '<span class="cp-logos">' + (o.brand || []).map(brandLogo).join('') + '</span><span class="h">' + esc(o.time.replace(':', '.')) + '</span><span class="t">' + esc(o.judul) + '</span><span class="sr-only">' + state + '</span>' + check + '</div>';
     }
 
-    function routineHtml(o) {
-        var color = brandColor(o);
-        var logos = (o.brand || []).map(brandLogo).join('');
-        var icons = (o.platforms || []).map(function (p) {
-            return p.url
-                ? '<a class="cp-plat js-stop" href="' + esc(p.url) + '" target="_blank" rel="noopener" title="Lihat postingan ' + esc(p.name) + '">' + platformGlyph(p.name) + '</a>'
-                : '<span class="cp-plat" title="' + esc(p.name) + '">' + platformGlyph(p.name) + '</span>';
-        }).join('');
-        var pic = o.assigned_to_name
-            ? '<span class="cp-pic" title="PIC upload"><span>' + esc(o.assigned_to_name) + '</span></span>'
-            : '<span class="cp-pic is-empty"><span>Semua tim</span></span>';
-        var style = color ? ' style="--brand:' + color + ';--brand-bg:' + rgba(color, IS_DARK() ? .22 : .12) + '"' : '';
-        return '<div class="cp-item cp-routine is-' + o.state + '" tabindex="0" role="button" data-routine="' + o.routine_id + '" data-key="' + esc(o.key) + '"' + style + '>'
-            + '<div class="cp-item-top">'
-            + (logos ? '<span class="cp-logos">' + logos + '</span>' : '')
-            + '<span class="cp-item-time" title="Konten rutin · ' + esc(o.days_label) + '"><i class="fas fa-redo-alt"></i>' + esc(o.time.replace(':', '.')) + '</span>'
-            + (o.state === 'posted' ? publishedPill(o.done_at, o.done_by, o.late_by, o.date) : routinePill(o.state)) + '</div>'
-            + '<div class="cp-item-title" title="' + esc(o.judul) + '">' + esc(o.judul) + '</div>'
-            + '<div class="cp-item-foot">' + pic + (icons ? '<span class="cp-icons">' + icons + '</span>' : '') + '</div>'
-            + routineActions(o)
-            + '</div>';
+    function routineBox(list) {
+        if (!list || !list.length) return '';
+        return '<div class="cp-rt-box" role="group" aria-label="Konten rutin">' + list.slice().sort(function (a, b) { return a.time < b.time ? -1 : (a.time > b.time ? 1 : 0); }).map(routineLine).join('') + '</div>';
     }
 
     function afterRoutineChange(message) {
@@ -2999,6 +2900,7 @@ $(function () {
 
     // ---- modal: form on the left, last 30 days on the right
     var $rtModal = $('#routineModal'), $rtForm = $('#routineForm');
+    var rtGuard = formGuard($rtModal, $rtForm);
 
     function setRoutineLayout(saved) {
         $('#rtSide').toggle(saved);
@@ -3035,6 +2937,7 @@ $(function () {
         var self = $('#rt_assigned option[value="' + ME + '"]').length ? ME : null;
         fillRoutineForm({ days: [1, 2, 3, 4, 5, 6, 7], jam: '09:00', start_date: moment().format('YYYY-MM-DD'), assigned_to: self });
         setRoutineLayout(false);
+        rtGuard.clean();
         $rtModal.modal('show');
     }
 
@@ -3076,6 +2979,7 @@ $(function () {
             $('#rtHistory').html((r.history || []).length ? r.history.map(historyRow).join('') : '<div class="wf-empty py-3">Belum ada hari upload.</div>');
             $('#rtTimeline').html(W.timeline(r.timeline));
             setRoutineLayout(true);
+            rtGuard.clean();
             if (!$rtModal.hasClass('show')) $rtModal.modal('show');
         }).fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Konten rutin tidak ditemukan.'), 'error'); });
     }
@@ -3116,7 +3020,7 @@ $(function () {
             .then(function (res) {
                 if (!res) return;
                 $.ajax({ url: ROUTINE_URL + '/' + currentRoutine.id, method: 'DELETE' })
-                    .done(function () { $rtModal.modal('hide'); W.toast('Konten rutin dihapus'); loadBoard({ silent: true }); })
+                    .done(function () { rtGuard.close(); W.toast('Konten rutin dihapus'); loadBoard({ silent: true }); })
                     .fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr), 'error'); });
             });
     });
@@ -3162,21 +3066,9 @@ $(function () {
         return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
-    function insightLine(row) {
-        var s = row.status === 'Published' ? row.insight : null;
-        if (!s) return '';
-        var old = !moment(s.tanggal).isSame(moment(), 'day');
-        // sits under the "Published" pill: one compact line, the views gained today in green
-        return '<span class="cp-insight" title="Insight Instagram per ' + esc(W.date(s.tanggal)) + (old ? ' (belum diupdate hari ini)' : '')
-            + (s.views_delta ? ' · +' + fmtNum(s.views_delta) + ' views sejak update sebelumnya' : '') + '">'
-            + (s.views !== null ? '<span><i class="far fa-eye"></i>' + fmtNum(s.views) + (s.views_delta ? ' <b class="up">+' + fmtNum(s.views_delta) + '</b>' : '') + '</span>' : '')
-            + (s.likes !== null ? '<span><i class="far fa-heart"></i>' + fmtNum(s.likes) + '</span>' : '')
-            + (s.comments !== null ? '<span><i class="far fa-comment"></i>' + fmtNum(s.comments) + '</span>' : '')
-            + '</span>';
-    }
-
     function showInsightLast(iso) {
-        $('#cpInsightLast').text(iso ? '· ' + (moment(iso).isSame(moment(), 'day') ? moment(iso).format('HH.mm') : W.date(iso, { weekday: false })) : '');
+        $('#btnInsightSync').attr('title', 'Ambil views, likes, komentar dll. konten Instagram yang sudah Published. '
+            + (iso ? 'Terakhir diperbarui ' + W.date(iso, { time: true }) : 'Belum pernah diperbarui'));
     }
 
     function syncSummary(r) {
@@ -3192,8 +3084,7 @@ $(function () {
     }
 
     function runInsightSync(planId, onDone) {
-        var $btn = planId ? $('#cpInsightOne') : $('#btnInsightSync');
-        var html = $btn.html();
+        var $btn = planId ? $('#cpInsightOne') : $('#btnInsightSync'), html = $btn.html();
         $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm mr-1"></span> Mengambil…');
         $.post(INSIGHT_URL + '/sync', planId ? { plan_id: planId } : {})
             .done(function (r) {
@@ -3210,7 +3101,7 @@ $(function () {
             })
             .always(function () { $btn.prop('disabled', false).html(html); });
     }
-    $('#btnInsightSync').on('click', function () { runInsightSync(null); });
+    $('#btnInsightSync').on('click', function () { runInsightSync(null, function () { $('#analyticsTab').trigger('insight:updated'); }); });
     $('#cpInsightOne').on('click', function () {
         var id = currentPlan && currentPlan.id;
         if (id) runInsightSync(id, function () { loadInsight(id, 'Published'); });
@@ -3280,7 +3171,7 @@ $(function () {
                 var brand = a.brand && BRAND_META[a.brand] ? BRAND_META[a.brand].label : (a.brand || '');
                 var expires = a.token_expires_at ? moment(a.token_expires_at) : null;
                 var soon = expires && expires.diff(moment(), 'days') < 10;
-                // the clinic decides where the account shows on "Analisa Konten"
+                // the clinic decides where the account shows on the Analitik tab
                 var clinicSelect = '<select class="form-control form-control-sm js-ig-brand" data-id="' + a.id + '" style="width:auto;display:inline-block">'
                     + '<option value="">— pilih klinik —</option>' + BRAND_LIST.map(function (b) {
                         return '<option value="' + esc(b.value) + '"' + (b.value === a.brand ? ' selected' : '') + '>' + esc(b.label) + '</option>';
@@ -3325,17 +3216,19 @@ $(function () {
     });
 
     // =================================================================== START
-    renderBrandFilter();
-    if (CAN_MANAGE) loadIgAccounts();
+    if (CAN_MANAGE) showInsightLast(@json($insightLast)); // the accounts themselves load with their window
     try { onlyMine = localStorage.getItem('cp_only_mine') === '1'; } catch (e) {}
-    $('#btnMine').toggleClass('active', onlyMine).attr('aria-pressed', onlyMine);
+    updateMine();
     updateWeekLabel();
     updateModeUi();
-    loadBoard({ scrollToday: true });
-    loadIdeas(true);
+    // opened on another tab (?tab=): the page must not scroll to today's column
+    loadBoard({ focusDay: moment().format('YYYY-MM-DD'), scrollPage: !new URLSearchParams(window.location.search).get('tab') });
+
+    // =================================================================== ANALITIK
+@include('marketing.content_analytics.script')
 
     var params = new URLSearchParams(window.location.search);
-    if (params.get('tab') === 'ide') $('#idea-tab').tab('show');
+    if (params.get('tab')) showTab(params.get('tab'));
     if (params.get('open')) openPlan(params.get('open'));
     if (params.get('routine')) openRoutine(params.get('routine'));
     if (params.get('new') && CAN_MANAGE) {
@@ -3344,7 +3237,7 @@ $(function () {
         // from a campaign of a Program Kerja
         if (/^\d+$/.test(params.get('campaign') || '')) {
             var cgBrand = $campaignGroups.filter(function () { return $(this).find('option[value="' + params.get('campaign') + '"]').length; }).data('brand');
-            if (cgBrand) { setBrands($('#brand'), [cgBrand]); setCampaign(params.get('campaign')); }
+            if (cgBrand) { setBrands($('#brand'), [cgBrand]); setCampaign(params.get('campaign')); planGuard.clean(); }
         }
     }
     if (params.get('from_design') && CAN_MANAGE) {
@@ -3358,21 +3251,18 @@ $(function () {
             W.toast('Lengkapi jadwal, platform & jenis konten. Status ikut desain (' + d.status + ').');
         }).fail(function (xhr) { Swal.fire('Gagal', W.errorMessage(xhr, 'Request desain tidak ditemukan.'), 'error'); });
     }
-    if (params.get('ig') && CAN_MANAGE) openIgAccounts(); // "Hubungkan akun" from Analisa Konten
+    if (params.get('ig') && CAN_MANAGE) openIgAccounts();
 
-    // Live board: refresh every 10 seconds (and right after a notification); skipped while a dialog
-    // is open or a card is being dragged, redraws only what changed
+    // Live board: refresh every 20 seconds (and right after a notification or on coming back to this
+    // window); skipped while a dialog is open or a card is being dragged, redraws only what changed
     function refreshLive() {
         if (document.hidden || window._cpDragging || $('.modal.show').length || Swal.isVisible()) return;
-        var ideaOpen = $('#ideaTab').hasClass('active');
-        // only the open tab refreshes every 10 s; the other one's counters every 30 s
-        if (!ideaOpen) loadBoard({ silent: true });
-        if (ideaOpen || ++liveTick % 3 === 0) loadIdeaStats();
-        if (ideaOpen && ideaPage === 1) loadIdeas(true, true);
-        if (ideaOpen && liveTick % 3 === 0) loadBoard({ silent: true });
+        // one request: the open tab, which brings the counters along
+        if ($('#scheduleTab').hasClass('active')) loadBoard({ silent: true });
+        else if ($('#ideaTab').hasClass('active') && ideaPage === 1) loadIdeas(true, true);
+        else loadIdeaStats();
     }
-    var liveTick = 0;
-    setInterval(refreshLive, 10000);
+    setInterval(refreshLive, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshLive(); });
 
     // Notifications: perlu approval, siap publish, revisi masuk, ide baru, …
@@ -3385,9 +3275,12 @@ $(function () {
             // an item of this page opens in place instead of reloading
             var u = new URL(item.url, window.location.origin);
             if (u.pathname !== window.location.pathname) return false;
+            // something is still being typed: ask before another content replaces it
+            var busy = guards.filter(function (g) { return g.dirty(); })[0];
+            if (busy) { busy.ask(function () { window.location.href = item.url; }); return true; }
             if (u.searchParams.get('open')) openPlan(u.searchParams.get('open'));
             if (u.searchParams.get('routine')) openRoutine(u.searchParams.get('routine'));
-            if (u.searchParams.get('tab') === 'ide') $('#idea-tab').tab('show');
+            if (u.searchParams.get('tab')) showTab(u.searchParams.get('tab'));
             return true;
         }
     });

@@ -1,9 +1,9 @@
 @php
     use App\Support\Dashboard\Fmt;
     $data = $widget->data;
-    // Analisa Konten is behind the marketing route group: link only for those roles
+    // Content Plan (tab Analitik) is behind the marketing route group: link only for those roles
     $canOpen = auth()->user()?->hasAnyRole(['Marketing', 'Admin', 'Beautician', 'Finance', 'Perawat', 'Pendaftaran']);
-    $href = $canOpen ? route('marketing.content-analytics.index') : null;
+    $href = $canOpen ? url('/marketing/content-plan?tab=analitik') : null;
     $followerTrend = function (?array $f) {
         if (!$f || $f['growth'] === null) {
             return null;
@@ -22,13 +22,13 @@
     $signed = fn ($n) => $n === null ? null : (($n > 0 ? '+' : ($n < 0 ? '−' : '')) . Fmt::num(abs($n)));
 @endphp
 
-<x-dash.card :widget="$widget" :subtitle="($data['periodLabel'] ?? '') . ' · Instagram'" :href="$href" href-label="Buka Analisa Konten">
+<x-dash.card :widget="$widget" :subtitle="($data['periodLabel'] ?? '') . ' · Instagram'" :href="$href" href-label="Buka Analitik">
     @if (!$data['enabled'])
         <x-dash.empty icon="instagram" title="Insight Instagram belum aktif"
             text="Tabel insight belum ada di server ini (perlu php artisan migrate)." />
     @elseif ($data['connected'] === 0 && $data['kpi']['published']['value'] === 0 && $data['kpi']['views']['value'] === 0)
         <x-dash.empty icon="instagram" title="Belum ada akun Instagram terhubung"
-            text="Hubungkan akun Instagram klinik di Marketing › Analisa Konten agar followers, views, dan interaksi konten terbaca." />
+            text="Hubungkan akun Instagram klinik di Content Plan (menu Atur) agar followers, views, dan interaksi konten terbaca." />
     @else
         @php $k = $data['kpi']; $f = $data['followers']; @endphp
         <div class="dw-stats">

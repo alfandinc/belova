@@ -101,6 +101,8 @@ class ContentListController extends Controller
             'data' => $items->map(fn (ContentList $row) => $this->card($row, $canManage))->values(),
             'has_more' => $page * $perPage < $total,
             'total' => $total,
+            // the counters of the status buttons, so the page does not need a second request for them
+            'stats' => $page === 1 ? $this->stats($request)->getData() : null,
         ]);
     }
 
@@ -163,10 +165,14 @@ class ContentListController extends Controller
     {
         $list = ContentList::with(['assignedTo:id,name', 'approvedBy:id,name', 'scheduledPlan'])->findOrFail($id);
 
-        return response()->json($list->toArray() + [
+        // the loaded relations use the same keys as the columns: the form needs the ids, not the persons
+        $ids = ['assigned_to' => $list->assigned_to, 'approved_by' => $list->approved_by];
+
+        return response()->json($ids + $list->toArray() + [
             'gambar_url' => PublicFile::url($list->gambar_referensi),
             'display_status' => $this->displayStatus($list),
             'timeline' => $list->timeline(),
+            'can' => $this->card($list, MarketingAccess::isMarketing(Auth::user()))['can'], // buttons of its window
         ]);
     }
 

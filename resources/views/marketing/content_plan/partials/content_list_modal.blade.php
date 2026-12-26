@@ -91,7 +91,13 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
+          {{-- filled by ideaButtons(): the decisions of this idea; once something is changed only "Simpan" remains --}}
+          <button type="button" class="btn btn-light text-danger mr-auto js-idea-act js-idea-delete" data-can="delete">Hapus</button>
+          <button type="button" class="btn btn-light" id="clClose" data-dismiss="modal">Tutup</button>
+          <button type="button" class="btn btn-outline-danger js-idea-act js-idea-reject" data-can="reject">Reject</button>
+          <button type="button" class="btn btn-success js-idea-act js-idea-approve" data-can="approve"><i class="fas fa-check mr-1"></i> Approve</button>
+          <button type="button" class="btn btn-primary js-idea-act js-idea-schedule" data-can="schedule"><i class="fas fa-calendar-plus mr-1"></i> Jadwalkan</button>
+          <button type="button" class="btn btn-primary js-idea-act js-idea-open-plan" data-can="plan">Lihat jadwal</button>
           <button type="submit" class="btn btn-primary" id="btnSaveContentList"><i class="fas fa-paper-plane mr-1"></i> Simpan & Ajukan</button>
         </div>
       </form>

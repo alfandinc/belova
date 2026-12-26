@@ -5,26 +5,16 @@ namespace App\Http\Controllers\Marketing;
 use App\Http\Controllers\Controller;
 use App\Support\Marketing\ContentAnalytics;
 use App\Support\Marketing\InstagramInsights;
-use App\Support\Marketing\MarketingAccess;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 
-/** "Analisa Konten": performance of the published Instagram content per period (see ContentAnalytics). */
+/** Tab "Analitik" of Content Plan: performance of the published Instagram content per period (see ContentAnalytics). */
 class ContentAnalyticsController extends Controller
 {
+    /** Old address of the page: it is a tab of Content Plan now. */
     public function index()
     {
-        return view('marketing.content_analytics.index', [
-            'brands' => ContentPlanController::brandOptions(),
-            'jenisKonten' => ContentPlanController::JENIS_KONTEN,
-            'kontenPilar' => ContentPlanController::KONTEN_PILAR,
-            'canManage' => MarketingAccess::isMarketing(Auth::user()),
-            'enabled' => InstagramInsights::enabled(),
-            'igAccounts' => InstagramInsights::enabled()
-                ? \App\Models\Marketing\SocialAccount::where('platform', 'instagram')->orderBy('username')->get(['id', 'username', 'brand'])
-                : collect(),
-        ]);
+        return redirect('/marketing/content-plan?tab=analitik');
     }
 
     public function data(Request $request)

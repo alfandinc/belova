@@ -134,6 +134,8 @@ class ContentPlanController extends Controller
 
     public function index()
     {
+        $canManage = MarketingAccess::isMarketing(Auth::user());
+
         return view('marketing.content_plan.index', [
             'users' => MarketingAccess::users(),
             'statusLabels' => self::STATUS_LABELS,
@@ -143,11 +145,44 @@ class ContentPlanController extends Controller
             'platforms' => self::PLATFORMS,
             'jenisKonten' => self::JENIS_KONTEN,
             'kontenPilar' => self::KONTEN_PILAR,
-            'canManage' => MarketingAccess::isMarketing(Auth::user()),
+            'canManage' => $canManage,
             'reviewers' => self::reviewers(),
+            'insightEnabled' => \App\Support\Marketing\InstagramInsights::enabled(), // tab Analitik
+            'insightLast' => $canManage ? self::insightLast() : null,
+            'firstBoard' => $this->firstBoard(),
             // Marketing users approving the content themselves get their own name pre-filled
             'selfApprover' => optional(Auth::user())->hasRole('Marketing') ? Auth::user()->name : null,
         ]);
+    }
+
+    /** This week's board, sent along with the page: it shows at once instead of after another request. */
+    protected function firstBoard(): ?array
+    {
+        $params = [
+            'date_start' => Carbon::now()->startOfWeek(Carbon::MONDAY)->format('d/m/Y'),
+            'date_end' => Carbon::now()->endOfWeek(Carbon::SUNDAY)->format('d/m/Y'),
+            'schedule_by' => 'tanggal_publish',
+            'mine' => 0, // same keys and order as boardParams() on the page
+        ];
+        try {
+            return ['params' => $params, 'resp' => $this->week(Request::create('/', 'GET', $params + ['with_counts' => 1]))->getData()];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null; // the page then asks for it itself
+        }
+    }
+
+    /** When the Instagram numbers were last fetched (title of "Update insight"). */
+    protected static function insightLast(): ?string
+    {
+        try {
+            $last = \App\Models\Marketing\SocialAccount::where('platform', 'instagram')->max('last_synced_at');
+
+            return $last ? Carbon::parse($last)->toIso8601String() : null;
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     protected function authorizeManage(): void
@@ -901,6 +936,8 @@ class ContentPlanController extends Controller
             $counts = [
                 'terlewat' => (int) $this->statusList($sub('terlewat'))->getData(true)['count'],
                 'tanpa_link' => $canManage ? (int) $this->statusList($sub('tanpa_link'))->getData(true)['count'] : 0,
+                // counters of the Ide Konten tab (all ideas, the board's filters do not apply there)
+                'ide' => app(ContentListController::class)->stats(Request::create('/', 'GET'))->getData(),
             ];
         }
 

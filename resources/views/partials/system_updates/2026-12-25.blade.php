@@ -50,6 +50,18 @@
   </li>
   <li><b>Sosmed &amp; Desain :</b>
     <ul>
+      <li><b>Content Plan</b> lebih ringkas: tombol di kartu dihilangkan. <b>Klik kartunya</b> untuk melanjutkan langkah berikutnya (ajukan review, approved, tandai published)</li>
+      <li>Content Plan: konten rutin cukup <b>dicentang</b> di atas tiap hari. Untuk melewati satu hari, klik judulnya lalu pilih <b>Lewati</b></li>
+      <li><b>Analisa Konten</b> pindah ke <b>Content Plan</b>, tab <b>Analitik</b>. Judul konten di sana langsung membuka kontennya. Tab, filter dan kartunya kini sama dengan halaman Live</li>
+      <li>Content Plan: bagian atas jadwal lebih ringkas. Deadline produksi, <b>7 hari sekaligus</b>, konten rutin dan akun Instagram ada di menu <b>Atur</b></li>
+      <li>Content Plan: ide yang sudah di-approve bisa langsung dipilih dari tombol <b>Konten Baru</b></li>
+      <li>Content Plan: menutup form yang belum disimpan sekarang <b>ditanya dulu</b>, dan kalau brief gagal tersimpan isiannya tidak hilang</li>
+      <li>Content Plan: isi brief kembali memakai editor teks (tebal, daftar, link), dan brief yang dikosongkan benar-benar terhapus</li>
+      <li><b>Ide Konten</b>: tombol di kartu dihilangkan. <b>Klik kartunya</b> untuk approve, reject, menjadwalkan atau mengubah ide</li>
+      <li>Ide Konten: mengubah ide tidak lagi mengosongkan <b>PIC</b>-nya</li>
+      <li><b>Analitik</b> lebih ringkas, dengan jumlah <b>followers</b> tiap akun di kanan atas. Klik judul kolom untuk mengurutkan peringkat konten</li>
+      <li>Content Plan lebih <b>cepat dibuka</b>: jadwal minggu ini langsung tampil bersama halamannya</li>
+      <li>Content Plan: pindah minggu selalu mulai dari Senin (minggu ini: dari hari ini)</li>
       <li>Menu baru <b>Live</b>: catat hasil live TikTok, Shopee dan Instagram (isian sama dengan laporan TikTok), lihat laporan per bulan, per host dan per jam tayang, dan unduh ke Excel</li>
       <li>Angka laporan TikTok bisa <b>terisi otomatis dari screenshot</b>: pilih gambarnya di form Live, cek angkanya, lalu simpan. Yang tidak terbaca dibiarkan kosong</li>
       <li>Live bisa dimasukkan ke campaign, hasilnya tampil di halaman campaign</li>

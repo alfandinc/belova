@@ -219,7 +219,7 @@
 
             {{-- DESAIN: status of the designer job (choose "Butuh designer" in Detail > Penugasan) --}}
             <div class="tab-pane fade" id="tab-design" role="tabpanel">
-              <p class="wf-muted mb-2">Konten dikerjakan designer? Pilih <a href="#" class="js-go-penugasan">Butuh designer</a> di Penugasan; job otomatis masuk ke daftar kerja designer. Designer membaca isi tab Brief.</p>
+              <p class="wf-muted mb-2">Konten dikerjakan designer? Pilih <a href="#" class="js-go-penugasan">Butuh designer</a> di Penugasan; job otomatis masuk ke daftar kerja designer. Designer membaca isi bagian Brief.</p>
               <div id="cpDesignList"></div>
             </div>
 
