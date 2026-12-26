@@ -8,7 +8,8 @@
 @php
     $filteredJenisKonsultasi = collect($jenisKonsultasi)->values();
     $visitSpesialisasi = $visitation->resolvedSpesialisasi();
-    $defaultJenisKonsultasi = (string) old('jenis_konsultasi', optional($visitSpesialisasi)->id == 6 ? 1 : 2);
+    // Already billed: that one stays the default, so another CPPT does not change the bill by accident
+    $defaultJenisKonsultasi = (string) old('jenis_konsultasi', $konsultasiTerpilih ?? (optional($visitSpesialisasi)->id == 6 ? 1 : 2));
     if (!$filteredJenisKonsultasi->contains('id', (int) $defaultJenisKonsultasi)) {
         $defaultJenisKonsultasi = (string) optional($filteredJenisKonsultasi->first())->id;
     }
@@ -324,6 +325,9 @@ $(document).ready(function () {
     const konsultasiOptions = @json($konsultasiPopupOptions);
     const konsultasiItems = @json($konsultasiItems);
     let selectedJenisKonsultasi = @json($defaultJenisKonsultasi);
+    // Dokter / Admin always pick the biaya konsultasi; a perawat may until the dokter decided; others write a CPPT only
+    const bolehPilihKonsultasi = @json($bolehPilihKonsultasi);
+    const konsultasiOpsional = @json($bolehPilihKonsultasi && !auth()->user()->hasAnyRole(['Dokter', 'Admin']));
     // Radiologi the dokter may tick under the konsultasi (e.g. + USG), and the ones already ticked
     const radiologiTambahan = @json($radiologiTambahan[0] ?? []);
     let selectedTambahan = @json($radiologiTambahan[1] ?? []);
@@ -335,7 +339,11 @@ $(document).ready(function () {
         selectedTambahan.forEach(function (id) { formData.append('radiologi_tambahan[]', id); });
     }
 
+    // Resolves the konsultasi id, '' (save without touching the bill) or null (cancelled)
     async function promptJenisKonsultasi() {
+        if (!bolehPilihKonsultasi) {
+            return '';
+        }
         const availableOptions = Object.keys(konsultasiOptions);
 
         if (!availableOptions.length) {
@@ -356,11 +364,12 @@ $(document).ready(function () {
         const pickerOpts = {
             note: 'Dengan klik "Lanjut simpan", semua CPPT pasien ini otomatis ditandai sudah dibaca.',
             tambahan: radiologiTambahan,
-            tambahanSelected: selectedTambahan
+            tambahanSelected: selectedTambahan,
+            tanpaPilihan: konsultasiOpsional ? 'Biarkan dokter yang menentukan' : null
         };
         const chosen = await window.belovaPilihKonsultasi(konsultasiItems, selectedJenisKonsultasi, pickerOpts);
         if (!chosen) {
-            return null;
+            return pickerOpts.tanpaDipilih ? '' : null;
         }
 
         selectedJenisKonsultasi = chosen;
@@ -431,7 +440,7 @@ $(document).ready(function () {
 
     // CPPT rows of the history, by id (the Edit button reads them from here)
     var cpptById = {};
-    var canEditOwnCppt = {{ auth()->user() && auth()->user()->hasRole('Dokter') ? 'true' : 'false' }};
+    var isAdmin = {{ auth()->user() && auth()->user()->hasRole('Admin') ? 'true' : 'false' }};
     var currentUserId = {{ (int) auth()->id() }};
 
     function escapeHtml(value) {
@@ -470,7 +479,7 @@ $(document).ready(function () {
         var readHtml = cppt.dibaca
             ? readStatusHtml(cppt.reader ? cppt.reader.name : 'User tidak ditemukan', formatWaktuBaca(cppt.waktu_baca))
             : '<span><button class="btn btn-sm btn-outline-success btn-mark-read" data-cppt-id="' + cppt.id + '"><i class="fas fa-check mr-1"></i>Tandai Dibaca</button></span>';
-        var editHtml = (userInitial === 'D' || (Number(cppt.user_id) === currentUserId && canEditOwnCppt))
+        var editHtml = (Number(cppt.user_id) === currentUserId || isAdmin)
             ? '<button class="btn btn-sm btn-outline-warning btn-edit-cppt" data-cppt-id="' + cppt.id + '"><i class="fas fa-pen mr-1"></i>Edit</button>'
             : '';
 
@@ -515,14 +524,16 @@ $(document).ready(function () {
     $('#form-cppt-soap').on('submit', async function(e) {
         e.preventDefault();
         const jenisKonsultasi = await promptJenisKonsultasi();
-        if (!jenisKonsultasi) {
+        if (jenisKonsultasi === null) {
             return;
         }
 
         let formData = new FormData(this);
         let visitationId = formData.get('visitation_id');
-        formData.set('jenis_konsultasi', jenisKonsultasi);
-        appendTambahan(formData);
+        if (jenisKonsultasi) {
+            formData.set('jenis_konsultasi', jenisKonsultasi);
+            appendTambahan(formData);
+        }
         formData.set('mark_all_read', '1');
 
         $.ajax({
@@ -546,8 +557,7 @@ $(document).ready(function () {
             },
             error: function (xhr) {
                 let msg = 'Terjadi kesalahan saat menyimpan.';
-                if (xhr.responseJSON?.message) msg = xhr.responseJSON.message;
-                Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+                Swal.fire({ icon: 'error', title: 'Gagal', html: belovaAjaxError(xhr, msg) });
             }
         });
     });
@@ -556,14 +566,16 @@ $(document).ready(function () {
     $('#form-cppt-sbar').on('submit', async function(e) {
         e.preventDefault();
         const jenisKonsultasi = await promptJenisKonsultasi();
-        if (!jenisKonsultasi) {
+        if (jenisKonsultasi === null) {
             return;
         }
 
         let formData = new FormData(this);
         let visitationId = formData.get('visitation_id');
-        formData.set('jenis_konsultasi', jenisKonsultasi);
-        appendTambahan(formData);
+        if (jenisKonsultasi) {
+            formData.set('jenis_konsultasi', jenisKonsultasi);
+            appendTambahan(formData);
+        }
         formData.set('mark_all_read', '1');
 
         $.ajax({
@@ -587,8 +599,7 @@ $(document).ready(function () {
             },
             error: function (xhr) {
                 let msg = 'Terjadi kesalahan saat menyimpan.';
-                if (xhr.responseJSON?.message) msg = xhr.responseJSON.message;
-                Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+                Swal.fire({ icon: 'error', title: 'Gagal', html: belovaAjaxError(xhr, msg) });
             }
         });
     });

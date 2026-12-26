@@ -14,33 +14,37 @@ use Illuminate\Support\Str;
 
 class CPPTController extends Controller
 {
+    private const ISI_WAJIB = ['s' => 'required|string', 'o' => 'required|string', 'a' => 'required|string', 'p' => 'required|string'];
+    private const ISI_PESAN = [
+        's.required' => 'Kolom S wajib diisi.',
+        'o.required' => 'Kolom O / B wajib diisi.',
+        'a.required' => 'Kolom A wajib diisi.',
+        'p.required' => 'Kolom P / R wajib diisi.',
+    ];
+
     // Update CPPT entry
     public function update(Request $request, $id)
     {
-    $cppt = Cppt::findOrFail($id);
-    $cppt->s = $request->input('s');
-    $cppt->o = $request->input('o');
-    $cppt->a = $request->input('a');
-    $cppt->p = $request->input('p');
-    $cppt->save();
-    return response()->json(['message' => 'CPPT berhasil diupdate.', 'data' => $cppt]);
+        $cppt = Cppt::findOrFail($id);
+        // A CPPT is signed by its writer: only they (or Admin) may change it
+        if ((int) $cppt->user_id !== (int) Auth::id() && !Auth::user()?->hasRole('Admin')) {
+            return response()->json(['message' => 'CPPT hanya bisa diubah oleh penulisnya.'], 403);
+        }
+
+        $cppt->update($request->validate(self::ISI_WAJIB, self::ISI_PESAN));
+
+        return response()->json(['message' => 'CPPT berhasil diupdate.', 'data' => $cppt]);
     }
-    /** Mark every CPPT of the visit's patient (all visits) as read by the current user; returns how many changed. */
+
+    /** Mark the CPPT of the visit's patient (all visits) nobody has read yet as read by the current user; returns how many. */
     private function markAllReadFor(Visitation $visitation): int
     {
         $visitationIds = Visitation::where('pasien_id', $visitation->pasien_id)->pluck('id');
-        $count = 0;
-        foreach (Cppt::whereIn('visitation_id', $visitationIds)->get() as $cppt) {
-            if ($cppt->dibaca !== Auth::id()) {
-                $cppt->update([
-                    'dibaca' => Auth::id(),
-                    'waktu_baca' => now()
-                ]);
-                $count++;
-            }
-        }
 
-        return $count;
+        // Already read ones keep their first reader and time
+        return Cppt::whereIn('visitation_id', $visitationIds)
+            ->where(fn ($q) => $q->whereNull('dibaca')->orWhere('dibaca', ''))
+            ->update(['dibaca' => Auth::id(), 'waktu_baca' => now()]);
     }
 
     // Mark all CPPTs for a visitation/patient as read
@@ -83,6 +87,8 @@ class CPPTController extends Controller
             'visitation' => $visitation,
             'cpptList' => $cpptList,
             'jenisKonsultasi' => $jenisKonsultasi,
+            'konsultasiTerpilih' => \App\Services\ERM\KonsultasiBillingService::terpilihUntuk($visitation),
+            'bolehPilihKonsultasi' => $visitation->bolehPilihKonsultasi(Auth::user()),
             'radiologiTambahan' => \App\Services\ERM\KonsultasiBillingService::tambahanUntuk($visitation),
         ], $pasienData, $createKunjunganData));
     }
@@ -90,9 +96,19 @@ class CPPTController extends Controller
     public function store(Request $request)
     {
         $visitation = Visitation::findOrFail($request->visitation_id);
+        $visitation->pastikanBolehDiisi(['Dokter', 'Perawat', 'Farmasi', 'Beautician', 'Lab', 'Admin'], 'CPPT');
+        $isi = $request->validate(self::ISI_WAJIB + [
+            'jenis_dokumen' => 'required|in:1,2',
+            'instruksi' => 'nullable|string|max:191',
+        ], self::ISI_PESAN);
+        if (Auth::user()->hasRole('Dokter') && !Auth::user()->hasRole('Perawat')) {
+            $visitation->pastikanSudahHarinya('CPPT');
+        }
+        // Checked before this CPPT is written: a dokter's CPPT is itself a rekam medis
+        $bolehPilihKonsultasi = $visitation->bolehPilihKonsultasi(Auth::user());
 
         // One transaction: a refused jenis konsultasi (other spesialisasi) must not leave the CPPT saved half way
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $visitation) {
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($request, $visitation, $isi, $bolehPilihKonsultasi) {
             // Update status_dokumen & progress berdasarkan role
             if (Auth::check()) {
                 $user = Auth::user();
@@ -100,7 +116,8 @@ class CPPTController extends Controller
                 if ($user->hasRole('Perawat')) {
                     // Only forward: a perawat CPPT after the dokter finished keeps the visit done
                     $visitation->status_kunjungan = Visitation::advanceStatus($visitation->status_kunjungan, 1);
-                    $visitation->status_dokumen = 'cppt';
+                    // The dokter's button follows the first dokumen: an asesmen already made stays "Asesmen"
+                    $visitation->status_dokumen = $visitation->status_dokumen ?: 'cppt';
                 } elseif ($user->hasRole('Dokter')) {
                     $visitation->status_kunjungan = 2;
                     $visitation->status_dokumen = 'cppt';
@@ -109,22 +126,21 @@ class CPPTController extends Controller
                 $visitation->save();
             }
 
-            // Siapkan data
-            $data = $request->all();
-            $data['user_id'] = Auth::id();
+            // Every save is a new entry (a correction goes through Edit in the riwayat)
+            $cppt = Cppt::create($isi + [
+                'visitation_id' => $visitation->id,
+                'user_id' => Auth::id(),
+                'jenis_kunjungan' => $request->jenis_kunjungan,
+                'icd_10' => $request->icd_10,
+                'handover' => $request->handover,
+                'perawat_handover' => $request->perawat_handover,
+            ]);
 
-            // Buat atau update CPPT hanya berdasarkan visitation_id + user_id + jenis_dokumen
-            $cppt = Cppt::updateOrCreate(
-                [
-                    'visitation_id' => $data['visitation_id'],
-                    'user_id' => $data['user_id'],
-                    'jenis_dokumen' => $data['jenis_dokumen'],
-                ],
-                $data
-            );
-
-            // Store konsultasi billing if selected
-            $notes = $request->filled('jenis_konsultasi') ? $this->storeJenisKonsultasi($request) : [];
+            // Store konsultasi billing if selected. Not allowed (old tab, or the dokter decided meanwhile): the bill stays
+            $notes = $request->filled('jenis_konsultasi') && $bolehPilihKonsultasi ? $this->storeJenisKonsultasi($request) : [];
+            if ($request->filled('jenis_konsultasi') && !$bolehPilihKonsultasi) {
+                $notes[] = 'Biaya konsultasi di tagihan tidak berubah karena ditentukan dokter.';
+            }
 
             // "Lanjut simpan" in the biaya konsultasi popup also marks every CPPT of the patient read
             $markedRead = $request->boolean('mark_all_read') ? $this->markAllReadFor($visitation) : 0;

@@ -2,18 +2,14 @@ $(function () {
     var W = window.MkWf, esc = W.esc;
     var CAN_MANAGE = @json($canManage);
     var CAN_MKT = @json($canMarketingPages);
-    var CAN_PROGRAM = @json($canProgram), CAN_PROGRAM_ADD = @json($canProgramAdd);
+    var CAN_PROGRAM = @json($canProgram);
     var KAT_UTAMA = @json($kategoriUtama);
     var BRANDS = @json($brands);
     var ROUTES = {
         data: @json(route('rencana-tahunan.data')),
         konten: @json(route('rencana-tahunan.konten')),
         hpStore: @json(route('marketing.hari-penting.store')),
-        hpBase: @json(url('/marketing/hari-penting')),
-        contentPlan: @json(url('/marketing/content-plan')),
-        promo: @json(url('/marketing/promo')),
-        events: @json(url('/events')),
-        program: @json(url('/marketing/program'))
+        hpBase: @json(url('/marketing/hari-penting'))
     };
     // colour only tells the business unit apart: an item of one klinik takes that klinik's colour,
     // an item for every klinik (and every row / kind) stays neutral
@@ -438,7 +434,6 @@ $(function () {
     function openKonten(start, end) {
         var s = moment(start), e = moment(end);
         $('#rtKontenTitle').text('Konten terbit · ' + (start === end ? W.dayTitle(s) : W.BULAN_PANJANG[s.month()] + ' ' + s.year()) + (state.brand ? ' · ' + state.brand : ''));
-        $('#rtKontenNew').attr('href', ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: start }));
         $('#rtKontenBody').html('<div class="wf-empty">Memuat…</div>');
         $('#rtKonten').modal('show');
         $.getJSON(ROUTES.konten, { start: start, end: end, brand: state.brand || '' }).done(function (r) {
@@ -555,26 +550,14 @@ $(function () {
         return { start: d, end: d.clone(), date: d.clone(), title: W.dayTitle(d) };
     }
 
-    // ---------- day menu: what is on that date + add buttons (each only for the roles that may do it)
+    // ---------- day menu: what is on that date. Only hari penting is added here, everything else in its own tab / page (user, 2026-12-26)
     var $menu = $('<div class="rt-menu" role="dialog" aria-label="Tanggal" style="display:none"></div>').appendTo('body');
     function menuBtn(cls, icon, color, text, href) {
         var inner = '<i class="' + icon + '" style="background:' + hexA(color, .16) + ';color:' + color + '"></i>' + esc(text);
         return href ? '<a class="rt-menu-btn" href="' + esc(href) + '">' + inner + '</a>' : '<button type="button" class="rt-menu-btn ' + cls + '">' + inner + '</button>';
     }
-    /** The add action of each row: [button class, icon, label, link] — null when this user may not add there. */
-    function laneAdd(lane, date) {
-        var q = $.param({ new: 1, tanggal: date });
-        switch (lane) {
-            case 'musim': return CAN_MANAGE ? ['rt-add-musim', 'fas fa-cloud-sun', 'Tambah Musim', null] : null;
-            case 'program': return CAN_PROGRAM_ADD ? ['', 'fas fa-bullseye', 'Tambah Program', ROUTES.program + '?' + q] : null;
-            case 'hari': return CAN_MANAGE ? ['rt-add-hari', 'fas fa-star', 'Tambah Hari Penting', null] : null;
-            case 'promo': return CAN_MANAGE ? ['', 'fas fa-percent', 'Tambah Promo', ROUTES.promo + '?' + q] : null;
-            case 'event': return ['', 'fas fa-flag', 'Tambah Event', ROUTES.events + '?' + q];
-            case 'konten': return CAN_MKT ? ['', 'fas fa-image', 'Buat Konten', ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: date, judul: '' })] : null;
-        }
-        return null;
-    }
-    /** Clicked inside one row: only that row's items of the day and its own add action. */
+    function addHariBtn() { return CAN_MANAGE ? menuBtn('rt-add-hari', 'fas fa-star', LANE_BY_KEY.hari.color, 'Tambah Hari Penting') : ''; }
+    /** Clicked inside one row: only that row's items of the day (+ add in the Hari Penting row). */
     function openLaneMenu(lane, cell, e) {
         var l = LANE_BY_KEY[lane] || { name: '' };
         var s = cell.start.format('YYYY-MM-DD'), en = cell.end.format('YYYY-MM-DD'), date = cell.date.format('YYYY-MM-DD');
@@ -587,17 +570,17 @@ $(function () {
                     + '<span class="text-truncate">' + esc(it.title) + '</span></button>';
             }).join('') + (items.length > 6 ? '<div class="rt-menu-sub">+' + (items.length - 6) + ' lainnya</div>' : '');
         }
-        var a = laneAdd(lane, date);
-        if (a) html += (items.length ? '<div class="rt-menu-sep"></div>' : '') + menuBtn(a[0], a[1], NEUTRAL, a[2], a[3]);
-        if (!items.length && !a) html += '<div class="rt-menu-sub pb-2">Tidak ada data dan Anda tidak punya akses menambah di baris ini.</div>';
+        var add = lane === 'hari' ? addHariBtn() : '';
+        if (add) html += (items.length ? '<div class="rt-menu-sep"></div>' : '') + add;
+        if (!items.length && !add) html += '<div class="rt-menu-sub pb-2">Belum ada data.</div>';
         html += '<div class="rt-menu-sep"></div>' + (state.mode === 'year'
             ? menuBtn('rt-zoom', 'fas fa-search-plus', '#495057', 'Lihat ' + cell.title + ' per hari')
-            : menuBtn('rt-all-opts', 'fas fa-ellipsis-h', '#495057', 'Semua opsi tanggal ini'));
+            : menuBtn('rt-all-opts', 'fas fa-ellipsis-h', '#495057', 'Lihat semua di tanggal ini'));
         showMenu(html, date, e);
     }
 
     function openDayMenu(date, e) {
-        var m = moment(date), q = $.param({ new: 1, tanggal: date });
+        var m = moment(date);
         var all = visibleItems().filter(function (it) { return !state.hidden[it.lane] && it.start <= date && it.end >= date; });
         var musim = all.filter(function (it) { return it.lane === 'musim'; });
         var onDay = all.filter(function (it) { return it.lane !== 'musim'; });
@@ -614,16 +597,9 @@ $(function () {
                     + '<span class="text-truncate">' + esc(it.title) + '</span></button>';
             }).join('') + (onDay.length > 6 ? '<div class="rt-menu-sub">+' + (onDay.length - 6) + ' lainnya</div>' : '');
         }
-        var add = '';
-        if (CAN_MANAGE) {
-            add += menuBtn('rt-add-hari', 'fas fa-star', LANE_BY_KEY.hari.color, 'Tambah Hari Penting');
-            add += menuBtn('rt-add-musim', 'fas fa-cloud-sun', NEUTRAL, 'Tambah Musim');
-        }
-        if (CAN_PROGRAM_ADD) add += menuBtn('', 'fas fa-bullseye', NEUTRAL, 'Tambah Program', ROUTES.program + '?' + q);
-        if (CAN_MANAGE) add += menuBtn('', 'fas fa-percent', LANE_BY_KEY.promo.color, 'Tambah Promo', ROUTES.promo + '?' + q);
-        add += menuBtn('', 'fas fa-flag', LANE_BY_KEY.event.color, 'Tambah Event', ROUTES.events + '?' + q);
-        if (CAN_MKT) add += menuBtn('', 'fas fa-image', NEUTRAL, 'Buat Konten', ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: date, judul: '' }));
-        html += '<div class="rt-menu-sep"></div>' + add;
+        var add = addHariBtn();
+        if (!all.length && !add) html += '<div class="rt-menu-sub pb-2">Belum ada data.</div>';
+        if (add) html += (all.length ? '<div class="rt-menu-sep"></div>' : '') + add;
         if (state.mode === 'year') html += '<div class="rt-menu-sep"></div>' + menuBtn('rt-zoom', 'fas fa-search-plus', '#495057', 'Lihat ' + W.BULAN_PANJANG[m.month()] + ' per hari');
         if (state.mode === 'month') html += '<div class="rt-menu-sep"></div>' + menuBtn('rt-zoom-week', 'fas fa-search-plus', '#495057', 'Lihat minggu ini');
         showMenu(html, date, e);
@@ -643,8 +619,7 @@ $(function () {
     $(window).on('resize', closeMenu);
     $('.rt-scroll').on('scroll', closeMenu);
     $menu.on('click', '.rt-menu-item', function () { closeMenu(); openDetail(byKey[$(this).data('key')]); });
-    $menu.on('click', '.rt-add-hari', function () { closeMenu(); openForm(null, $menu.data('date'), null); });
-    $menu.on('click', '.rt-add-musim', function () { closeMenu(); openForm(null, $menu.data('date'), 'Musim'); });
+    $menu.on('click', '.rt-add-hari', function () { closeMenu(); openForm(null, $menu.data('date')); });
     // from a row's menu to the full menu of that date, at the same spot
     $menu.on('click', '.rt-all-opts', function (e) {
         e.stopPropagation();
@@ -718,9 +693,6 @@ $(function () {
         if (it.hp && CAN_MANAGE) {
             act += '<button type="button" class="btn btn-outline-danger mr-auto" id="rtDelete"><i class="fas fa-trash mr-1"></i>Hapus</button>'
                 + '<button type="button" class="btn btn-outline-secondary" id="rtEdit"><i class="fas fa-pen mr-1"></i>Edit</button>';
-            if (it.lane === 'hari' && CAN_MKT) {
-                act += '<a class="btn btn-outline-primary" href="' + esc(ROUTES.contentPlan + '?' + $.param({ new: 1, tanggal: it.start, judul: it.title })) + '"><i class="fas fa-calendar-plus mr-1"></i>Buat Konten</a>';
-            }
         }
         if (it.url) act += '<a class="btn btn-primary" href="' + esc(it.url) + '">Buka ' + esc(lane.name) + ' <i class="fas fa-arrow-right ml-1"></i></a>';
         if (!act) act = '<button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>';
@@ -740,10 +712,10 @@ $(function () {
     if (!CAN_MANAGE) return;
 
     var $form = $('#rtFormEl');
-    openForm = function (p, date, kategori) {
+    openForm = function (p, date) {
         $form[0].reset();
         $form.find('[name=id]').val(p ? p.id : '');
-        var kat = p ? p.kategori : kategori;
+        var kat = p ? p.kategori : null;
         $('#rtFormTitle').text((p ? 'Edit ' : 'Tambah ') + (kat === 'Musim' ? 'Musim' : 'Hari Penting'));
         $form.find('[name=kategori]').each(function () { this.checked = this.value === kat; });
         if (p) {
@@ -757,11 +729,11 @@ $(function () {
         } else {
             if (date) $form.find('[name=start_date]').val(date);
             if (state.brand) $form.find('[name=brand]').val(state.brand);
-            $form.find('[name=ingatkan_hari]').val(kat === 'Musim' ? 30 : 7);
+            $form.find('[name=ingatkan_hari]').val(7);
         }
         $('#rtForm').modal('show');
     };
-    $('#rtAddHari').on('click', function () { openForm(null, null, null); });
+    $('#rtAddHari').on('click', function () { openForm(null, null); });
 
     $form.on('submit', function (e) {
         e.preventDefault();

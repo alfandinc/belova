@@ -40,6 +40,7 @@
             'kodePromo' => route('finance.billing.kode-promo'),
             'createInvoice' => route('finance.billing.createInvoice'),
             'receivePayment' => route('finance.billing.receivePayment'),
+            'cekLayanan' => $currentVisitationId ? route('finance.billing.cekLayanan', $currentVisitationId) : null,
             'printNotaBase' => url('/finance/invoice'),
             'gudangData' => route('finance.billing.gudang-data'),
             'pasienSelect2' => route('erm.pasiens.select2'),
@@ -3637,6 +3638,26 @@ $('#saveAllChangesBtn').on('click', function() {
             });
         }
 
+        // Before a payment: resep / rekam medis / biaya konsultasi that are still missing, to be confirmed first.
+        // A failed check never blocks the payment.
+        function cekLayananSebelumBayar(lanjut) {
+            const url = @json($billingUrls['cekLayanan'] ?? null);
+            if (!url) return lanjut();
+            $.getJSON(url).done(function (res) {
+                const daftar = (res && res.peringatan) || [];
+                if (!daftar.length) return lanjut();
+                Swal.fire({
+                    title: 'Periksa dulu sebelum bayar',
+                    html: '<ul style="text-align:left;padding-left:18px;margin:0">'
+                        + daftar.map(function (t) { return '<li class="mb-1">' + $('<div>').text(t).html() + '</li>'; }).join('') + '</ul>',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sudah benar, lanjut bayar',
+                    cancelButtonText: 'Batal'
+                }).then(function (result) { if (result.value) lanjut(); });
+            }).fail(function () { lanjut(); });
+        }
+
         function runInvoiceFlow(isCreatingInvoice) {
             // Ensure totals calculated before sending
             calculateTotals();
@@ -4239,7 +4260,7 @@ $('#saveAllChangesBtn').on('click', function() {
             $('#payment_method').val(method || 'cash');
             $('#paymentModal').modal('hide');
             updatePaymentActionButtons($('#payment_method').val() || 'cash');
-            runInvoiceFlow(false);
+            cekLayananSebelumBayar(function () { runInvoiceFlow(false); });
         });
 
         // Print nota button

@@ -41,51 +41,7 @@
 
 <!-- GCS Assessment -->
 <div class="row">
-    <div class="col-md-3">
-        <div class="form-group">
-            <label for="e">E (Eye Opening)</label>
-            <select class="form-control" id="e" name="e">
-                <option value="">Pilih</option>
-                <option selected value="4">Spontan (4)</option>
-                <option value="3">Perintah Suara (3)</option>
-                <option value="2">Nyeri (2)</option>
-                <option value="1">Tidak Ada Respon (1)</option>
-            </select>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="form-group">
-            <label for="v">V (Verbal)</label>
-            <select class="form-control" id="v" name="v">
-                <option value="">Pilih</option>
-                <option selected value="5">Orientasi Baik (5)</option>
-                <option value="4">Bingung (4)</option>
-                <option value="3">Kata Tidak Tepat (3)</option>
-                <option value="2">Kata Tidak Dimengerti (2)</option>
-                <option value="1">Tidak Ada Suara (1)</option>
-            </select>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="form-group">
-            <label for="m">M (Motorik)</label>
-            <select class="form-control" id="m" name="m">
-                <option value="">Pilih</option>
-                <option selected value="6">Perintah Tepat (6)</option>
-                <option value="5">Lokal Nyeri (5)</option>
-                <option value="4">Menarik (4)</option>
-                <option value="3">Fleksi Abnormal (3)</option>
-                <option value="2">Ekstensi Abnormal (2)</option>
-                <option value="1">Tidak Ada Gerakan (1)</option>
-            </select>
-        </div>
-    </div>
-    <div class="col-md-3">
-        <div class="form-group">
-            <label for="hsl">Total GCS</label>
-            <input value="15" type="number" id="hsl" name="hsl" class="form-control" readonly>
-        </div>
-    </div>
+    @include('erm.asesmendokter.partials.gcs')
 </div>
 
 <!-- Vital Signs -->
@@ -212,8 +168,10 @@
 <!-- Vertebra and Extremitas -->
 <div class="form-group">
     <div class="form-check">
-        <input class="form-check-input" type="checkbox" id="normal" name="normal" value="1" {{ old('normal', $asesmen->normal ?? '') ? 'checked' : '' }}>
-        <label class="form-check-label" for="normal">Normal</label>
+        {{-- Shortcut, not stored itself: fills Vertebra and Extremitas below --}}
+        <input class="form-check-input" type="checkbox" id="saraf_normal" {{ ($asesmen->vertebra ?? '') === 'Normal' && ($asesmen->extremitas ?? '') === 'Normal' ? 'checked' : '' }}
+            onchange="['vertebra', 'extremitas'].forEach(id => { const el = document.getElementById(id); if (this.checked) { if (!el.value.trim()) el.value = 'Normal'; } else if (el.value === 'Normal') { el.value = ''; } })">
+        <label class="form-check-label" for="saraf_normal">Vertebra &amp; extremitas normal</label>
     </div>
 </div>
 

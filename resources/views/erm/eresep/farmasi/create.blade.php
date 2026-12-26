@@ -130,6 +130,18 @@
         {{-- Stok this resep still lacks in the resep gudang (filled by refreshCekStok): known before submit --}}
         <div id="cek-stok-panel" class="eresep-stokcek d-none" role="status"></div>
 
+        {{-- Written by the dokter after farmasi copied / submitted the resep --}}
+        @if ($resepTambahan->isNotEmpty())
+            <div id="resep-tambahan" class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap mb-3" role="status">
+                <div class="mr-3">
+                    <strong><i class="fas fa-plus-circle mr-1"></i>Dokter menambah obat:</strong>
+                    {{ $resepTambahan->map(fn ($r) => (optional($r->obat)->nama ?? 'Obat') . ($r->racikan_ke ? ' (racikan)' : ' (' . $r->jumlah . ')'))->unique()->implode(', ') }}
+                    <div class="small">Salin ke resep farmasi, lalu submit. Racikan yang diubah dokter disalin sebagai racikan baru; hapus racikan lamanya.</div>
+                </div>
+                <button type="button" id="btn-salin-tambahan" class="btn btn-primary"><i class="fas fa-copy mr-1"></i>Salin obat tambahan</button>
+            </div>
+        @endif
+
         {{-- Tools: cetak, riwayat, paket --}}
         <div class="eresep-toolbar">
             <span class="eresep-toolbar-label">Cetak</span>
@@ -175,7 +187,7 @@
                     <h4 class="erm-section-title">Resep Non Racikan<span class="erm-section-sub">Obat jadi; stok dari gudang resep</span></h4>
                 </div>
                 <div class="row add-obat-row eresep-add-row">
-                    <div class="col-lg-4 col-md-12">
+                    <div class="col-lg-5 col-md-12">
                         <div class="form-group">
                             <label for="obat_id">Nama Obat</label>
                             <select class="form-control select2-obat" name="obat_id" id="obat_id">
@@ -196,13 +208,7 @@
                             <input type="text" id="aturan_pakai" name="aturan_pakai" class="form-control" placeholder="mis. 2 X SEHARI 1 TABLET">
                         </div>
                     </div>
-                    <div class="col-lg-1 col-md-2 col-6">
-                        <div class="form-group">
-                            <label for="diskon">Disc (%)</label>
-                            <input type="number" class="form-control" id="diskon" placeholder="0" min="0" max="100">
-                        </div>
-                    </div>
-                    <div class="col-lg-2 col-md-2">
+                    <div class="col-lg-2 col-md-4">
                         <div class="form-group">
                             <label class="d-none d-md-block">&nbsp;</label>
                             <button type="button" id="tambah-resep" class="btn btn-erm-accent btn-block"><i class="fas fa-plus mr-1"></i>Tambah</button>
@@ -217,7 +223,6 @@
                                 <th>Nama Obat</th>
                                 <th class="text-center">Jumlah</th>
                                 <th class="text-right">Harga</th>
-                                <th class="text-center">Disc</th>
                                 <th class="text-center">Stok</th>
                                 <th>Aturan Pakai</th>
                                 <th class="eresep-col-aksi">Aksi</th>
@@ -232,7 +237,6 @@
                                     <td class="font-weight-bold">{{ $resep->obat->nama ?? '-' }}</td>
                                     <td class="text-center">{{ $resep->jumlah }}</td>
                                     <td class="text-right">Rp. {{ $resep->harga ?? $resep->obat->harga_nonfornas ?? 0 }}</td>
-                                    <td class="text-center">{{ $resep->diskon ?? '0'}} %</td>
                                     <td class="text-center {{ $stokClass($stokGudang) }}">{{ $stokGudang }}</td>
                                     <td>{{ $resep->aturan_pakai }}</td>
                                     <td class="eresep-col-aksi">
@@ -242,7 +246,7 @@
                                 </tr>
                             @empty
                                 <tr class="no-data">
-                                    <td colspan="7" class="text-center text-muted">Belum ada data</td>
+                                    <td colspan="6" class="text-center text-muted">Belum ada data</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -347,6 +351,11 @@
             </section>
         </div>
 
+        {{-- Submitted before, then obat were added: those are not on the bill until it is submitted again --}}
+        <div id="perlu-submit-note" class="alert alert-warning mb-3 {{ $perluSubmitUlang ? '' : 'd-none' }}" role="status">
+            <i class="fas fa-exclamation-triangle mr-1"></i><strong>Resep berubah setelah disubmit.</strong> Submit ulang supaya obat yang baru ditambahkan masuk ke tagihan.
+        </div>
+
         <div class="erm-actionbar">
             <div class="eresep-total">
                 <span class="eresep-total-label">Total Harga</span>
@@ -369,6 +378,7 @@
 @include('erm.partials.aturan-pakai-builder')
 @include('erm.partials.obat-alternatif')
 @include('erm.partials.stok-gudang-lain')
+@include('erm.partials.resep-alergi-confirm')
 <script src="{{ asset('js/erm-pdf-preview.js') }}?v={{ filemtime(public_path('js/erm-pdf-preview.js')) }}"></script>
 
 <script>
@@ -647,6 +657,11 @@
         $(document).ajaxSuccess(function (event, xhr, settings) {
             const method = String(settings.type || 'GET').toUpperCase();
             if (method !== 'GET' && /resepfarmasi|eresepfarmasi|paket-racikan/.test(settings.url || '')) scheduleCekStok();
+            // Obat added after the submit: back to "Submit Resep", they are not on the bill yet
+            if (xhr.responseJSON && xhr.responseJSON.perlu_submit) {
+                getSubmitButton().html('<i class="fas fa-paper-plane mr-1"></i>Submit Resep').addClass('btn-success').removeClass('btn-secondary');
+                $('#perlu-submit-note').removeClass('d-none');
+            }
         });
         // Coming back from the transfer tab: the stok may have moved (at most one check per 15 seconds)
         let lastFocusCek = Date.now();
@@ -919,12 +934,10 @@
             // stok may be provided as stok_gudang or stok on the select2 item
             let stokAvailable = typeof selectedData.stok_gudang !== 'undefined' ? parseInt(selectedData.stok_gudang || 0, 10) : (typeof selectedData.stok !== 'undefined' ? parseInt(selectedData.stok || 0, 10) : null);
             let aturanPakai = ($('#aturan_pakai').val() || '').trim();
-            let diskon = $('#diskon').val() || 0;
             let visitationId = $('#visitation_id').val();  // Pastikan id yang digunakan sama
 
             if (!obatId || !jumlah || !aturanPakai) return Swal.fire('Peringatan', "Semua field wajib diisi.", "warning");
             if (jumlah < 1) return Swal.fire('Peringatan', 'Jumlah minimal 1.', 'warning');
-            if (diskon < 0 || diskon > 100) return Swal.fire('Peringatan', 'Diskon harus antara 0 dan 100%.', 'warning');
             if (harga === null) return Swal.fire('Harga Belum Diatur', 'Obat ini belum punya harga jual. Atur harga jual di master obat dulu.', 'warning');
             const $btn = $(this);
             if ($btn.prop('disabled')) return;
@@ -947,11 +960,11 @@
             }
 
             // If stok info not available or jumlah <= stokAvailable, proceed normally
-            submitTambahResep({obatId, jumlah, harga, diskon, aturanPakai, visitationId});
+            submitTambahResep({obatId, jumlah, aturanPakai, visitationId});
 
             function submitTambahResep(payload) {
                 $btn.prop('disabled', true);
-                $.ajax({
+                resepAjax({
                     url: "{{ route('resepfarmasi.nonracikan.store') }}",
                     method: "POST",
                     data: {
@@ -959,8 +972,6 @@
                         tipe: "nonracikan",
                         obat_id: payload.obatId,
                         jumlah: payload.jumlah,
-                        harga: payload.harga,
-                        diskon: payload.diskon,
                         aturan_pakai: payload.aturanPakai,
                         visitation_id: payload.visitationId
                     },
@@ -973,7 +984,6 @@
                                 <td class="font-weight-bold">${escapeHtml(d.obat.nama)}</td>
                                 <td class="text-center">${d.jumlah}</td>
                                 <td class="text-right">Rp. ${d.harga}</td>
-                                <td class="text-center">${d.diskon} %</td>
                                 <td class="text-center ${stokClass(stokGudang)}">${stokGudang}</td>
                                 <td>${escapeHtml(d.aturan_pakai)}</td>
                                 <td class="eresep-col-aksi">
@@ -988,7 +998,6 @@
                         // Clear the input fields
                         $('#obat_id').val(null).trigger('change');
                         $('#jumlah').val('');
-                        $('#diskon').val('');
                         AturanPakai.get('#aturan_pakai').reset();
                     },
                     error: function (xhr) {
@@ -1029,7 +1038,7 @@
                 success: function () {
                     row.remove();
                     if ($('#resep-table-body tr').length === 0) {
-                        $('#resep-table-body').append(`<tr class="no-data"><td colspan="7" class="text-center text-muted">Belum ada data</td></tr>`);
+                        $('#resep-table-body').append(`<tr class="no-data"><td colspan="6" class="text-center text-muted">Belum ada data</td></tr>`);
                     }
                     updateTotalPrice();
                 },
@@ -1090,7 +1099,7 @@
         function computeTotalPrice() {
             const seq = ++totalPriceSeq;
             let total = 0;
-            // Sum Non-Racikan (table layout: td[0]=nama, td[1]=jumlah, td[2]=harga, td[3]=diskon ...)
+            // Sum Non-Racikan (table layout: td[0]=nama, td[1]=jumlah, td[2]=harga ...)
             const nonRacikanBreakdown = [];
             $('#resep-table-body tr').each(function () {
                 // Skip placeholder rows
@@ -1101,22 +1110,15 @@
                 // harga may be in different formats (with Rp. or plain number)
                 let hargaRaw = $(this).find('td').eq(2).text() || '';
                 const harga = parseCurrencyToNumber(hargaRaw) || 0;
-                let diskonRaw = $(this).find('td').eq(3).text() || '';
-                diskonRaw = diskonRaw.toString().replace('%', '').trim();
-                const diskon = parseFloat(diskonRaw) || 0;
 
-                const discountedPrice = harga * jumlah * (1 - diskon / 100);
-                total += discountedPrice;
+                total += harga * jumlah;
                 nonRacikanBreakdown.push({
                     id: $(this).data('id') || null,
                     obatId: $(this).data('obat-id') || null,
                     jumlahText,
                     jumlah,
                     hargaRaw: $(this).find('td').eq(2).text(),
-                    harga,
-                    diskonRaw: $(this).find('td').eq(3).text(),
-                    diskon,
-                    discountedPrice
+                    harga
                 });
             });
 
@@ -1319,7 +1321,7 @@
 
             beginResepMutation();
             $btn.prop('disabled', true);
-            $.ajax({
+            resepAjax({
                 url: "{{ route('resepfarmasi.racikan.update', '') }}/" + racikanKe,
                 type: 'POST',
                 data: payload,
@@ -1434,7 +1436,9 @@
 
             beginResepMutation();
             $btn.prop('disabled', true).text('Menyimpan...');
-            $.ajax({
+            const kembalikanTombol = () => $btn.prop('disabled', false).text('Simpan Racikan ' + card.data('racikan-ke'));
+            resepAjax({
+                batal: kembalikanTombol,
                 url: "{{ route('resepfarmasi.racikan.store') }}",
                 method: "POST",
                 data: {
@@ -1463,7 +1467,7 @@
                     updateTotalPrice();
                 },
                 error: function (xhr) {
-                    $btn.prop('disabled', false).text('Simpan Racikan ' + card.data('racikan-ke'));
+                    kembalikanTombol();
                     Swal.fire('Gagal Menyimpan', ajaxErrorMessage(xhr, 'Gagal menyimpan racikan.'), 'error');
                 },
                 complete: function () {
@@ -1565,20 +1569,16 @@
             const row = $(this).closest('tr');
             const id    = row.data('id');
             const jumlah = row.find('td').eq(1).text().trim();
-            const rawDiskon = row.find('td').eq(3).text().trim();  // e.g. "10 %"
-            const diskonValue = rawDiskon.replace('%', '').trim(); // "10"
-            const aturan = row.find('td').eq(5).text().trim();
+            const aturan = row.find('td').eq(4).text().trim();
 
             $('#edit-resep-id').val(id);
             $('#edit-jumlah').val(jumlah);
-            $('#edit-diskon').val(diskonValue);
             const apEdit = AturanPakai.get('#edit-aturan');
             apEdit.setValue(aturan);
             apEdit.setObat(row.data('obat-id'));
 
             // When invoice is locked, only allow editing aturan pakai
             $('#edit-jumlah').prop('disabled', !!IS_INVOICE_LOCKED);
-            $('#edit-diskon').prop('disabled', !!IS_INVOICE_LOCKED);
             $('#edit-aturan').prop('disabled', false);
 
             $('#editResepModal').modal('show');
@@ -1596,10 +1596,9 @@
                 aturan_pakai: $('#edit-aturan').val()
             };
 
-            // Only send jumlah/diskon when invoice is not locked
+            // Only send jumlah when invoice is not locked
             if (!IS_INVOICE_LOCKED) {
                 data.jumlah = $('#edit-jumlah').val();
-                data.diskon = $('#edit-diskon').val();
             }
 
             $.post(url, data)
@@ -1611,18 +1610,15 @@
                     if (typeof res.data.jumlah !== 'undefined' && res.data.jumlah !== null) {
                         row.find('td').eq(1).text(res.data.jumlah);
                     }
-                    if (typeof res.data.diskon !== 'undefined' && res.data.diskon !== null) {
-                        row.find('td').eq(3).text(res.data.diskon + ' %');
-                    }
                 }
-                row.find('td').eq(5).text(res.data.aturan_pakai);
+                row.find('td').eq(4).text(res.data.aturan_pakai);
 
                 $('#editResepModal').modal('hide');
                 // Update totals after editing non-racikan
                 updateTotalPrice();
             })
             .fail(function(xhr) {
-                Swal.fire('Error', 'Gagal menyimpan perubahan: ' + xhr.responseJSON.message, 'error');
+                Swal.fire('Error', 'Gagal menyimpan perubahan: ' + ajaxErrorMessage(xhr, 'coba lagi.'), 'error');
             });
         });
 
@@ -1671,7 +1667,8 @@
             }
             
             // abaikanStok: the user accepted that the stok is only enough in another gudang
-            function doSubmit(force = false, abaikanStok = false) {
+            // abaikanAlergi: the user confirmed the obat the patient is allergic to
+            function doSubmit(force = false, abaikanStok = false, abaikanAlergi = false) {
                 $btn.data('processing', true);
                 $btn.prop('disabled', true).text('Memproses...');
                 
@@ -1682,7 +1679,8 @@
                         _token: "{{ csrf_token() }}",
                         visitation_id: visitationId,
                         force: force ? 1 : 0,
-                        abaikan_stok: abaikanStok ? 1 : 0
+                        abaikan_stok: abaikanStok ? 1 : 0,
+                        abaikan_alergi: abaikanAlergi ? 1 : 0
                     },
                     success: function (res) {
                         if (res.status === 'warning' && res.stok_warning) {
@@ -1695,7 +1693,23 @@
                                 cancelButtonText: 'Batal'
                             }).then((result) => {
                                 if (result.value) {
-                                    doSubmit(force, true);
+                                    doSubmit(force, true, abaikanAlergi);
+                                } else {
+                                    resetButton();
+                                }
+                            });
+                        } else if (res.status === 'warning' && res.alergi_confirm) {
+                            Swal.fire({
+                                title: 'Pasien alergi obat ini',
+                                html: res.message,
+                                icon: 'warning',
+                                showCancelButton: true,
+                                confirmButtonText: 'Ya, tetap submit',
+                                cancelButtonText: 'Batal',
+                                focusCancel: true
+                            }).then((result) => {
+                                if (result.value) {
+                                    doSubmit(force, abaikanStok, true);
                                 } else {
                                     resetButton();
                                 }
@@ -1710,13 +1724,14 @@
                                 cancelButtonText: 'Batal'
                             }).then((result) => {
                                 if (result.value) {
-                                    doSubmit(true, abaikanStok); // Resubmit with force
+                                    doSubmit(true, abaikanStok, abaikanAlergi); // Resubmit with force
                                 } else {
                                     resetButton();
                                 }
                             });
                         } else if (res.status === 'success') {
                             Swal.fire('Sukses', res.message, 'success');
+                            $('#perlu-submit-note').addClass('d-none');
                             $btn.data('processing', false);
                             $btn.text('Sudah Disubmit').addClass('btn-secondary').removeClass('btn-success').prop('disabled', false);
                             refreshSubmitButtonState();
@@ -1780,6 +1795,37 @@
                 cancelButtonText: 'Batal'
             }).then((result) => {
                 if (result.value) copyResepFromHistory($button, '');
+            });
+        });
+
+        // Obat the dokter added after farmasi copied the resep. The copy skips allergic / inactive obat:
+        // farmasi adds those by hand (that asks first)
+        $(document).on('click', '#btn-salin-tambahan', function () {
+            const $button = $(this);
+            const label = $button.html();
+            $button.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Menyalin...');
+            beginResepMutation();
+            $.ajax({
+                url: "{{ route('erm.eresepfarmasi.copyfromdokter', $visitation->id) }}",
+                method: 'POST',
+                data: { _token: "{{ csrf_token() }}", on_duplicate: 'include' }
+            }).done(function (res) {
+                if (res.status === 'success') {
+                    renderCopiedResep(res.added || {});
+                    $('#resep-tambahan').remove();
+                }
+                const dilewati = (res.skipped || []).length > 0 || /Tidak disalin:/.test(res.message || '');
+                const manual = dilewati ? ' Tambahkan sendiri obat itu kalau memang diperlukan.' : '';
+                Swal.fire({
+                    icon: dilewati ? 'warning' : (res.status === 'success' ? 'success' : 'info'),
+                    title: res.status === 'success' ? 'Obat tambahan disalin' : 'Belum ada yang disalin',
+                    text: res.message + manual + (res.status === 'success' ? ' Submit lagi supaya masuk tagihan.' : '')
+                });
+            }).fail(function (xhr) {
+                Swal.fire('Error', ajaxErrorMessage(xhr, 'Gagal menyalin obat tambahan. Silakan coba lagi.'), 'error');
+            }).always(function () {
+                $button.prop('disabled', false).html(label);
+                endResepMutation();
             });
         });
 
@@ -1849,7 +1895,6 @@
                         <td class="font-weight-bold">${escapeHtml(d.obat_nama)}</td>
                         <td class="text-center">${d.jumlah}</td>
                         <td class="text-right">Rp. ${d.harga ?? d.harga_nonfornas ?? 0}</td>
-                        <td class="text-center">${d.diskon ?? 0} %</td>
                         <td class="text-center ${stokClass(stok)}">${stok}</td>
                         <td>${escapeHtml(d.aturan_pakai)}</td>
                         <td class="eresep-col-aksi">

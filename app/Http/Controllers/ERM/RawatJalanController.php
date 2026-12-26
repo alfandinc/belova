@@ -267,13 +267,42 @@ class RawatJalanController extends Controller
         $request->validate([
             'message' => 'required|string|max:255',
         ]);
-        $perawats = \App\Models\User::role('Perawat')->get();
-        Log::info('Perawat IDs:', $perawats->pluck('id')->toArray());
-        foreach ($perawats as $perawat) {
-            Log::info('Sending notification to Perawat ID: ' . $perawat->id);
-            $perawat->notify(new \App\Notifications\DokterToPerawatNotification($request->message));
+        // Every perawat of all klinik gets it, so say where the dokter is (shown with the sender in the popup)
+        $pengirim = Auth::user()->name;
+        if ($klinik = $this->klinikDokterSaatIni($this->normalizeOptionalFilterValue($request->input('klinik_id')))) {
+            $pengirim .= ' - ' . $klinik;
+        }
+        foreach (\App\Models\User::role('Perawat')->get() as $perawat) {
+            $perawat->notify(new \App\Notifications\DokterToPerawatNotification($request->message, $pengirim));
         }
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Klinik name(s) the logged-in dokter is at now: the klinik filter of the page, else the klinik of the patient in
+     * the room, else the klinik of today's visits, else the klinik the dokter practises in.
+     */
+    private function klinikDokterSaatIni($klinikId): ?string
+    {
+        if ($klinikId) {
+            return Klinik::whereKey($klinikId)->value('nama');
+        }
+        $dokter = Dokter::with('kliniks')->where('user_id', Auth::id())->first();
+        if (!$dokter) {
+            return null;
+        }
+        $hariIni = Visitation::with('klinik')->where('dokter_id', $dokter->id)
+            ->whereDate('tanggal_visitation', now()->toDateString())
+            ->where('status_kunjungan', '!=', Visitation::STATUS_DIBATALKAN)
+            ->get();
+        $diRuangan = Visitation::tracksMasukRuangan()
+            ? $hariIni->where('status_kunjungan', '!=', 2)->whereNotNull('masuk_ruangan_at')->sortByDesc('masuk_ruangan_at')->first()
+            : null;
+        $nama = $diRuangan
+            ? collect([optional($diRuangan->klinik)->nama])
+            : ($hariIni->isNotEmpty() ? $hariIni->map(fn ($v) => optional($v->klinik)->nama) : $dokter->kliniks->pluck('nama'));
+
+        return $nama->filter()->unique()->implode(' / ') ?: null;
     }
 
     public function sendNotifToDokter(Request $request)
@@ -347,7 +376,8 @@ class RawatJalanController extends Controller
         }
 
         if ($user->hasRole('Dokter')) {
-            return [PerawatToDokterNotification::class];
+            // Rujukan only to the dokter tujuan (VisitationController@notifyRujukan)
+            return [PerawatToDokterNotification::class, RujukanNotification::class];
         }
 
         if ($user->hasRole('Pendaftaran')) {
@@ -808,9 +838,24 @@ class RawatJalanController extends Controller
         ]);
         $visitation = Visitation::findOrFail($request->visitation_id);
         if ($visitation->status_kunjungan == 7) {
-            $visitation->status_kunjungan = 0;
+            // Back to where it was, so a finished visit (also produk / lab / marketplace) returns to Billing and E-Resep
+            if ($visitation->adaKunjunganSama()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pasien sudah terdaftar lagi di dokter dan tanggal yang sama, jadi kunjungan ini tidak bisa dipulihkan. Batalkan dulu pendaftaran yang baru bila kunjungan ini yang dipakai.',
+                ], 422);
+            }
+            $visitation->status_kunjungan = $visitation->statusSetelahDipulihkan();
+            // The nomor was given up when the visit was cancelled
+            if (empty($visitation->no_antrian) && $visitation->dokter_id) {
+                $visitation->no_antrian = Visitation::antrianBerikutnya($visitation->dokter_id, $visitation->tanggal_visitation);
+            }
             $visitation->save();
-            return response()->json(['success' => true]);
+            return response()->json([
+                'success' => true,
+                'status_kunjungan' => $visitation->status_kunjungan,
+                'no_antrian' => $visitation->no_antrian,
+            ]);
         } else {
             return response()->json(['success' => false, 'message' => 'Status kunjungan bukan dibatalkan'], 400);
         }
@@ -874,6 +919,7 @@ class RawatJalanController extends Controller
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_screening_batuk sb WHERE sb.visitation_id = erm_visitations.id) as has_screening_batuk')
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_screening_vaksin sv WHERE sv.visitation_id = erm_visitations.id) as has_screening_vaksin')
                     ->selectRaw(Visitation::dokterDilewatiSql() . ' as dokter_dilewati')
+                    ->selectRaw(Visitation::kurangDariDokterSql() . ' as kurang_dokter')
                     ->selectRaw(Visitation::tindakanTanpaInformConsentSql() . ' as tindakan_tanpa_ic')
                     // Isi kunjungan strip (resep / rujuk / surat diagnosa) in the Dokumen column
                     // Resep tile colour: grey = no resep yet, yellow = written (dokter / farmasi) but not submitted, green = submitted by farmasi
@@ -1065,7 +1111,9 @@ class RawatJalanController extends Controller
                     $user = Auth::user();
                     $actionButtons = [];
                     // Dokter actions wait for the perawat's asesmen (vital signs, alergi) and show greyed out until then
-                    $waitingForPerawat = $user->hasRole('Dokter') && !$user->hasRole('Perawat') && empty($v->status_dokumen);
+                    // (a visit the dokter already finished without it stays open for the rekam medis)
+                    $waitingForPerawat = $user->hasRole('Dokter') && !$user->hasRole('Perawat') && empty($v->status_dokumen)
+                        && (int) $v->status_kunjungan !== 2;
                     $waitingButton = function (string $icon, string $label, string $title = 'Menunggu asesmen perawat') {
                         return '<span class="btn btn-sm btn-light text-muted" style="cursor:not-allowed;" aria-disabled="true" title="' . e($title) . '"><i class="' . $icon . ' mr-1"></i>' . e($label) . '</span>';
                     };
@@ -1106,7 +1154,7 @@ class RawatJalanController extends Controller
                     } elseif ($user->hasRole('Dokter')) {
                         $tindakanUrl = route('erm.tindakan.create', $v->id);
                         $tindakanCount = intval($v->riwayat_tindakan_count ?? 0);
-                        if ($v->status_dokumen === 'asesmen') {
+                        if ($v->status_dokumen === 'asesmen' || (empty($v->status_dokumen) && !$waitingForPerawat && Visitation::isClinicalType($v->jenis_kunjungan))) {
                             $url = route('erm.asesmendokter.create', $v->id);
                             $actionButtons[] = '<a href="' . $url . '" class="btn btn-sm btn-primary" title="Asesmen"><i class="fas fa-user-md mr-1"></i>Asesmen</a>';
                         } elseif ($v->status_dokumen === 'cppt') {
@@ -1500,6 +1548,7 @@ class RawatJalanController extends Controller
     {
         return Rujuk::whereHas('visitation', function ($q) use ($start, $end, $klinikFilter) {
             $q->whereBetween('tanggal_visitation', self::dateRange($start, $end))
+                ->where('status_kunjungan', '!=', Visitation::STATUS_DIBATALKAN)
                 ->when($klinikFilter, fn ($v) => $v->where('klinik_id', $klinikFilter));
         })->when($dokterFilter, function ($query) use ($dokterFilter) {
             $query->where(function ($r) use ($dokterFilter) {
@@ -1518,6 +1567,7 @@ class RawatJalanController extends Controller
     {
         return LabPermintaan::whereHas('visitation', function ($q) use ($user, $start, $end, $dokterFilter, $klinikFilter) {
             $q->whereBetween('tanggal_visitation', self::dateRange($start, $end))
+                ->where('status_kunjungan', '!=', Visitation::STATUS_DIBATALKAN)
                 ->when($dokterFilter, fn ($v) => $v->where('dokter_id', $dokterFilter))
                 ->when($klinikFilter, fn ($v) => $v->where('klinik_id', $klinikFilter));
             $this->scopeRawatJalanVisits($q, $user);
@@ -1923,8 +1973,39 @@ class RawatJalanController extends Controller
         if ($request->has('waktu_kunjungan')) {
             $visitation->waktu_kunjungan = $request->waktu_kunjungan;
         }
+        // The paid invoice, omset and jasa medis follow the dokter / klinik / tanggal: fixed once paid
+        // (filling one that was still empty, as on old visits, is fine)
+        $diubah = array_filter(
+            ['dokter_id', 'klinik_id', 'spesialisasi_id', 'tanggal_visitation'],
+            fn ($kolom) => $visitation->isDirty($kolom) && !empty($visitation->getOriginal($kolom)) && !empty($visitation->$kolom)
+        );
+        if ($diubah) {
+            \App\Models\Finance\Invoice::assertNotLocked($visitation->id, 'Kunjungan ini sudah dibayar (lunas / piutang), jadi dokter, klinik dan tanggalnya tidak dapat diubah. Batalkan pembayarannya dulu bila memang salah.');
+        }
+
+        // Another dokter / tanggal (compared as dates: the form and the column may hold a different format)
+        $gantiDokter = (int) $visitation->getOriginal('dokter_id') !== (int) $visitation->dokter_id;
+        $gantiTanggal = Carbon::parse($visitation->getOriginal('tanggal_visitation'))->toDateString() !== Carbon::parse($visitation->tanggal_visitation)->toDateString();
+        $pesan = null;
+        if ($gantiDokter || $gantiTanggal) {
+            if ((int) $visitation->status_kunjungan !== Visitation::STATUS_DIBATALKAN && $visitation->adaKunjunganSama()) {
+                return response()->json(['success' => false, 'message' => 'Pasien sudah punya kunjungan lain dengan dokter dan tanggal yang sama.'], 422);
+            }
+            // The rekam medis and the biaya konsultasi belong to the dokter who wrote them
+            if ($gantiDokter && !empty($visitation->getOriginal('dokter_id')) && $visitation->rekamMedisDokterAda()) {
+                if (!Auth::user()->hasRole('Admin')) {
+                    return response()->json(['success' => false, 'message' => 'Dokter sebelumnya sudah mengisi rekam medis kunjungan ini, jadi dokternya hanya bisa diganti oleh Admin.'], 422);
+                }
+                $pesan = 'Dokter diganti setelah rekam medis diisi. Cek lagi biaya konsultasi di tagihan, karena masih dari dokter sebelumnya.';
+            }
+            // Not examined yet: the patient has to go into the new dokter's room, and Masuk tells that dokter
+            if ((int) $visitation->status_kunjungan !== 2 && Visitation::tracksMasukRuangan() && $visitation->masuk_ruangan_at) {
+                $visitation->masuk_ruangan_at = null;
+                $pesan = 'Pasien kembali ke Menunggu Dokter. Perawat perlu menekan Masuk lagi supaya dokter mendapat notifikasi.';
+            }
+        }
         $visitation->save();
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'pesan' => $pesan]);
     }
 
     /**

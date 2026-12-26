@@ -128,16 +128,9 @@
         <div class="form-group">
             <label for="kontrasepsi">Kontrasepsi</label>
             <select class="form-control select2" id="kontrasepsi" name="kontrasepsi">
-                <option selected value="Tidak pakai">Tidak pakai</option>
-                <option value="Hormonal">Hormonal</option>
-<option value="Non hormonal">Non hormonal</option>
-<option value="Hamil">Hamil</option>
-<option value="Belum menikah">Belum menikah</option>
-<option value="Menyusui">Menyusui</option>
-
-<option value="Program hamil">Program hamil</option>
-<option value="Sedang hamil">Sedang hamil</option>
-
+                @foreach (['Tidak pakai', 'Hormonal', 'Non hormonal', 'Hamil', 'Belum menikah', 'Menyusui', 'Program hamil', 'Sedang hamil'] as $opsi)
+                    <option value="{{ $opsi }}" {{ old('kontrasepsi', $asesmen->kontrasepsi ?? 'Tidak pakai') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
+                @endforeach
             </select>
         </div>
     </div>
@@ -162,11 +155,9 @@
         <div class="form-group">
             <label for="jenis_kulit">Jenis Kulit</label>
             <select class="form-control select2" id="jenis_kulit" name="jenis_kulit">
-                <option value="Normal">Normal</option>
-                <option value="Kering">Kering</option>
-                <option value="Berminyak">Berminyak</option>
-                <option value="Sensitif">Sensitif</option>
-                <option value="Kombinasi">Kombinasi</option>
+                @foreach (['Normal', 'Kering', 'Berminyak', 'Sensitif', 'Kombinasi'] as $opsi)
+                    <option value="{{ $opsi }}" {{ old('jenis_kulit', $asesmen->jenis_kulit ?? 'Normal') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
+                @endforeach
             </select>
         </div>
     </div>

@@ -535,7 +535,7 @@ class VisitationController extends Controller
     }
 
     /**
-     * Tell Perawat, Pendaftaran and Farmasi about a new rujukan. A failed notification never fails the rujukan.
+     * Tell Perawat, Pendaftaran, Farmasi and the dokter tujuan about a new rujukan. A failed notification never fails the rujukan.
      */
     private function notifyRujukan(\App\Models\ERM\Rujuk $rujuk)
     {
@@ -559,7 +559,13 @@ class VisitationController extends Controller
             ]);
             $title = ($rujuk->jenis_permintaan === 'Konsultasi' ? 'Konsultasi' : 'Rujukan') . ' Baru';
 
-            $notif::send(new \App\Notifications\RujukanNotification($title, $message, $pengirim, $rujuk->id, $rujuk->visitation_id));
+            $rujukan = new \App\Notifications\RujukanNotification($title, $message, $pengirim, $rujuk->id, $rujuk->visitation_id);
+            $notif::send($rujukan);
+            // The dokter tujuan too (send() already covers one who is also Perawat / Pendaftaran / Farmasi)
+            $tujuan = optional($rujuk->dokterTujuan)->user_id ? \App\Models\User::find($rujuk->dokterTujuan->user_id) : null;
+            if ($tujuan && $tujuan->id !== Auth::id() && !$tujuan->hasAnyRole($notif::ROLES)) {
+                $tujuan->notify($rujukan);
+            }
         } catch (\Throwable $e) {
             Log::error('Rujukan notification failed: ' . $e->getMessage(), ['rujuk_id' => $rujuk->id]);
         }
@@ -577,7 +583,8 @@ class VisitationController extends Controller
             'dokter_pengirim_id' => 'nullable|exists:erm_dokters,id',
             'tanggal_visitation' => 'required|date',
             'metode_bayar_id' => 'nullable|exists:erm_metode_bayar,id',
-            // klinik_id will be derived from selected dokter
+            // asked when the dokter tujuan practises in several klinik, else derived from the dokter
+            'klinik_id' => 'nullable|exists:erm_klinik,id',
             'jenis_permintaan' => 'nullable',
             'no_antrian' => 'nullable|integer',
         ]);
@@ -622,7 +629,12 @@ class VisitationController extends Controller
         if (empty($klinikId)) {
             $dokter = Dokter::find($request->dokter_id);
             if ($dokter) {
-                $klinikId = $dokter->klinik_id;
+                $kliniks = $dokter->kliniks()->pluck('erm_klinik.id');
+                if ($kliniks->count() > 1) {
+                    return response()->json(['success' => false, 'message' => 'Dokter tujuan praktik di beberapa klinik. Pilih kliniknya dulu.'], 422);
+                }
+                // The mapping decides; the old single klinik_id only counts for a dokter without one
+                $klinikId = $kliniks->first() ?? $dokter->klinik_id;
             }
         }
 

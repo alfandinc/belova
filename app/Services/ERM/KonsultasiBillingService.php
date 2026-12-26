@@ -38,13 +38,8 @@ class KonsultasiBillingService
         $tests = Konsultasi::hasRadiologiPaket() ? $jasa->radiologiTests()->get() : collect();
         $jumlah = max(0, (float) $jasa->harga - (float) $tests->sum(fn ($t) => $t->pivot->harga));
 
-        $consultationBillings = Billing::where('visitation_id', $visitationId)
-            ->where('billable_type', Konsultasi::class)
-            ->whereHasMorph('billable', [Konsultasi::class], function ($query) {
-                $query->whereRaw('LOWER(nama) LIKE ?', ['%konsultasi%']);
-            })
-            ->orderBy('id')
-            ->get();
+        // One biaya konsultasi per visit, whatever its name (e.g. "Member ..."): picking another one replaces it
+        $consultationBillings = $this->tagihanKonsultasi($visitationId)->get();
 
         $billing = $consultationBillings->first();
         $values = [
@@ -84,12 +79,8 @@ class KonsultasiBillingService
 
     private function differsFromBill(string $visitationId, Konsultasi $jasa, ?array $tambahanIds): bool
     {
-        $billed = Billing::where('visitation_id', $visitationId)
-            ->where('billable_type', Konsultasi::class)
-            ->whereHasMorph('billable', [Konsultasi::class], fn ($query) => $query->whereRaw('LOWER(nama) LIKE ?', ['%konsultasi%']))
-            ->orderBy('id')
-            ->value('billable_id');
-        if ((int) $billed !== (int) $jasa->id) {
+        $billed = $this->tagihanKonsultasi($visitationId)->pluck('billable_id')->map(fn ($id) => (int) $id);
+        if (!$billed->contains((int) $jasa->id)) {
             return true;
         }
 
@@ -103,6 +94,19 @@ class KonsultasiBillingService
         $wanted = collect($tambahanIds)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
 
         return $current !== $wanted;
+    }
+
+    private function tagihanKonsultasi(string $visitationId)
+    {
+        return Billing::where('visitation_id', $visitationId)->where('billable_type', Konsultasi::class)->orderBy('id');
+    }
+
+    /** Default choice of the popup: the konsultasi already billed for this visit, null when there is none */
+    public static function terpilihUntuk(Visitation $visitation): ?int
+    {
+        $id = Billing::where('visitation_id', $visitation->id)->where('billable_type', Konsultasi::class)->orderBy('id')->value('billable_id');
+
+        return $id ? (int) $id : null;
     }
 
     /** Tambahan the popup offers to this visit, and the ones already ticked: [[{id, nama, harga}], [ids]] */

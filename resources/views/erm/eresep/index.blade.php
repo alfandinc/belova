@@ -237,6 +237,7 @@
 @endsection
 
 @section('scripts')
+@include('partials.indikator-dokter')
 <script src="{{ asset('dastone/vendor/datatable/FixedColumns-4.3.0/js/dataTables.fixedColumns.min.js') }}"></script>
 @include('erm.partials.alur-pelayanan')
 <script>
@@ -338,7 +339,7 @@ $(document).ready(function () {
                         .map(escapeHtml)
                         .join(' - ');
                     return '<div class="d-flex flex-column">'
-                        + '<div class="d-inline-flex align-items-center font-weight-bold"><span class="rawatjalan-patient-name-text">' + escapeHtml(data || '-') + '</span>' + newBadge + icons + '</div>'
+                        + '<div class="d-inline-flex align-items-center font-weight-bold">' + belovaKurangDokter(row.kurang_dokter) + '<span class="rawatjalan-patient-name-text">' + escapeHtml(data || '-') + '</span>' + newBadge + icons + '</div>'
                         + (subLine ? '<small class="pasien-notes-preview">' + subLine + '</small>' : '')
                         + '</div>';
                 }

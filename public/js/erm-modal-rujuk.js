@@ -120,6 +120,21 @@ $(document).ready(function () {
       }
     }
 
+    // A dokter tujuan in several klinik: choose which one (the klinik of this visit first); in one klinik: no question
+    function pilihKlinikRujuk() {
+      const kliniks = (window.ErmRujukConfig.klinikDokter || {})[$('#dokter_tujuan_id').val()] || [];
+      const $select = $('#rujuk-klinik-id').empty();
+      const banyak = kliniks.length > 1;
+      $('#rujuk-klinik-group').toggleClass('d-none', !banyak);
+      $select.prop('disabled', !banyak).prop('required', banyak);
+      if (!banyak) return;
+      $select.append($('<option>', { value: '', text: 'Pilih klinik' }));
+      kliniks.forEach(function (k) { $select.append($('<option>', { value: k.id, text: k.nama })); });
+      const kunjungan = String(window.ErmRujukConfig.klinikKunjungan || '');
+      if (kliniks.some(function (k) { return String(k.id) === kunjungan; })) $select.val(kunjungan);
+    }
+    $('#dokter_tujuan_id').on('change', pilihKlinikRujuk);
+
     // Run check when dokter tujuan or date changes
     $('#dokter_tujuan_id, #rujuk-tanggal_visitation').on('change', function() {
       cekAntrianRujuk();

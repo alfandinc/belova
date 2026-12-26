@@ -624,7 +624,10 @@ class TindakanController extends Controller
         ];
         $data = $request->validate($rules);
 
+        Visitation::pastikanTidakDibatalkan($data['visitation_id'], 'tindakan');
         \App\Models\Finance\Invoice::assertNotLocked($data['visitation_id']);
+        // A tindakan by the dokter finishes the visit, also before the asesmen is saved
+        Visitation::selesaiKarenaLayananDokter($data['visitation_id']);
 
         $visitation = Visitation::findOrFail($data['visitation_id']);
         $pasien = $visitation->pasien;

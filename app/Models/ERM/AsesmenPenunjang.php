@@ -40,7 +40,6 @@ class AsesmenPenunjang extends Model
         'pengantar',
         'rujuk_ke',
         'rujuk_rs',
-        'tujuk_dokter',
         'rujuk_puskesmas',
         'rujuk_dokter',
         'homecare',
@@ -48,6 +47,7 @@ class AsesmenPenunjang extends Model
         'edukasi_1',
         'edukasi_2',
         'edukasi_3',
+        'nama_keluarga',
         'hubungan_pasien',
         'alasan',
     ];

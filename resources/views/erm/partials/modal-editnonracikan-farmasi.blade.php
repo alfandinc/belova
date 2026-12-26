@@ -18,10 +18,6 @@
             <input type="number" class="form-control" id="edit-jumlah" name="jumlah" required>
           </div>
           <div class="form-group">
-            <label for="edit-diskon">Diskon</label>
-            <input type="number" class="form-control" id="edit-diskon" name="diskon" required>
-          </div>
-          <div class="form-group">
             <label for="edit-aturan">Aturan Pakai</label>
             <input type="text" class="form-control" id="edit-aturan" name="aturan_pakai" required>
           </div>

@@ -245,6 +245,7 @@ class ElabController extends Controller
             'lab_paket_id' => 'nullable|exists:erm_lab_paket,id'
         ]);
 
+        \App\Models\ERM\Visitation::pastikanTidakDibatalkan($request->visitation_id, 'permintaan lab');
         \App\Models\Finance\Invoice::assertNotLocked($request->visitation_id);
 
         // Check if a lab request already exists for this visitation and lab test
@@ -543,6 +544,7 @@ class ElabController extends Controller
             // allow requests to be nullable so client can send an empty payload to trigger deletions
             'requests' => 'nullable|array'
         ]);
+        \App\Models\ERM\Visitation::pastikanTidakDibatalkan($request->visitation_id, 'permintaan lab');
 
         if (\App\Models\Finance\Invoice::isLockedForVisitation($request->visitation_id)) {
             // Paid: the list of tests stays as billed, but the lab still moves the status forward

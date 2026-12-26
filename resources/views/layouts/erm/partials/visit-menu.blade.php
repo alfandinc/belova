@@ -16,7 +16,8 @@
 
 @if(! $labOnly)
     @if($user->hasRole('Dokter'))
-        @if($statusDokumen === 'asesmen')
+        {{-- A visit the dokter finished (resep / tindakan) before the asesmen perawat still needs its rekam medis --}}
+        @if($statusDokumen === 'asesmen' || (empty($statusDokumen) && (int) $visitation->status_kunjungan === 2 && \App\Models\ERM\Visitation::isClinicalType($visitation->jenis_kunjungan)))
             <li>
                 <a href="{{ route('erm.asesmendokter.create', $visitation->id) }}" target="_blank">
                     <i data-feather="clipboard" class="align-self-center menu-icon"></i>

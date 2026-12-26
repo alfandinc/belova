@@ -239,6 +239,7 @@
 @endsection
 
 @section('scripts')
+@include('partials.indikator-dokter')
 <script src="{{ asset('dastone/vendor/datatable/FixedColumns-4.3.0/js/dataTables.fixedColumns.min.js') }}"></script>
 @include('erm.partials.alur-pelayanan')
 <script src="{{ asset('js/moment-locale-id.js') }}?v={{ filemtime(public_path('js/moment-locale-id.js')) }}"></script>

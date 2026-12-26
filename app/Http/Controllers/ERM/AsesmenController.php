@@ -67,19 +67,29 @@ class AsesmenController extends Controller
         // Jenis konsultasi mapped to this visit's spesialisasi plus those for all spesialisasi (master Biaya Konsultasi)
         $jenisKonsultasi = Konsultasi::untukSpesialisasi($visitation->resolvedSpesialisasiId())->get();
 
-        // Get previous visitation for this patient (exclude current)
-        $lastVisitation = Visitation::where('pasien_id', $visitation->pasien_id)
-            ->where('id', '!=', $visitationId)
-            ->orderByDesc('tanggal_visitation')
-            ->orderByDesc('waktu_kunjungan')
-            ->first();
-
+        // Riwayat / obat are taken over from the patient's latest earlier asesmen of the same form. Visits without one
+        // (lab, beli produk), cancelled visits and visits after this one do not count.
+        $prefillModel = match ($spesialisasi) {
+            'tht' => self::ASESMENT_THT_MODEL,
+            'penyakit_dalam' => AsesmenDalam::class,
+            default => null, // the other forms do not take it over
+        };
         $lastAsesmenDalam = null;
-        if ($lastVisitation) {
-            $lastAsesmenDalam = match ($spesialisasi) {
-                'tht' => self::ASESMENT_THT_MODEL::where('visitation_id', $lastVisitation->id)->first(),
-                default => AsesmenDalam::where('visitation_id', $lastVisitation->id)->first(),
-            };
+        if ($prefillModel) {
+            $prefillTable = (new $prefillModel)->getTable();
+            $jam = $visitation->waktu_kunjungan ?: '23:59:59';
+            $lastAsesmenDalam = $prefillModel::query()
+                ->join('erm_visitations as v', 'v.id', '=', $prefillTable . '.visitation_id')
+                ->where('v.pasien_id', $visitation->pasien_id)
+                ->where('v.id', '!=', $visitationId)
+                ->where('v.status_kunjungan', '!=', Visitation::STATUS_DIBATALKAN)
+                ->where(fn ($q) => $q->where('v.tanggal_visitation', '<', $visitation->tanggal_visitation)
+                    ->orWhere(fn ($s) => $s->where('v.tanggal_visitation', $visitation->tanggal_visitation)
+                        ->whereRaw("COALESCE(v.waktu_kunjungan, '00:00:00') <= ?", [$jam])))
+                ->orderByDesc('v.tanggal_visitation')
+                ->orderByDesc('v.waktu_kunjungan')
+                ->orderByDesc($prefillTable . '.id')
+                ->first([$prefillTable . '.riwayat_penyakit_dahulu', $prefillTable . '.obat_dikonsumsi']);
         }
 
         // Gigi: an odontogram continues per patient, so a new visit starts from the latest earlier one
@@ -114,6 +124,7 @@ class AsesmenController extends Controller
             'currentAsesmen' => $currentAsesmen,
             'spesialisasi' => $spesialisasi,
             'jenisKonsultasi' => $jenisKonsultasi,
+            'konsultasiTerpilih' => \App\Services\ERM\KonsultasiBillingService::terpilihUntuk($visitation),
             'radiologiTambahan' => \App\Services\ERM\KonsultasiBillingService::tambahanUntuk($visitation),
             'lokalisPath' => $lokalisPath,
             'lokalisBackground' => $lokalisBackground,
@@ -128,6 +139,8 @@ class AsesmenController extends Controller
     {
         // Get spesialisasi from visitation (safe from manipulation)
         $visitation = Visitation::with('dokter.spesialisasi')->findOrFail($request->visitation_id);
+        $visitation->pastikanBolehDiisi(['Dokter', 'Admin'], 'asesmen dokter');
+        $visitation->pastikanSudahHarinya('asesmen dokter');
         $spesialisasi = strtolower($visitation->resolvedSpesialisasi()->nama ?? '');
 
         // All parts in one transaction: a failure must not leave the asesmen half saved.
@@ -169,6 +182,8 @@ class AsesmenController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => trim('Asesmen Dokter berhasil disimpan. ' . e(implode(' ', $notes))),
+            'eresep_url' => route('erm.eresep.create', $visitation->id),
+            'ada_resep' => $visitation->resepDokter()->exists(),
         ]);
     }
 
@@ -367,8 +382,16 @@ class AsesmenController extends Controller
                 'r' => $request->r,
                 's' => $request->s,
                 'e' => $request->e,
+                'v' => $request->v,
                 'm' => $request->m,
                 'hsl' => $request->hsl,
+                'kepala' => $request->kepala,
+                'leher' => $request->leher,
+                'thorax' => $request->thorax,
+                'abdomen' => $request->abdomen,
+                'genitalia' => $request->genitalia,
+                'ext_atas' => $request->ext_atas,
+                'ext_bawah' => $request->ext_bawah,
                 'vas' => $request->vas,
                 'diameter_ket' => $request->diameter_ket,
                 'diameter_1' => $request->diameter_1,
@@ -492,6 +515,19 @@ class AsesmenController extends Controller
 
     private function storeAsesmenPenunjang(Request $request)
     {
+        // Rawat inap / rujuk details belong to that choice only (the form hides them otherwise)
+        $ranap = $request->rtl === 'Rawat Inap';
+        $rujuk = $request->rtl === 'Rujuk';
+        $edukasi = (array) $request->input('edukasi', []);
+        // A name / reason typed without ticking its box still counts, so it is never dropped
+        $keluarga = in_array('keluarga', $edukasi, true) || $request->filled('nama_keluarga') || $request->filled('hubungan_keluarga');
+        $tidakDiedukasi = in_array('tidak_diberikan', $edukasi, true) || $request->filled('alasan_tidak_edukasi');
+
+        // Column added 25/12/2026: skipped until that migration has run
+        $namaKeluarga = \Illuminate\Support\Facades\Schema::hasColumn('erm_asesmen_penunjang', 'nama_keluarga')
+            ? ['nama_keluarga' => $request->nama_keluarga]
+            : [];
+
         AsesmenPenunjang::updateOrCreate(
             ['visitation_id' => $request->visitation_id],
             [
@@ -507,17 +543,18 @@ class AsesmenController extends Controller
                 'sasaran' => $request->sasaran,
                 'standing_order' => $request->standing_order,
                 'rtl' => $request->rtl,
-                'ruang' => $request->ruang,
-                'dpip' => $request->dpip,
-                'pengantar' => $request->pengantar,
-                'rujuk' => $request->filled('rujuk') ? json_encode($request->rujuk) : null,
-                'kontrol_homecare' => $request->kontrol_homecare,
-                'tanggal_kontrol' => $request->tanggal_kontrol,
-                'edukasi' => $request->filled('edukasi') ? json_encode($request->edukasi) : null,
-                'nama_keluarga' => $request->nama_keluarga,
-                'hubungan_keluarga' => $request->hubungan_keluarga,
-                'alasan_tidak_edukasi' => $request->alasan_tidak_edukasi,
-            ]
+                'ruang' => $ranap ? $request->ruang : null,
+                'dpip' => $ranap ? $request->dpip : null,
+                'pengantar' => $ranap ? $request->pengantar : null,
+                'rujuk_ke' => $rujuk && $request->filled('rujuk') ? json_encode(array_values((array) $request->rujuk)) : null,
+                'homecare' => $rujuk ? $request->kontrol_homecare : null,
+                'tanggal_homecare' => $rujuk ? $request->tanggal_kontrol : null,
+                'edukasi_1' => in_array('pasien', $edukasi, true) ? '1' : null,
+                'edukasi_2' => $keluarga ? '1' : null,
+                'edukasi_3' => $tidakDiedukasi ? '1' : null,
+                'hubungan_pasien' => $request->hubungan_keluarga,
+                'alasan' => $request->alasan_tidak_edukasi,
+            ] + $namaKeluarga
         );
     }
 

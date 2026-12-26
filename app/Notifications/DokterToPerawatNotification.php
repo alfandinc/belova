@@ -10,10 +10,12 @@ class DokterToPerawatNotification extends Notification
 {
 
     public $message;
+    public $sender; // "dr. Nama - Klinik"; null = the logged-in user
 
-    public function __construct($message)
+    public function __construct($message, $sender = null)
     {
         $this->message = $message;
+        $this->sender = $sender;
     }
 
     public function via($notifiable)
@@ -26,7 +28,7 @@ class DokterToPerawatNotification extends Notification
         return [
             'title' => 'Pesan dari Dokter',
             'message' => $this->message,
-            'sender' => Auth::user()->name,
+            'sender' => $this->sender ?: Auth::user()->name,
         ];
     }
 }

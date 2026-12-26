@@ -19,6 +19,7 @@ class AsesmenPerawat extends Model
         'rr',
         'suhu',
         'riwayat_psikososial',
+        'hubungan_keluarga',
         'tb',
         'bb',
         'lla',

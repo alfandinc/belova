@@ -287,6 +287,7 @@
 @include('erm.partials.aturan-pakai-builder')
 @include('erm.partials.obat-alternatif')
 @include('erm.partials.stok-gudang-lain')
+@include('erm.partials.resep-alergi-confirm')
 <script>
     let IS_INVOICE_LOCKED = @json($isInvoiceLocked ?? false);
     const INVOICE_PAYMENT_METHOD = @json($invoicePaymentMethod ?? null);
@@ -893,7 +894,7 @@
             $btn.prop('disabled', true);
 
             // Send data via AJAX
-            $.ajax({
+            resepAjax({
                 url: "{{ route('resep.nonracikan.store') }}",
                 method: "POST",
                 data: {
@@ -1153,7 +1154,9 @@
             }
 
             $btn.prop('disabled', true).text('Menyimpan...');
-            $.ajax({
+            const kembalikanTombol = () => $btn.prop('disabled', false).text('Simpan Racikan ' + card.data('racikan-ke'));
+            resepAjax({
+                batal: kembalikanTombol,
                 url: "{{ route('resep.racikan.store') }}",
                 method: "POST",
                 data: {
@@ -1179,7 +1182,7 @@
                     setTimeout(refreshRowColors, 500);
                 },
                 error: function (xhr) {
-                    $btn.prop('disabled', false).text('Simpan Racikan ' + card.data('racikan-ke'));
+                    kembalikanTombol();
                     Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: ajaxErrorMessage(xhr, 'Gagal menyimpan racikan.') });
                 }
             });
@@ -1253,13 +1256,10 @@
             const row = $(this).closest('tr');
             const id    = row.data('id');
             const jumlah = row.find('td').eq(2).text().trim();
-            // const rawDiskon = row.find('td').eq(3).text().trim();   
-            // const diskonValue = rawDiskon.replace('%', '').trim();
             const aturan = row.find('td').eq(5).text().trim();
 
             $('#edit-resep-id').val(id);
             $('#edit-jumlah').val(jumlah);
-            // $('#edit-diskon').val(diskonValue);
             const apEdit = AturanPakai.get('#edit-aturan');
             apEdit.setValue(aturan);
             apEdit.setObat(row.data('obat-id'));
@@ -1327,7 +1327,7 @@
             }
 
             $btn.prop('disabled', true);
-            $.ajax({
+            resepAjax({
                 url: "{{ route('resep.racikan.update', '') }}/" + racikanKe,
                 method: "PUT",
                 data: {

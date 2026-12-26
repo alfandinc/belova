@@ -130,6 +130,7 @@ $(document).ready(function () {
     $('#btn-buka-pintu').click(function() {
         $.post('/erm/send-notif-perawat', {
             _token: rjCsrf(),
+            klinik_id: $('#filter_klinik').val() || '',
             message: 'Mohon buka pintu untuk pasien.'
         }, function(res) {
             if (res.success) {
@@ -148,6 +149,7 @@ $(document).ready(function () {
     $('#btn-panggil-perawat').click(function() {
         $.post('/erm/send-notif-perawat', {
             _token: rjCsrf(),
+            klinik_id: $('#filter_klinik').val() || '',
             message: 'Mohon datang ke ruang dokter.'
         }, function(res) {
             if (res.success) {
@@ -1094,7 +1096,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                                   + '</span>'
                                 : '';
                             var linkHtml = '<div class="d-flex align-items-start justify-content-between">'
-                                + '<div class="d-inline-flex align-items-center">' + patientLabelHtml + statusBadgesInline + info.childIcon + newVisitBadgeHtml + '</div>'
+                                + '<div class="d-inline-flex align-items-center">' + belovaKurangDokter(row.kurang_dokter) + patientLabelHtml + statusBadgesInline + info.childIcon + newVisitBadgeHtml + '</div>'
                                 + editButtonHtml + '</div>';
 
                             return '<div class="d-flex flex-column">' + linkHtml + notesHtml + '</div>';
@@ -1714,9 +1716,9 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                             $('.stat-card-clickable[data-status="dibatalkan"]').click(); // refresh dibatalkan list
                         }, 1000);
                     },
-                    error: function() {
+                    error: function(xhr) {
                         btn.prop('disabled', false).html('<i class="fas fa-undo mr-1"></i>Pulihkan');
-                        alert('Gagal memulihkan status');
+                        Swal.fire('Tidak bisa dipulihkan', (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memulihkan status.', 'error');
                     }
                 });
             });
@@ -2341,13 +2343,13 @@ $(document).on('submit', '#form-edit-antrian', function(e){
             no_antrian: noAntrian,
             waktu_kunjungan: waktuKunjungan
         },
-        success: function() {
+        success: function(res) {
             $('#modalEditAntrian').modal('hide');
             $('#rawatjalan-table').DataTable().ajax.reload();
-            Swal.fire('Berhasil', 'Data kunjungan berhasil diubah.', 'success');
+            Swal.fire('Berhasil', 'Data kunjungan berhasil diubah.' + (res && res.pesan ? ' ' + res.pesan : ''), res && res.pesan ? 'info' : 'success');
         },
-        error: function() {
-            Swal.fire('Gagal', 'Terjadi kesalahan.', 'error');
+        error: function(xhr) {
+            Swal.fire('Gagal', (xhr.responseJSON && xhr.responseJSON.message) || 'Terjadi kesalahan.', 'error');
         }
     });
 });

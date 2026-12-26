@@ -74,6 +74,206 @@ class Visitation extends Model
         return $current === self::STATUS_DIBATALKAN ? $current : max($current, $target);
     }
 
+    /**
+     * Stops saving a rekam medis dokumen (asesmen / CPPT) by a role that does not write it, or on a cancelled visit:
+     * saving there would also finish the visit and add the konsultasi to its bill.
+     *
+     * @param string[] $roles
+     */
+    public function pastikanBolehDiisi(array $roles, string $dokumen): void
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+        abort_unless($user && $user->hasAnyRole($roles), 403, "Anda tidak punya akses untuk menyimpan {$dokumen}.");
+
+        if ((int) $this->status_kunjungan === self::STATUS_DIBATALKAN) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'visitation_id' => "Kunjungan ini sudah dibatalkan, jadi {$dokumen} tidak bisa disimpan. Pulihkan dulu kunjungannya di Rawat Jalan, lalu simpan lagi.",
+            ]);
+        }
+    }
+
+    /** Same refusal for services written on a visit (resep, tindakan, lab, radiologi): they would land on a cancelled bill. */
+    public static function pastikanTidakDibatalkan($visitationId, string $layanan): void
+    {
+        if ((int) self::whereKey($visitationId)->value('status_kunjungan') === self::STATUS_DIBATALKAN) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'visitation_id' => "Kunjungan ini sudah dibatalkan, jadi {$layanan} tidak bisa diubah. Pulihkan dulu kunjungannya di Rawat Jalan.",
+            ]);
+        }
+    }
+
+    /** The dokter examines on the visit day: asesmen dokter / CPPT dokter of a later visit is refused (it would finish it). */
+    public function pastikanSudahHarinya(string $dokumen): void
+    {
+        $tanggal = \Carbon\Carbon::parse($this->tanggal_visitation);
+        if ($tanggal->toDateString() > now()->toDateString()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'visitation_id' => 'Kunjungan ini baru tanggal ' . $tanggal->format('d/m/Y') . ", jadi {$dokumen} belum bisa disimpan.",
+            ]);
+        }
+    }
+
+    /**
+     * SQL condition: the dokter's rekam medis of the visit exists, i.e. an asesmen dokter (the form of the spesialisasi)
+     * or a CPPT written by a Dokter. An asesmen penunjang alone does not count: adding a tindakan makes one, with only
+     * its diagnosa (TindakanController@syncKategoriIcd10ToAsesmenPenunjang); from the form it has a rencana tindak lanjut.
+     */
+    public static function rekamMedisDokterSql(string $alias = 'erm_visitations'): string
+    {
+        $form = '';
+        foreach (['dalam', 'umum', 'estetika', 'anak', 'saraf', 'gigi', 'tht'] as $i => $jenis) {
+            $form .= "EXISTS (SELECT 1 FROM erm_asesmen_{$jenis} rm_f{$i} WHERE rm_f{$i}.visitation_id = {$alias}.id) OR ";
+        }
+
+        return "({$form}EXISTS (SELECT 1 FROM erm_asesmen_penunjang rm_ap WHERE rm_ap.visitation_id = {$alias}.id AND rm_ap.rtl IS NOT NULL)"
+            . " OR EXISTS (SELECT 1 FROM erm_cppt rm_c JOIN model_has_roles rm_mr ON rm_mr.model_id = rm_c.user_id"
+            . " AND rm_mr.model_type = " . \Illuminate\Support\Facades\DB::getPdo()->quote(\App\Models\User::class)
+            . " JOIN roles rm_r ON rm_r.id = rm_mr.role_id AND rm_r.name = 'Dokter' WHERE rm_c.visitation_id = {$alias}.id))";
+    }
+
+    /** SQL condition: a biaya konsultasi (also a Rp 0 one) is on the visit's bill. */
+    public static function konsultasiDitagihSql(string $alias = 'erm_visitations'): string
+    {
+        return "EXISTS (SELECT 1 FROM finance_billing kd_b WHERE kd_b.visitation_id = {$alias}.id"
+            . " AND kd_b.billable_type = " . \Illuminate\Support\Facades\DB::getPdo()->quote(Konsultasi::class)
+            . " AND kd_b.deleted_at IS NULL)";
+    }
+
+    private function memenuhi(string $sql): bool
+    {
+        return \Illuminate\Support\Facades\DB::table('erm_visitations as v')->where('v.id', $this->id)->whereRaw($sql)->exists();
+    }
+
+    public function rekamMedisDokterAda(): bool
+    {
+        return $this->memenuhi(self::rekamMedisDokterSql('v'));
+    }
+
+    /** The perawat finished this visit without the dokter ("Lewati Asesmen Dokter"). */
+    public function dokterDilewati(): bool
+    {
+        return $this->memenuhi(self::dokterDilewatiSql('v'));
+    }
+
+    /**
+     * Who may pick the biaya konsultasi in the CPPT: Dokter / Admin always; a Perawat until the dokter decided
+     * (rekam medis written and a biaya on the bill); the other roles write their CPPT without it.
+     */
+    public function bolehPilihKonsultasi($user): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        if ($user->hasAnyRole(['Dokter', 'Admin'])) {
+            return true;
+        }
+
+        return $user->hasRole('Perawat')
+            && !$this->memenuhi('(' . self::rekamMedisDokterSql('v') . ' AND ' . self::konsultasiDitagihSql('v') . ')');
+    }
+
+    /**
+     * SQL text of what the dokter still has to fill on a visit that is already done ("rekam medis dan biaya konsultasi"),
+     * '' when nothing: the warning icon in Rawat Jalan, Billing and E-Resep. The biaya konsultasi counts only while the
+     * kasir has not processed the payment, and in the lists only for the last 30 days (visits from before the billing
+     * module have no bill at all). Visits without a dokter ("Lewati Asesmen Dokter") and non-clinical visits never miss
+     * anything.
+     */
+    public static function kurangDariDokterSql(string $alias = 'erm_visitations', bool $semuaTanggal = false): string
+    {
+        $lama = $semuaTanggal ? '' : " OR {$alias}.tanggal_visitation < '" . now()->subDays(30)->toDateString() . "'";
+
+        return "(CASE WHEN {$alias}.status_kunjungan = 2 AND {$alias}.jenis_kunjungan IN (" . implode(',', self::CLINICAL_TYPES) . ")"
+            . " AND NOT " . self::dokterDilewatiSql($alias)
+            . " THEN CONCAT_WS(' dan ', IF(" . self::rekamMedisDokterSql($alias) . ", NULL, 'rekam medis'),"
+            . " IF(" . self::konsultasiDitagihSql($alias) . " OR " . \App\Services\ERM\AlurPelayanan::transactedSql($alias) . $lama . ", NULL, 'biaya konsultasi'))"
+            . " ELSE '' END)";
+    }
+
+    /** kurangDariDokterSql() of several visits: [visitation id => text], only the ones that miss something. */
+    public static function kurangDariDokter(array $visitationIds, bool $semuaTanggal = false): array
+    {
+        return !$visitationIds ? [] : \Illuminate\Support\Facades\DB::table('erm_visitations as v')
+            ->whereIn('v.id', $visitationIds)
+            ->select('v.id')->selectRaw(self::kurangDariDokterSql('v', $semuaTanggal) . ' as kurang')
+            ->pluck('kurang', 'id')->filter()->all();
+    }
+
+    /**
+     * A Dokter saved a resep or tindakan: the visit is done, also when the asesmen / CPPT is not saved yet, so farmasi
+     * and kasir see it (kurangDariDokter() marks what is still missing). Not for a visit of a later date.
+     * masuk_ruangan_at is filled when the perawat did not press Masuk: it tells this visit from a "Lewati" one.
+     */
+    public static function selesaiKarenaLayananDokter($visitationId): void
+    {
+        if (!\Illuminate\Support\Facades\Auth::user()?->hasRole('Dokter')) {
+            return;
+        }
+        $visitation = self::find($visitationId);
+        if (!$visitation || !self::isClinicalType($visitation->jenis_kunjungan)
+            || (int) $visitation->status_kunjungan === self::STATUS_DIBATALKAN
+            || \Carbon\Carbon::parse($visitation->tanggal_visitation)->toDateString() > now()->toDateString()) {
+            return;
+        }
+
+        $visitation->status_kunjungan = self::advanceStatus($visitation->status_kunjungan, 2);
+        if (self::tracksMasukRuangan() && !$visitation->masuk_ruangan_at) {
+            $visitation->masuk_ruangan_at = now();
+        }
+        if ($visitation->isDirty()) {
+            $visitation->save();
+        }
+    }
+
+    /**
+     * Another active visit of the pasien with the same dokter, tanggal and jenis (the rule of the registration).
+     * Only clinical visits: produk, lab, ... may come more than once a day.
+     */
+    public function adaKunjunganSama(): bool
+    {
+        $jenis = (int) ($this->jenis_kunjungan ?: self::TYPE_KONSULTASI);
+        if (!self::isClinicalType($jenis) || !$this->dokter_id) {
+            return false;
+        }
+
+        return self::where('pasien_id', $this->pasien_id)
+            ->where('id', '!=', $this->id)
+            ->whereDate('tanggal_visitation', \Carbon\Carbon::parse($this->tanggal_visitation)->toDateString())
+            ->where('dokter_id', $this->dokter_id)
+            ->where('status_kunjungan', '!=', self::STATUS_DIBATALKAN)
+            ->where(fn ($q) => $q->where('jenis_kunjungan', $jenis)
+                ->when($jenis === self::TYPE_KONSULTASI, fn ($k) => $k->orWhereNull('jenis_kunjungan')))
+            ->exists();
+    }
+
+    /** Next nomor antrian of a dokter on a date (3 and 5 are not used). */
+    public static function antrianBerikutnya($dokterId, $tanggal): int
+    {
+        $next = (int) self::whereDate('tanggal_visitation', $tanggal)->where('dokter_id', $dokterId)->max('no_antrian') + 1;
+        while (in_array($next, [3, 5], true)) {
+            $next++;
+        }
+
+        return $next;
+    }
+
+    /**
+     * Status a cancelled visit goes back to. The status before the cancel is not stored, so it is read from what the
+     * visit already has: produk / lab / marketplace / event / reseller are done from the start; a clinical visit is done
+     * once the dokter wrote something (asesmen, CPPT, resep) or a tindakan was given, waiting for the dokter once the
+     * perawat did, else not come yet. A biaya konsultasi alone says nothing: the perawat's CPPT may have added it.
+     */
+    public function statusSetelahDipulihkan(): int
+    {
+        if (!self::isClinicalType($this->jenis_kunjungan ?: self::TYPE_KONSULTASI)) {
+            return 2;
+        }
+
+        $selesai = $this->rekamMedisDokterAda() || $this->riwayatTindakan()->exists() || $this->resepDokter()->exists();
+
+        return $selesai ? 2 : (empty($this->status_dokumen) ? 0 : 1);
+    }
+
     
     protected $table = 'erm_visitations';
     public $incrementing = false; // non auto-increment
@@ -247,17 +447,25 @@ class Visitation extends Model
         ]));
     }
 
+    /** Visits the perawat may finish without the dokter ("Lewati Asesmen Dokter"). An MCU always needs the dokter. */
+    public const TANPA_DOKTER_TYPES = [self::TYPE_KONSULTASI, self::TYPE_SLIMMING, self::TYPE_VAKSIN];
+
+    public static function bolehTanpaDokter($type): bool
+    {
+        return in_array((int) $type, self::TANPA_DOKTER_TYPES, true);
+    }
+
     /**
-     * SQL condition for a Konsultasi visit the perawat finished without the dokter ("Tindakan saja"):
-     * done (status 2) from the asesmen perawat, with no CPPT and no jasa konsultasi billed by the dokter's asesmen.
+     * SQL condition for a visit the perawat finished without the dokter ("Lewati Asesmen Dokter"): done (status 2)
+     * from the asesmen perawat, no rekam medis of the dokter, and the patient never went into the dokter's room
+     * (a visit done by the dokter's resep / tindakan always has masuk_ruangan_at, see selesaiKarenaLayananDokter()).
      */
     public static function dokterDilewatiSql(string $alias = 'erm_visitations'): string
     {
-        return "({$alias}.jenis_kunjungan = " . self::TYPE_KONSULTASI
-            . " AND {$alias}.status_kunjungan = 2 AND {$alias}.status_dokumen = 'asesmen'"
-            . " AND NOT EXISTS (SELECT 1 FROM finance_billing fb WHERE fb.visitation_id = {$alias}.id"
-            . " AND fb.billable_type = " . \Illuminate\Support\Facades\DB::getPdo()->quote(Konsultasi::class)
-            . " AND fb.deleted_at IS NULL))";
+        return "({$alias}.jenis_kunjungan IN (" . implode(',', self::TANPA_DOKTER_TYPES) . ")"
+            . " AND {$alias}.status_kunjungan = 2 AND COALESCE({$alias}.status_dokumen, '') = 'asesmen'"
+            . (self::tracksMasukRuangan() ? " AND {$alias}.masuk_ruangan_at IS NULL" : '')
+            . " AND NOT " . self::rekamMedisDokterSql($alias) . ")";
     }
 
     /** SQL count of this visit's tindakan added without their inform consent filled yet. */

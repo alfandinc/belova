@@ -11,6 +11,14 @@
     @include('erm.partials.page-header', ['title' => 'Asesmen Keperawatan'])
 @include('erm.partials.admin-dokumen-notice')
     @include('erm.partials.card-identitaspasien')
+
+    @if ($asesmenAsal)
+        <div class="alert alert-info mb-3" role="status">
+            <i class="fas fa-share-alt mr-1"></i>Pasien rujukan. Isian di bawah diambil dari asesmen perawat kunjungan hari ini di
+            <strong>{{ optional(optional(optional($asesmenAsal->visitation)->dokter)->user)->name ?? 'dokter pengirim' }}</strong>.
+            Periksa lagi, terutama tanda vital, lalu simpan.
+        </div>
+    @endif
     
     @if(isset($visitation) && strtolower(optional($visitation->resolvedSpesialisasi())->nama ?? '') === 'estetika')
     @php
@@ -94,7 +102,15 @@
             $oldMasalah = [];
         }
         $oldMasalah = (array) $oldMasalah;
-        $lainLainText = old('lain_lain_text', $dataperawat->lain_lain_text ?? '');
+        // Stored as "Lain-lain: teks"
+        $lainLainText = '';
+        foreach ($oldMasalah as $i => $item) {
+            if (str_starts_with((string) $item, 'Lain-lain: ')) {
+                $lainLainText = substr($item, strlen('Lain-lain: '));
+                $oldMasalah[$i] = 'Lain-lain';
+            }
+        }
+        $lainLainText = old('lain_lain_text', $lainLainText);
         // Masalah keperawatan per domain (value = stored text, id = checkbox id)
         $masalahGroups = [
             'Respirasi' => ['aspirasi' => 'Risiko Aspirasi'],
@@ -373,7 +389,8 @@
 
         <div class="erm-actionbar">
             <span class="erm-actionbar-hint"><i class="fas fa-info-circle mr-1"></i>Pastikan tanda vital dan masalah keperawatan sudah terisi.</span>
-            @if ((int) $visitation->jenis_kunjungan === \App\Models\ERM\Visitation::TYPE_KONSULTASI)
+            {{-- Not on a visit the dokter already finished; stays ticked on a skipped one, unticking it brings the patient back to the dokter --}}
+            @if (\App\Models\ERM\Visitation::bolehTanpaDokter($visitation->jenis_kunjungan) && ((int) $visitation->status_kunjungan !== 2 || $dokterDilewati))
                 {{-- "Tindakan saja": the visit is done on save and the perawat continues to the Tindakan page --}}
                 <style>
                     .erm-skip-dokter { display: flex; align-items: center; padding: 6px 14px; border: 1px solid var(--sb-border, #e2e8f0); border-radius: 10px; }
@@ -383,10 +400,10 @@
                 </style>
                 <div class="erm-skip-dokter">
                     <div class="custom-control custom-switch">
-                        <input type="checkbox" class="custom-control-input" name="lewati_asesmen_dokter" value="1" id="lewati_asesmen_dokter">
+                        <input type="checkbox" class="custom-control-input" name="lewati_asesmen_dokter" value="1" id="lewati_asesmen_dokter" {{ $dokterDilewati ? 'checked' : '' }} data-sudah="{{ $dokterDilewati ? 1 : 0 }}">
                         <label class="custom-control-label" for="lewati_asesmen_dokter">Lewati Asesmen Dokter</label>
                     </div>
-                    <i class="fas fa-info-circle erm-skip-info" data-toggle="tooltip" title="Untuk pasien yang hanya datang tindakan. Kunjungan langsung selesai dan dilanjutkan ke halaman Tindakan."></i>
+                    <i class="fas fa-info-circle erm-skip-info" data-toggle="tooltip" title="Untuk pasien yang hanya datang tindakan. Kunjungan langsung selesai dan dilanjutkan ke halaman Tindakan. Salah centang? Hilangkan centangnya lalu simpan lagi."></i>
                 </div>
             @endif
             <button type="submit" class="btn btn-erm-primary" id="btn-simpan-asesmen-perawat">
@@ -451,73 +468,54 @@
         
     });
 
-    // VALIDASI INPUT
-    $('#nadi').on('blur', function () {
-        const value = parseInt($(this).val(), 10);
-        if (isNaN(value) || value < 40 || value > 140) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Nilai tidak valid',
-                text: 'Silakan masukkan angka antara 40 hingga 140.',
-            }).then(() => {
-                $(this).val('').focus();
-            });
-        }
-    });
+    // TANDA VITAL: a note under the field, the typed value is never cleared. Red = impossible (the server refuses it),
+    // yellow = outside the normal range of this patient's age (can still be saved). Limits: App\Support\TandaVital
+    const batasVital = @json(\App\Support\TandaVital::BATAS);
+    const normalVital = @json($tandaVitalNormal);
 
-    $('#rr').on('blur', function () {
-        const value = parseInt($(this).val(), 10);
-        if (isNaN(value) || value < 15 || value > 60) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Nilai tidak valid',
-                text: 'Silakan masukkan angka antara 15 hingga 60.',
-            }).then(() => {
-                $(this).val('').focus();
-            });
-        }
-    });
+    function cekVital(id) {
+        const $input = $('#' + id);
+        const $grup = $input.closest('.form-group');
+        const teks = ($input.val() || '').trim().replace(',', '.');
+        $grup.find('.vital-note').remove();
+        if (teks === '') return;
 
-    $('#suhu').on('blur', function () {
-        const value = parseFloat($(this).val());
-        if (isNaN(value) || value < 35 || value > 41) {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Nilai tidak valid',
-                text: 'Silakan masukkan suhu antara 35 hingga 41 derajat Celcius.',
-            }).then(() => {
-                $(this).val('').focus();
-            });
-        }
-    });
-    $('#td').on('blur', function () {
-        const value = $(this).val().trim();
-        const parts = value.split('/');
+        let salah = '';
+        const luarNormal = [];
+        const cek = function (kunci, nilai, nama) {
+            const [min, max] = batasVital[kunci];
+            if (nilai < min || nilai > max) {
+                salah = nama + ' harus antara ' + min + ' dan ' + max + '.';
+            } else if (normalVital && normalVital[kunci] && (nilai < normalVital[kunci][0] || nilai > normalVital[kunci][1])) {
+                luarNormal.push(normalVital[kunci][0] + '–' + normalVital[kunci][1]);
+            }
+        };
 
-        if (parts.length !== 2) {
-            return showInvalidTD();
+        if (id === 'td') {
+            const m = teks.match(/^(\d{2,3})\/(\d{2,3})$/);
+            if (!m) {
+                salah = 'Isi sistolik/diastolik, mis. 120/80.';
+            } else {
+                cek('sistolik', Number(m[1]), 'Sistolik');
+                cek('diastolik', Number(m[2]), 'Diastolik');
+                if (!salah && Number(m[1]) <= Number(m[2])) salah = 'Sistolik harus lebih besar dari diastolik.';
+            }
+        } else if (!(id === 'suhu' ? /^\d+(\.\d+)?$/ : /^\d+$/).test(teks)) {
+            salah = id === 'suhu' ? 'Isi angka, mis. 36.5.' : 'Isi angka bulat.';
+        } else {
+            cek(id, Number(teks), { nadi: 'Nadi', rr: 'Respirasi', suhu: 'Suhu' }[id]);
         }
 
-        const systolic = parseInt(parts[0], 10);
-        const diastolic = parseInt(parts[1], 10);
-
-        if (
-            isNaN(systolic) || isNaN(diastolic) ||
-            systolic < 70 || systolic > 200 ||
-            diastolic < 50 || diastolic > 120
-        ) {
-            return showInvalidTD();
+        if (salah) {
+            $grup.append($('<small class="vital-note text-danger d-block mt-1"></small>').text(salah));
+        } else if (luarNormal.length) {
+            $grup.append($('<small class="vital-note text-warning d-block mt-1"></small>')
+                .text('Di luar normal ' + normalVital.label + ' (' + luarNormal.join(' / ') + '). Tetap bisa disimpan.'));
         }
-
-        function showInvalidTD() {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Nilai tidak valid',
-                text: 'Masukkan tensi dalam format benar (contoh: 120/80), dengan nilai sistolik antara 70–200 dan diastolik antara 50–120.',
-            }).then(() => {
-                $('#td').val('').focus();
-            });
-        }
+    }
+    ['td', 'nadi', 'rr', 'suhu'].forEach(function (id) {
+        $('#' + id).on('blur', function () { cekVital(id); });
+        cekVital(id);
     });
 
 
@@ -566,7 +564,7 @@
 
         // Skipping the dokter finishes the visit: ask once before saving
         let skipBox = $('#lewati_asesmen_dokter');
-        if (skipBox.length && skipBox.is(':checked') && !form.data('skipConfirmed')) {
+        if (skipBox.length && skipBox.is(':checked') && String(skipBox.data('sudah')) !== '1' && !form.data('skipConfirmed')) {
             Swal.fire({
                 title: 'Lewati Asesmen Dokter?',
                 html: 'Kunjungan langsung selesai tanpa pemeriksaan dokter, lalu dilanjutkan ke halaman Tindakan.',
@@ -604,6 +602,7 @@
                 saveBtn.prop('disabled', false).html(saveBtnHtml);
             },
             success: function (response) {
+                skipBox.data('sudah', response.tindakan_url ? 1 : 0);
                 if (response.tindakan_url) {
                     Swal.fire({
                         title: 'Sukses!',

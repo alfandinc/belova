@@ -163,6 +163,17 @@ class ResepFarmasi extends Model
                 Invoice::assertNotLocked($resep->visitation_id, 'Resep tidak dapat diubah karena pembayaran sudah diproses (lunas / piutang). Gunakan retur.');
             }
         });
+        // jumlah_racikan is what the payment takes out of the stok, worked out on submit: a racikan changed after that
+        // (bungkus, dosis, obat, wadah) must not keep the old amount while the bill already follows the new one
+        static::updating(function (ResepFarmasi $resep) {
+            if ($resep->racikan_ke && $resep->jumlah_racikan !== null && !$resep->isDirty('jumlah_racikan')
+                && $resep->isDirty(['obat_id', 'dosis', 'bungkus', 'wadah_id'])) {
+                $hitung = $resep->replicate();
+                $hitung->setRelation('obat', Obat::withInactive()->find($resep->obat_id));
+                $hitung->setRelation('wadah', WadahObat::find($resep->wadah_id));
+                $resep->jumlah_racikan = \App\Services\ERM\StokResepService::stokDikurangiRacikan($hitung);
+            }
+        });
         static::deleting(function (ResepFarmasi $resep) {
             Invoice::assertNotLocked($resep->visitation_id, 'Resep tidak dapat dihapus karena pembayaran sudah diproses (lunas / piutang). Gunakan retur.');
         });
@@ -180,7 +191,7 @@ class ResepFarmasi extends Model
                 if ($billing) {
                     $billing->jumlah = $resep->harga ?? $billing->jumlah;
                     $billing->qty = $resep->racikan_ke ? ($resep->bungkus ?? $billing->qty) : ($resep->jumlah ?? $billing->qty);
-                    $billing->keterangan = 'Obat: ' . (($resep->obat->nama ?? null) ?: 'Tanpa Nama') .
+                    $billing->keterangan = 'Obat: ' . (($resep->obatAny->nama ?? null) ?: 'Tanpa Nama') .
                         ($resep->racikan_ke ? ' (Racikan #' . $resep->racikan_ke . ')' : '');
                     $billing->save();
                 }

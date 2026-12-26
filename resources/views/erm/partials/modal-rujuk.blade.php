@@ -1,3 +1,9 @@
+{{-- Klinik of each dokter: asked only when the dokter tujuan practises in more than one --}}
+@php
+    $rujukKlinikDokter = \App\Models\ERM\Dokter::with('kliniks:erm_klinik.id,erm_klinik.nama')
+        ->whereIn('id', collect($dokters)->pluck('id'))->get(['id'])
+        ->mapWithKeys(fn ($d) => [$d->id => $d->kliniks->map(fn ($k) => ['id' => $k->id, 'nama' => $k->nama])->values()]);
+@endphp
 <!-- Modal Rujuk -->
 <div class="modal fade" id="modalRujuk" tabindex="-1" role="dialog" aria-labelledby="modalRujuk" aria-hidden="true">
   <div class="modal-dialog modal-lg" role="document">
@@ -119,11 +125,12 @@
               </div>
             </div>
             <div class="col-md-6">
-              {{-- empty column to keep two-input-per-row layout --}}
+              <div class="form-group d-none" id="rujuk-klinik-group">
+                <label for="rujuk-klinik-id">Klinik Tujuan</label>
+                <select class="form-control" id="rujuk-klinik-id" name="klinik_id" disabled></select>
+              </div>
             </div>
           </div>
-
-          {{-- Klinik is derived from selected dokter, so no klinik select here --}}
 
         </div>
         <div class="modal-footer">
@@ -135,6 +142,6 @@
 </div>
 
 @push('scripts')
-<script>window.ErmRujukConfig = {!! json_encode(['routes' => ['erm.rujuk.store' => route('erm.rujuk.store'), 'erm.visitations.cekAntrian' => route('erm.visitations.cekAntrian')]], 15) !!};</script>
+<script>window.ErmRujukConfig = {!! json_encode(['routes' => ['erm.rujuk.store' => route('erm.rujuk.store'), 'erm.visitations.cekAntrian' => route('erm.visitations.cekAntrian')], 'klinikDokter' => $rujukKlinikDokter, 'klinikKunjungan' => $visitation->klinik_id ?? null], 15) !!};</script>
 <script src="{{ asset('js/erm-modal-rujuk.js') }}?v={{ filemtime(public_path('js/erm-modal-rujuk.js')) }}"></script>
 @endpush

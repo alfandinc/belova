@@ -370,6 +370,7 @@
 @endsection
 
 @section('scripts')
+@include('partials.indikator-dokter')
 <script>
     // Indonesian month / day names for every date picker and date label on this page ("15 Des 2026", not "15 Dec 2026").
     // The theme's moment.js ships without locales; relative times ("2 hours ago") keep the English parent.
@@ -811,7 +812,7 @@
                                 : '';
 
                             var html = '<div class="patient-name-cell d-flex flex-column">';
-                            html += '<div class="d-inline-flex align-items-center font-weight-bold">' + name + newVisitBadge + statusIcons + '</div>';
+                            html += '<div class="d-inline-flex align-items-center font-weight-bold">' + belovaKurangDokter(row.kurang_dokter) + name + newVisitBadge + statusIcons + '</div>';
                             // sub line: "No RM - notes" (both already HTML-escaped by the server)
                             var noRm = $.trim(String(row.no_rm || ''));
                             if (noRm === '-') noRm = '';

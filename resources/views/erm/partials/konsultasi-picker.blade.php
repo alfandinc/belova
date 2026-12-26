@@ -1,7 +1,8 @@
 {{-- "Pilih Biaya Konsultasi" popup (asesmen dokter & CPPT): clickable cards with the harga on the right instead of
      a native select where long names were cut off. window.belovaPilihKonsultasi(items, selectedId) -> Promise<id|null>,
      items = [{id, nama, harga}]. opts.tambahan = [{id, nama, harga}] radiologi the dokter may tick under the konsultasi
-     (e.g. + USG), opts.tambahanSelected = ids already ticked; the ticked ids are put in opts.tambahanChosen. --}}
+     (e.g. + USG), opts.tambahanSelected = ids already ticked; the ticked ids are put in opts.tambahanChosen.
+     opts.tanpaPilihan = label of an extra button that continues without a choice: resolves null with opts.tanpaDipilih = true. --}}
 <style>
 .kp-popup { width: 560px !important; max-width: 95vw; }
 .kp-prefix { font-size: 12px; opacity: .7; margin: -4px 0 10px; }
@@ -23,6 +24,7 @@
 .kp-add.active .kp-check { border-color: #1e88e5; background: #1e88e5; }
 .kp-add.active .kp-check::after { content: ''; position: absolute; left: 4px; top: 0; width: 6px; height: 11px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .kp-total { display: flex; justify-content: space-between; margin-top: 10px; padding: 8px 12px; border-top: 1px solid rgba(128,128,128,.35); font-weight: 600; }
+.kp-tanpa { margin-top: 12px; }
 .kp-note { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(23,162,184,.12); color: inherit; font-size: 12.5px; text-align: left; line-height: 1.45; }
 </style>
 <script>
@@ -76,6 +78,7 @@ window.belovaPilihKonsultasi = function (items, selectedId, opts) {
                 }).join('')
                 + '</div></div><div class="kp-total"><span>Total</span><span class="kp-total-value"></span></div>'
             : '')
+        + (opts.tanpaPilihan ? '<button type="button" class="btn btn-outline-secondary btn-block kp-tanpa">' + esc(opts.tanpaPilihan) + '</button>' : '')
         + (opts.note ? '<div class="kp-note"><i class="fas fa-info-circle mr-1"></i>' + esc(opts.note) + '</div>' : '');
 
     var options = {
@@ -122,6 +125,7 @@ window.belovaPilihKonsultasi = function (items, selectedId, opts) {
             $(this).toggleClass('active', on).attr('aria-checked', String(on));
             total();
         });
+        $p.on('click', '.kp-tanpa', function () { opts.tanpaDipilih = true; Swal.close(); });
         total();
         $p.on('input', '.kp-search', function () {
             var q = $(this).val().trim().toLowerCase();

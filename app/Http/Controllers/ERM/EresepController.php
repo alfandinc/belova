@@ -27,11 +27,134 @@ use Illuminate\Support\Facades\Log;
 use App\Models\ERM\ResepDetail;
 use App\Models\ERM\PaketRacikan;
 use App\Models\ERM\PaketRacikanDetail;
+use App\Exceptions\InvoiceLockedException;
+use Illuminate\Validation\ValidationException;
 
 
 
 class EresepController extends Controller
 {
+    /** Relations for showing / printing a resep: the obat also when it was made nonaktif after the resep was written. */
+    private function denganObat(): array
+    {
+        return ['obat' => fn ($q) => $q->withInactive(), 'wadah'];
+    }
+
+    /** 422 when one of these obat is nonaktif or gone: it has no selling price and cannot be prescribed anymore. */
+    private function pastikanObatAktif(array $obatIds): void
+    {
+        $obatIds = array_values(array_unique(array_filter($obatIds)));
+        $aktif = Obat::whereIn('id', $obatIds)->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $tidak = array_values(array_filter($obatIds, fn ($id) => !in_array((string) $id, $aktif, true)));
+        if ($tidak) {
+            $nama = Obat::withInactive()->whereIn('id', $tidak)->pluck('nama')->implode(', ');
+            throw ValidationException::withMessages([
+                'obat_id' => $nama !== '' ? "Obat sudah nonaktif: {$nama}. Pilih obat lain." : 'Obat tidak ditemukan. Pilih ulang dari daftar.',
+            ]);
+        }
+    }
+
+    /**
+     * The patient is allergic to one of these obat: 409 with their names, so the page asks to confirm and sends the
+     * request again with abaikan_alergi=1. Null when there is nothing to confirm.
+     */
+    private function konfirmasiAlergi(Request $request, $visitationId, array $obatIds)
+    {
+        if ($request->boolean('abaikan_alergi')) {
+            return null;
+        }
+        $alergi = $this->allergicObats($visitationId, $obatIds);
+
+        return !$alergi ? null : response()->json([
+            'success' => false,
+            'alergi_confirm' => true,
+            'obat' => array_values($alergi),
+            'message' => 'Pasien alergi terhadap kandungan ' . implode(', ', $alergi) . '.',
+        ], 409);
+    }
+
+    /**
+     * Obat added after the submit are not on the bill yet: the resep goes back to "belum disubmit" so farmasi
+     * submits it again. True when it was submitted before.
+     */
+    private function perluSubmitUlang($visitationId): bool
+    {
+        return ResepDetail::where('visitation_id', $visitationId)->where('status', 1)->update(['status' => 0]) > 0;
+    }
+
+    /**
+     * Resep dokter written after farmasi already worked on this visit's resep and that farmasi does not have yet
+     * ("obat tambahan"): non racikan by obat, racikan by isi. A row farmasi took over and then deleted does not come
+     * back, but the same obat written again by the dokter does.
+     */
+    private function resepDokterTambahan($visitationId): \Illuminate\Support\Collection
+    {
+        $farmasi = ResepFarmasi::withTrashed()->where('visitation_id', $visitationId)
+            ->get(['id', 'obat_id', 'dosis', 'racikan_ke', 'created_at', 'deleted_at']);
+        if ($farmasi->whereNull('deleted_at')->isEmpty()) {
+            return collect(); // not copied yet: farmasi copies the whole resep
+        }
+        $mulai = $farmasi->min('created_at');
+        $dokter = ResepDokter::where('visitation_id', $visitationId)->with($this->denganObat())->orderBy('created_at')->get();
+
+        // Farmasi has it: a row that is still there, or one deleted after the dokter wrote this
+        $punya = fn ($baris, $dibuat) => $baris->contains(fn ($r) => !$r->deleted_at || $r->created_at >= $dibuat);
+
+        $nonRacikan = $dokter->whereNull('racikan_ke')->filter(fn ($r) => $r->created_at > $mulai
+            && !$punya($farmasi->whereNull('racikan_ke')->where('obat_id', $r->obat_id), $r->created_at));
+
+        $isiFarmasi = $farmasi->whereNotNull('racikan_ke')->groupBy('racikan_ke')
+            ->flatMap(fn ($rows) => array_filter([
+                ['isi' => PaketRacikan::compositionKey($rows), 'baris' => $rows],
+                $rows->whereNull('deleted_at')->isNotEmpty() ? ['isi' => PaketRacikan::compositionKey($rows->whereNull('deleted_at')), 'baris' => $rows] : null,
+            ]));
+        $racikan = $dokter->whereNotNull('racikan_ke')->groupBy('racikan_ke')
+            ->filter(fn ($rows) => $rows->max('created_at') > $mulai
+                && !$isiFarmasi->contains(fn ($x) => $x['isi'] === PaketRacikan::compositionKey($rows) && $punya($x['baris'], $rows->max('created_at'))))
+            ->flatten(1);
+
+        return $nonRacikan->concat($racikan)->values();
+    }
+
+    /**
+     * After the dokter's resep changed: the visit reaches farmasi and kasir (selesaiKarenaLayananDokter), and when
+     * farmasi already has this resep they are told, as their copy does not follow it. Obat added after the submit also
+     * put the resep back to "belum disubmit". One unread notification per visit collects the changes.
+     */
+    private function setelahResepDokterBerubah($visitationId, string $aksi, array $obatIds, bool $ditambah = false): void
+    {
+        if ($ditambah) {
+            Visitation::selesaiKarenaLayananDokter($visitationId);
+        }
+        if (!$obatIds || !ResepFarmasi::where('visitation_id', $visitationId)->exists()) {
+            return;
+        }
+        if ($ditambah) {
+            $this->perluSubmitUlang($visitationId);
+        }
+
+        try {
+            $visitation = Visitation::with('pasien:id,nama')->find($visitationId);
+            $nama = Obat::withInactive()->whereIn('id', array_unique($obatIds))->pluck('nama')->implode(', ');
+            $kepala = 'Pasien: ' . \App\Support\ErmStaffNotifications::pasienLabel(optional($visitation)->pasien);
+            $baris = $aksi . ': ' . $nama;
+            foreach (User::role('Farmasi')->where('id', '!=', Auth::id())->get() as $farmasi) {
+                $lama = $farmasi->unreadNotifications()->where('type', \App\Notifications\ResepDokterBerubahNotification::class)
+                    ->where('data', 'like', '%' . $visitationId . '%')->get();
+                $isi = $lama->pluck('data.message')->flatMap(fn ($m) => array_slice(explode("\n", (string) $m), 1))
+                    ->reject(fn ($b) => str_starts_with($b, 'Dokter: '))
+                    ->push($baris)->unique()->values()->all();
+                $lama->each->delete();
+                $farmasi->notify(new \App\Notifications\ResepDokterBerubahNotification(
+                    implode("\n", array_merge([$kepala], $isi)), optional(Auth::user())->name, $visitationId
+                ));
+            }
+        } catch (\Throwable $e) {
+            // Never fails the dokter's save
+            Log::error('Notifikasi perubahan resep dokter gagal: ' . $e->getMessage(), ['visitation_id' => $visitationId]);
+        }
+    }
+
     /** Nama shown for a racikan: its paket (stored on the rows, or the paket with exactly this isi), null for a custom one. */
     private function racikanNama(string $resepModel, $visitationId, $racikanKe): ?string
     {
@@ -236,6 +359,8 @@ class EresepController extends Controller
     private function guardInvoiceNotLocked(?string $visitationId)
     {
         if (!$visitationId) return null;
+
+        Visitation::pastikanTidakDibatalkan($visitationId, 'resep');
 
         if (!$this->isInvoiceLockedForVisitation($visitationId)) return null;
 
@@ -448,6 +573,7 @@ class EresepController extends Controller
         // (payment is what takes the stok out); judged on the dokter's resep until farmasi copies it
         $belumBayar = array_values(array_filter($visitationIds, fn ($id) => trim((string) (optional($invoices->get($id))->payment_method ?? '')) === ''));
         $stokKurang = $this->stokKurangBatch($belumBayar, true);
+        $kurangDokter = Visitation::kurangDariDokter($visitationIds);
 
         foreach ($rows as &$row) {
             $id = $row['id'];
@@ -459,6 +585,7 @@ class EresepController extends Controller
             $row['stok_kosong'] = count($stokKurang[$id]['kosong'] ?? []);
             $row['stok_kurang_detail'] = array_merge($stokKurang[$id]['mutasi'] ?? [], $stokKurang[$id]['kosong'] ?? []);
 
+            $row['kurang_dokter'] = $kurangDokter[$id] ?? '';
             $row['no_resep'] = $resep->no_resep ?? null;
             $row['alergi'] = $alergiByPasien->get($row['pasien_id'], []);
             $row['is_first_visit'] = (string) ($firstVisitByPasienKlinik->get($row['pasien_id'] . '|' . $row['klinik_id']) ?? '') === (string) $id ? 1 : 0;
@@ -541,7 +668,7 @@ class EresepController extends Controller
         // page does not load the whole obat list.
 
         // Ambil semua resep berdasarkan visitation_id
-        $reseps = ResepDokter::where('visitation_id', $visitationId)->with('obat', 'wadah')->get();
+        $reseps = ResepDokter::where('visitation_id', $visitationId)->with($this->denganObat())->get();
 
         // Kelompokkan racikan berdasarkan racikan_ke
         $racikans = $reseps->whereNotNull('racikan_ke')->groupBy('racikan_ke');
@@ -587,11 +714,13 @@ class EresepController extends Controller
         if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
 
         $validated = $request->validate([
-            'visitation_id' => 'required',
+            'visitation_id' => 'required|exists:erm_visitations,id',
             'obat_id' => 'required',
             'jumlah' => 'required|integer|min:1',
-            'aturan_pakai' => 'required',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
+        $this->pastikanObatAktif([$validated['obat_id']]);
+        if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], [$validated['obat_id']])) return $resp;
         $customId = now()->format('YmdHis') . strtoupper(Str::random(7));
 
         $resep = ResepDokter::create([
@@ -603,6 +732,7 @@ class EresepController extends Controller
             'aturan_pakai' => $validated['aturan_pakai'],
             'user_id' => Auth::id(),
         ]);
+        $this->setelahResepDokterBerubah($validated['visitation_id'], 'Ditambah', [$validated['obat_id']], true);
 
     $resep->load('obat'); // ✅ load the obat relation here
     // Get mapped gudang for resep
@@ -627,15 +757,18 @@ class EresepController extends Controller
     {
         if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
         $validated = $request->validate([
-            'visitation_id' => 'required',
+            'visitation_id' => 'required|exists:erm_visitations,id',
             'racikan_ke' => 'required|integer',
             'wadah' => 'required',
             'bungkus' => 'required|integer|min:1',
-            'aturan_pakai' => 'required|string',
+            'aturan_pakai' => 'required|string|max:191',
             'obats' => 'required|array|min:1',
             'obats.*.obat_id' => 'required',
-            'obats.*.dosis' => 'required|string',
+            'obats.*.dosis' => 'required|string|max:191',
         ]);
+        $obatIds = array_column($validated['obats'], 'obat_id');
+        $this->pastikanObatAktif($obatIds);
+        if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], $obatIds)) return $resp;
 
         $racikanKe = DB::transaction(function () use ($validated) {
             // The client numbers its cards; take the next free number if this one is already used (other tab, paket applied meanwhile)
@@ -664,6 +797,7 @@ class EresepController extends Controller
 
             return $racikanKe;
         });
+        $this->setelahResepDokterBerubah($validated['visitation_id'], 'Racikan ditambah', $obatIds, true);
 
         return response()->json([
             'success' => true,
@@ -679,6 +813,7 @@ class EresepController extends Controller
         if ($resp = $this->guardInvoiceNotLocked($resep->visitation_id)) return $resp;
         $resep->delete();
         PaketRacikan::syncRacikanLink(ResepDokter::class, $resep->visitation_id, $resep->racikan_ke);
+        $this->setelahResepDokterBerubah($resep->visitation_id, 'Dihapus dokter', [$resep->obat_id]);
 
         return response()->json(['message' => 'Resep berhasil dihapus']);
     }
@@ -688,12 +823,16 @@ class EresepController extends Controller
         $visitationId = $request->visitation_id;
         if ($resp = $this->guardInvoiceNotLocked($visitationId)) return $resp;
 
+        $obatDihapus = ResepDokter::where('racikan_ke', $racikanKe)->where('visitation_id', $visitationId)->pluck('obat_id')->all();
+
         // Delete ALL records with matching racikan_ke and visitation_id
         $deleted = ResepDokter::where('racikan_ke', $racikanKe)
             ->where('visitation_id', $visitationId)
             ->delete();
 
         if ($deleted) {
+            $this->setelahResepDokterBerubah($visitationId, 'Racikan dihapus dokter', $obatDihapus);
+
             return response()->json(['message' => 'Racikan berhasil dihapus']);
         } else {
             return response()->json(['message' => 'Racikan tidak ditemukan'], 404);
@@ -707,9 +846,12 @@ class EresepController extends Controller
 
         $data = $request->validate([
             'jumlah'       => 'required|integer|min:1',
-            'aturan_pakai' => 'required|string|max:255',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
         $resep->update($data);
+        if ($resep->wasChanged(['jumlah', 'aturan_pakai'])) {
+            $this->setelahResepDokterBerubah($resep->visitation_id, "Diubah dokter ({$resep->jumlah}, {$resep->aturan_pakai})", [$resep->obat_id]);
+        }
 
         return response()->json([
             'success' => true,
@@ -720,16 +862,28 @@ class EresepController extends Controller
 
     public function updateRacikan(Request $request, $racikanKe)
     {
-        try {
-            if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
-            $validated = $request->validate([
-                'visitation_id' => 'required',
-                'wadah' => 'required',
-                'bungkus' => 'required|integer|min:1',
-                'aturan_pakai' => 'required|string',
-                'obats' => 'required|array',
-            ]);
+        if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
+        $validated = $request->validate([
+            'visitation_id' => 'required|exists:erm_visitations,id',
+            'wadah' => 'required',
+            'bungkus' => 'required|integer|min:1',
+            'aturan_pakai' => 'required|string|max:191',
+            'obats' => 'required|array|min:1',
+            'obats.*.id' => 'nullable',
+            'obats.*.obat_id' => 'required',
+            'obats.*.dosis' => 'nullable|string|max:191',
+            'obats.*.jumlah' => 'nullable',
+        ]);
+        // Only the obat that are new in this racikan: the others were checked when they were added
+        $obatBaru = array_diff(
+            array_map('strval', array_column($validated['obats'], 'obat_id')),
+            ResepDokter::where('visitation_id', $validated['visitation_id'])->where('racikan_ke', $racikanKe)->pluck('obat_id')->map(fn ($id) => (string) $id)->all()
+        );
+        $this->pastikanObatAktif($obatBaru);
+        if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], $obatBaru)) return $resp;
 
+        $transaksiMulai = false;
+        try {
             $visitationId = $validated['visitation_id'];
             $wadahId = $validated['wadah'];
             $bungkus = $validated['bungkus'];
@@ -737,6 +891,7 @@ class EresepController extends Controller
             $obats = $validated['obats'];
 
             DB::beginTransaction();
+            $transaksiMulai = true;
             $linkBefore = PaketRacikan::racikanLink(ResepDokter::class, $visitationId, $racikanKe);
 
             // Get all resep rows for this racikan_ke and visitation
@@ -745,32 +900,41 @@ class EresepController extends Controller
                 ->get();
             $existingById = $existingReseps->keyBy('id');
 
-            // Collect incoming IDs if present
-            $incomingIds = collect($obats)->pluck('id')->filter()->toArray();
+            // Which saved row each obat is: by its id, else by its obat (the ids of an old tab may be gone).
+            // The ids are matched first, so an obat without id never takes the row another one points to.
+            $barisUntuk = [];
+            foreach ($obats as $i => $obatData) {
+                if (!empty($obatData['id']) && $existingById->has($obatData['id'])) {
+                    $barisUntuk[$i] = $existingById->get($obatData['id']);
+                }
+            }
+            foreach ($obats as $i => $obatData) {
+                if (isset($barisUntuk[$i])) continue;
+                $terpakai = array_map(fn ($r) => $r->id, $barisUntuk);
+                $cocok = $existingReseps->first(fn ($r) => !in_array($r->id, $terpakai, true) && (string) $r->obat_id === (string) $obatData['obat_id']);
+                if ($cocok) $barisUntuk[$i] = $cocok;
+            }
 
             // Delete resep rows that are not present in the incoming obats
+            $dipakai = array_map(fn ($r) => $r->id, $barisUntuk);
             foreach ($existingReseps as $resep) {
-                if (!in_array($resep->id, $incomingIds)) {
+                if (!in_array($resep->id, $dipakai, true)) {
                     $resep->delete();
                 }
             }
 
             // Update or create resep rows for each obat
-            foreach ($obats as $obatData) {
-                if (!empty($obatData['id'])) {
-                    // Update existing (only rows of this racikan)
-                    $resep = $existingById->get($obatData['id']);
-                    if ($resep) {
-                        $resep->update([
-                            'obat_id' => $obatData['obat_id'],
-                            'dosis' => $obatData['dosis'] ?? '',
-                            'jumlah' => $obatData['jumlah'] ?? 1,
-                            'wadah_id' => $wadahId,
-                            'bungkus' => $bungkus,
-                            'aturan_pakai' => $aturanPakai,
-                        ]);
-                    }
-                } else if (!empty($obatData['obat_id'])) {
+            foreach ($obats as $i => $obatData) {
+                if (isset($barisUntuk[$i])) {
+                    $barisUntuk[$i]->update([
+                        'obat_id' => $obatData['obat_id'],
+                        'dosis' => $obatData['dosis'] ?? '',
+                        'jumlah' => $obatData['jumlah'] ?? 1,
+                        'wadah_id' => $wadahId,
+                        'bungkus' => $bungkus,
+                        'aturan_pakai' => $aturanPakai,
+                    ]);
+                } else {
                     // Create new
                     do {
                         $customId = now()->format('YmdHis') . strtoupper(Str::random(7));
@@ -793,11 +957,13 @@ class EresepController extends Controller
 
             PaketRacikan::syncRacikanLink(ResepDokter::class, $visitationId, $racikanKe, $linkBefore);
             DB::commit();
+            $transaksiMulai = false;
+            $this->setelahResepDokterBerubah($visitationId, 'Racikan diubah dokter', array_column($obats, 'obat_id'), (bool) $obatBaru);
 
             // After update/create, return the current rows for this racikan so client can sync
             $gudangId = \App\Models\ERM\GudangMapping::getDefaultGudangId('resep');
 
-            $updatedRows = ResepDokter::with('obat')
+            $updatedRows = ResepDokter::with($this->denganObat())
                 ->where('visitation_id', $visitationId)
                 ->where('racikan_ke', $racikanKe)
                 ->get()
@@ -823,8 +989,12 @@ class EresepController extends Controller
                 'obats' => $updatedRows
             ]);
         } catch (\Exception $e) {
-            if (DB::transactionLevel() > 0) {
+            // Only the transaction started here
+            if ($transaksiMulai) {
                 DB::rollBack();
+            }
+            if ($e instanceof ValidationException || $e instanceof InvoiceLockedException) {
+                throw $e;
             }
             return response()->json([
                 'success' => false,
@@ -850,8 +1020,12 @@ class EresepController extends Controller
         // Obat are picked through the obat.search endpoint (allergy filtered there by visitation_id)
 
         // Ambil semua resep berdasarkan visitation_id
-        $reseps = ResepFarmasi::where('visitation_id', $visitationId)->with('obat', 'wadah')->get();
+        $reseps = ResepFarmasi::where('visitation_id', $visitationId)->with($this->denganObat())->get();
 
+        // Submitted before, then obat were added: part of the resep is on the bill, the rest waits for a new submit
+        $perluSubmitUlang = !$isInvoiceLocked && $reseps->isNotEmpty()
+            && !ResepDetail::where('visitation_id', $visitationId)->where('status', 1)->exists()
+            && Billing::where('visitation_id', $visitationId)->where('billable_type', ResepFarmasi::class)->exists();
 
         // Kelompokkan racikan berdasarkan racikan_ke
         $racikans = $reseps->whereNotNull('racikan_ke')->groupBy('racikan_ke');
@@ -877,51 +1051,38 @@ class EresepController extends Controller
             'lastRacikanKe' => $lastRacikanKe,
             'racikanNames' => $racikanNames,
             'catatan_resep' => $catatan_resep,
+            'perluSubmitUlang' => $perluSubmitUlang,
+            'resepTambahan' => $isInvoiceLocked ? collect() : $this->resepDokterTambahan($visitationId),
         ], $pasienData, $createKunjunganData));
     }
-    public function copyFromDokter($visitationId)
+
+    /**
+     * The visit's dokter resep into its farmasi resep: the same copy as "Salin" in the riwayat. When farmasi already
+     * has a resep, only the obat the dokter added afterwards (resepDokterTambahan).
+     */
+    public function copyFromDokter(Request $request, $visitationId)
     {
         if ($resp = $this->guardInvoiceNotLocked($visitationId)) return $resp;
+        $hanyaIds = null;
         if (ResepFarmasi::where('visitation_id', $visitationId)->exists()) {
-            return response()->json(['status' => 'info', 'message' => 'Resep sudah pernah disalin ke Farmasi.']);
+            $hanyaIds = $this->resepDokterTambahan($visitationId)->pluck('id')->all();
+            if (!$hanyaIds) {
+                return response()->json(['status' => 'info', 'message' => 'Resep sudah pernah disalin ke Farmasi.']);
+            }
         }
 
-        $reseps = ResepDokter::where('visitation_id', $visitationId)->get();
+        $request->merge([
+            'source_visitation_id' => $visitationId,
+            'target_visitation_id' => $visitationId,
+            'source_type' => 'dokter',
+        ]);
 
-        // all or nothing: a half copy would block retrying ("sudah pernah disalin")
-        DB::transaction(function () use ($reseps) {
-            foreach ($reseps as $resep) {
-                // Retrieve the harga of the obat; a racikan component is prorated by its dosis
-                $obat = Obat::find($resep->obat_id);
-                $harga = !$obat ? null : ($resep->racikan_ke ? ResepFarmasi::hargaRacikan($obat, $resep->dosis) : $obat->harga_nonfornas);
-                // Generate a unique custom ID
-                do {
-                    $customId = now()->format('YmdHis') . strtoupper(Str::random(7));
-                } while (ResepFarmasi::where('id', $customId)->exists());
-
-                ResepFarmasi::create([
-                    'id'             => $customId, // Store the custom ID here
-                    'visitation_id'  => $resep->visitation_id,
-                    'obat_id'        => $resep->obat_id,
-                    'jumlah'         => $resep->jumlah,
-                    'aturan_pakai'   => $resep->aturan_pakai,
-                    'racikan_ke'     => $resep->racikan_ke,
-                    'paket_racikan_id'   => $resep->paket_racikan_id,
-                    'paket_racikan_nama' => $resep->paket_racikan_nama,
-                    'wadah_id'       => $resep->wadah_id, // FIXED: use wadah_id, not wadah
-                    'bungkus'        => $resep->bungkus,
-                    'dosis'          => $resep->dosis,
-                    'dokter_id'      => optional($resep->visitation)->dokter_id,
-                    'harga'          => $harga,
-                ]);
-            }
-        });
-
-        return response()->json(['status' => 'success', 'message' => 'Berhasil menyalin resep ke Farmasi.']);
+        return $this->copyResepFromHistory($request, ResepFarmasi::class, $hanyaIds);
     }
+
     public function getFarmasiResepJson($visitationId)
     {
-        $reseps = ResepFarmasi::with('obat', 'wadah')
+        $reseps = ResepFarmasi::with($this->denganObat())
             ->where('visitation_id', $visitationId)
             ->get();
 
@@ -954,14 +1115,19 @@ class EresepController extends Controller
         if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
 
         $validated = $request->validate([
-            'visitation_id' => 'required',
+            'visitation_id' => 'required|exists:erm_visitations,id',
             'obat_id' => 'required',
             'jumlah' => 'required|integer|min:1',
-            'aturan_pakai' => 'required',
-
-            'diskon' => 'required',
-            'harga' => 'required',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
+        $this->pastikanObatAktif([$validated['obat_id']]);
+        if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], [$validated['obat_id']])) return $resp;
+
+        // The price comes from the master, not from the page
+        $harga = Obat::whereKey($validated['obat_id'])->value('harga_nonfornas');
+        if ($harga === null) {
+            throw ValidationException::withMessages(['obat_id' => 'Obat ini belum punya harga jual. Atur harga jual di master obat dulu.']);
+        }
         $customId = now()->format('YmdHis') . strtoupper(Str::random(7));
 
         $resep = ResepFarmasi::create([
@@ -971,10 +1137,11 @@ class EresepController extends Controller
             'obat_id' => $validated['obat_id'],
             'jumlah' => $validated['jumlah'],
             'aturan_pakai' => $validated['aturan_pakai'],
-            'diskon' => $validated['diskon'],
-            'harga' => $validated['harga'],
+            'diskon' => 0,
+            'harga' => $harga,
             'user_id' => Auth::id(),
         ]);
+        $perluSubmit = $this->perluSubmitUlang($validated['visitation_id']);
 
     // Load relasi obat agar bisa diakses dari JS
     $resep->load('obat');
@@ -992,6 +1159,7 @@ class EresepController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Obat non-racikan berhasil disimpan.',
+            'perlu_submit' => $perluSubmit,
             'data' => $responseData
         ]);
     }
@@ -1000,15 +1168,18 @@ class EresepController extends Controller
 {
     if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
     $validated = $request->validate([
-        'visitation_id' => 'required',
+        'visitation_id' => 'required|exists:erm_visitations,id',
         'racikan_ke' => 'required|integer',
         'wadah' => 'required',
         'bungkus' => 'required|integer|min:1',
-        'aturan_pakai' => 'required|string',
+        'aturan_pakai' => 'required|string|max:191',
         'obats' => 'required|array|min:1',
         'obats.*.obat_id' => 'required',
-        'obats.*.dosis' => 'required|string',
+        'obats.*.dosis' => 'required|string|max:191',
     ]);
+    $obatIds = array_column($validated['obats'], 'obat_id');
+    $this->pastikanObatAktif($obatIds);
+    if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], $obatIds)) return $resp;
 
     [$racikanKe, $createdObats] = DB::transaction(function () use ($validated) {
         $createdRows = [];
@@ -1053,6 +1224,7 @@ class EresepController extends Controller
         'message' => 'Racikan berhasil disimpan.',
         'racikan_ke' => $racikanKe,
         'racikan_nama' => $this->racikanNama(ResepFarmasi::class, $validated['visitation_id'], $racikanKe),
+        'perlu_submit' => $this->perluSubmitUlang($validated['visitation_id']),
         'obats' => $createdObats
     ]);
 }
@@ -1111,7 +1283,7 @@ class EresepController extends Controller
         // In invoice-locked state, allow editing ONLY aturan_pakai
         if ($this->isInvoiceLockedForVisitation((string) $resep->visitation_id)) {
             $data = $request->validate([
-                'aturan_pakai' => 'required|string|max:255',
+                'aturan_pakai' => 'required|string|max:191',
             ]);
 
             $resep->update([
@@ -1129,19 +1301,11 @@ class EresepController extends Controller
 
         $data = $request->validate([
             'jumlah'       => 'required|integer|min:1',
-            'diskon'       => 'integer|min:0|max:100',
-            'aturan_pakai' => 'required|string|max:255',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
 
-        // Retrieve the existing total value
-        $existingTotal = $resep->harga;
-
-        // Calculate the new total after applying the discount
-        $diskon = $data['diskon'] ?? 0; // Default diskon to 0 if not provided
-        $newTotal = $existingTotal * (1 - $diskon / 100);
-
-        // Update the prescription with the calculated total and other fields
-        $resep->update(array_merge($data, ['harga' => $newTotal]));
+        // harga stays: it is per unit, and a diskon is given in Billing
+        $resep->update($data);
 
         return response()->json([
             'success' => true,
@@ -1152,43 +1316,48 @@ class EresepController extends Controller
 
     public function farmasiupdateRacikan(Request $request, $racikanKe)
     {
-        try {
-            $visitationIdInput = (string) $request->input('visitation_id');
+        $visitationIdInput = (string) $request->input('visitation_id');
 
-            // In invoice-locked state, allow editing ONLY aturan_pakai (no item changes)
-            if ($visitationIdInput !== '' && $this->isInvoiceLockedForVisitation($visitationIdInput)) {
-                $validatedLocked = $request->validate([
-                    'visitation_id' => 'required',
-                    'aturan_pakai' => 'required|string|max:255',
-                ]);
-
-                ResepFarmasi::where('visitation_id', $validatedLocked['visitation_id'])
-                    ->where('racikan_ke', $racikanKe)
-                    ->update([
-                        'aturan_pakai' => $validatedLocked['aturan_pakai'],
-                    ]);
-
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Aturan pakai racikan berhasil diupdate',
-                ]);
-            }
-
-            if ($resp = $this->guardInvoiceNotLocked($request->input('visitation_id'))) return $resp;
-            // Log incoming request for debugging
-            \Illuminate\Support\Facades\Log::info('farmasiupdateRacikan called', ['racikanKe' => $racikanKe, 'payload' => $request->all()]);
-
-            $validated = $request->validate([
+        // In invoice-locked state, allow editing ONLY aturan_pakai (no item changes)
+        if ($visitationIdInput !== '' && $this->isInvoiceLockedForVisitation($visitationIdInput)) {
+            $validatedLocked = $request->validate([
                 'visitation_id' => 'required',
-                'wadah' => 'nullable',
-                'bungkus' => 'required|integer|min:1',
-                'aturan_pakai' => 'required|string',
-                'obats' => 'required|array',
-                'obats.*.obat_id' => 'nullable',
-                'obats.*.dosis' => 'nullable',
-                'obats.*.jumlah' => 'nullable',
+                'aturan_pakai' => 'required|string|max:191',
             ]);
 
+            ResepFarmasi::where('visitation_id', $validatedLocked['visitation_id'])
+                ->where('racikan_ke', $racikanKe)
+                ->update([
+                    'aturan_pakai' => $validatedLocked['aturan_pakai'],
+                ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Aturan pakai racikan berhasil diupdate',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'visitation_id' => 'required|exists:erm_visitations,id',
+            'wadah' => 'nullable',
+            'bungkus' => 'required|integer|min:1',
+            'aturan_pakai' => 'required|string|max:191',
+            'obats' => 'required|array|min:1',
+            'obats.*.id' => 'nullable',
+            'obats.*.obat_id' => 'required',
+            'obats.*.dosis' => 'nullable|string|max:191',
+            'obats.*.jumlah' => 'nullable',
+        ]);
+        // Only the obat that are new in this racikan: the others were checked when they were added
+        $obatBaru = array_diff(
+            array_map('strval', array_column($validated['obats'], 'obat_id')),
+            ResepFarmasi::where('visitation_id', $validated['visitation_id'])->where('racikan_ke', $racikanKe)->pluck('obat_id')->map(fn ($id) => (string) $id)->all()
+        );
+        $this->pastikanObatAktif($obatBaru);
+        if ($resp = $this->konfirmasiAlergi($request, $validated['visitation_id'], $obatBaru)) return $resp;
+
+        $transaksiMulai = false;
+        try {
             $visitationId = $validated['visitation_id'];
             $wadahId = $validated['wadah'] ?? null;
             $bungkus = $validated['bungkus'];
@@ -1196,6 +1365,7 @@ class EresepController extends Controller
             $obats = $validated['obats'];
 
             DB::beginTransaction();
+            $transaksiMulai = true;
             $linkBefore = PaketRacikan::racikanLink(ResepFarmasi::class, $visitationId, $racikanKe);
             // Get all resep rows for this racikan_ke and visitation
             $existingReseps = \App\Models\ERM\ResepFarmasi::where('visitation_id', $visitationId)
@@ -1235,7 +1405,7 @@ class EresepController extends Controller
                     ];
                     // harga is per dosis: recalc when obat or dosis changed, otherwise billing keeps the old price
                     if ((string) $resep->obat_id !== (string) $changes['obat_id'] || (string) $resep->dosis !== (string) $changes['dosis'] || $resep->harga === null) {
-                        $changes['harga'] = ResepFarmasi::hargaRacikan(Obat::find($changes['obat_id']), $changes['dosis']);
+                        $changes['harga'] = ResepFarmasi::hargaRacikan(Obat::withInactive()->find($changes['obat_id']), $changes['dosis']);
                     }
                     $resep->update($changes);
                     $matchedExistingIds[] = $resep->id;
@@ -1272,12 +1442,14 @@ class EresepController extends Controller
             }
 
             PaketRacikan::syncRacikanLink(ResepFarmasi::class, $visitationId, $racikanKe, $linkBefore);
+            $perluSubmit = $createdIds && $this->perluSubmitUlang($visitationId);
 
             DB::commit();
+            $transaksiMulai = false;
 
             // Current rows of this racikan (ids + stok) so the page can sync without reloading
             $gudangId = \App\Models\ERM\GudangMapping::getDefaultGudangId('resep');
-            $rows = ResepFarmasi::with('obat')
+            $rows = ResepFarmasi::with($this->denganObat())
                 ->where('visitation_id', $visitationId)
                 ->where('racikan_ke', $racikanKe)
                 ->get()
@@ -1295,11 +1467,16 @@ class EresepController extends Controller
                 'success' => true,
                 'message' => 'Racikan berhasil diupdate',
                 'racikan_nama' => $this->racikanNama(ResepFarmasi::class, $visitationId, $racikanKe),
+                'perlu_submit' => $perluSubmit,
                 'obats' => $rows,
             ]);
         } catch (\Exception $e) {
-            if (DB::transactionLevel() > 0) {
+            // Only the transaction started here
+            if ($transaksiMulai) {
                 DB::rollBack();
+            }
+            if ($e instanceof ValidationException || $e instanceof InvoiceLockedException) {
+                throw $e;
             }
             \Illuminate\Support\Facades\Log::error('Error updating racikan: ' . $e->getMessage(), ['exception' => $e]);
             return response()->json(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
@@ -1314,6 +1491,11 @@ class EresepController extends Controller
     $force = $request->input('force', false);
 
         if ($resp = $this->guardInvoiceNotLocked($visitationId)) return $resp;
+
+    $obatIds = ResepFarmasi::where('visitation_id', $visitationId)->pluck('obat_id')->unique()->all();
+    if (!$obatIds) {
+        return response()->json(['status' => 'error', 'message' => 'Resep masih kosong. Tambahkan obat atau salin dari Riwayat Dokter dulu.']);
+    }
 
     // Payment takes the stok out of the resep gudang and fails when it is short, so check here: stok that is only in
     // another gudang must be transferred first, not enough anywhere stops the submit; taking expired batches is a
@@ -1346,6 +1528,16 @@ class EresepController extends Controller
         ]);
     }
 
+    // Last check before the obat go to the patient: the allergy may have been recorded after the resep was written
+    if (!$request->boolean('abaikan_alergi') && ($alergi = $this->allergicObats($visitationId, $obatIds))) {
+        return response()->json([
+            'status' => 'warning',
+            'alergi_confirm' => true,
+            'message' => '<div style="text-align:left">Pasien tercatat <strong>alergi</strong> terhadap kandungan obat ini:</div>'
+                . $daftar(array_values($alergi)) . '<div>Pastikan ke dokter dulu. Tetap submit?</div>',
+        ]);
+    }
+
     // Check if resep already submitted
     $resepDetail = \App\Models\ERM\ResepDetail::where('visitation_id', $visitationId)->first();
     if ($resepDetail && $resepDetail->status == 1 && !$force) {
@@ -1359,15 +1551,24 @@ class EresepController extends Controller
     DB::beginTransaction();
     
     try {
-        // Always re-sync billing rows for resep farmasi on submit.
-        // Prevents stale/duplicate billing rows if resep items were deleted/edited after a previous submit.
-        Billing::withTrashed()
-            ->where('visitation_id', $visitationId)
-            ->where('billable_type', ResepFarmasi::class)
-            ->forceDelete();
-
         // Fetch all related prescriptions
-        $reseps = ResepFarmasi::where('visitation_id', $visitationId)->with(['obat', 'wadah'])->get();
+        $reseps = ResepFarmasi::where('visitation_id', $visitationId)->with($this->denganObat())->get();
+
+        // Always re-sync billing rows for resep farmasi on submit: rows of deleted resep, deleted rows and duplicates go.
+        // The row of an obat that is still in the resep stays (updated below), with the diskon the kasir gave it.
+        $resepIds = $reseps->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $adaBilling = $buang = [];
+        foreach (Billing::withTrashed()->where('visitation_id', $visitationId)->where('billable_type', ResepFarmasi::class)
+            ->orderBy('id')->get(['id', 'billable_id', 'deleted_at']) as $row) {
+            $resepId = (string) $row->billable_id;
+            if ($row->deleted_at || !in_array($resepId, $resepIds, true) || isset($adaBilling[$resepId])) {
+                $buang[] = $row->id;
+            } else {
+                $adaBilling[$resepId] = true;
+            }
+        }
+        Billing::withTrashed()->whereIn('id', $buang)->forceDelete();
+
         // For racikan entries, compute stok dikurangi and persist to `jumlah_racikan` so billing/stock reduction
         // can use this value per component while invoice qty remains as `bungkus`.
         foreach ($reseps as $r) {
@@ -1564,12 +1765,12 @@ class EresepController extends Controller
 
     public function getResepDokterByVisitation($visitationId)
     {
-        $nonRacikans = ResepDokter::with(['obat', 'wadah'])
+        $nonRacikans = ResepDokter::with($this->denganObat())
             ->where('visitation_id', $visitationId)
             ->whereNull('racikan_ke')
             ->get();
 
-        $racikans = ResepDokter::with(['obat', 'wadah'])
+        $racikans = ResepDokter::with($this->denganObat())
             ->where('visitation_id', $visitationId)
             ->whereNotNull('racikan_ke')
             ->get()
@@ -1584,12 +1785,12 @@ class EresepController extends Controller
 
     public function getResepFarmasiByVisitation($visitationId)
     {
-        $nonRacikans = ResepFarmasi::with(['obat', 'wadah'])
+        $nonRacikans = ResepFarmasi::with($this->denganObat())
             ->where('visitation_id', $visitationId)
             ->whereNull('racikan_ke')
             ->get();
 
-        $racikans = ResepFarmasi::with(['obat', 'wadah'])
+        $racikans = ResepFarmasi::with($this->denganObat())
             ->where('visitation_id', $visitationId)
             ->whereNotNull('racikan_ke')
             ->get()
@@ -1609,7 +1810,7 @@ class EresepController extends Controller
 
         // Get prescription items
         $reseps = ResepFarmasi::where('visitation_id', $visitationId)
-            ->with(['obat', 'wadah'])
+            ->with($this->denganObat())
             ->get();
 
         // Separate racikan and non-racikan
@@ -1711,7 +1912,7 @@ class EresepController extends Controller
 
         // Get prescription items
         $reseps = ResepFarmasi::where('visitation_id', $visitationId)
-            ->with(['obat'])
+            ->with($this->denganObat())
             ->get();
 
         // Separate racikan and non-racikan
@@ -1767,7 +1968,7 @@ class EresepController extends Controller
 
         // Get all prescription items
         $reseps = ResepFarmasi::where('visitation_id', $visitationId)
-            ->with(['obat', 'wadah'])
+            ->with($this->denganObat())
             ->get();
 
         $nonRacikans = $reseps->whereNull('racikan_ke');
@@ -1819,8 +2020,9 @@ class EresepController extends Controller
      * The created rows come back ("added") so the page can show them without reloading.
      *
      * @param class-string<\Illuminate\Database\Eloquent\Model> $targetModel ResepDokter or ResepFarmasi
+     * @param string[]|null $hanyaIds copy only these rows of the source resep
      */
-    private function copyResepFromHistory(Request $request, string $targetModel)
+    private function copyResepFromHistory(Request $request, string $targetModel, ?array $hanyaIds = null)
     {
         $validated = $request->validate([
             'source_visitation_id' => 'required',
@@ -1833,7 +2035,8 @@ class EresepController extends Controller
         if ($resp = $this->guardInvoiceNotLocked($targetVisitationId)) return $resp;
 
         $sourceModel = $validated['source_type'] === 'dokter' ? ResepDokter::class : ResepFarmasi::class;
-        $sourceReseps = $sourceModel::where('visitation_id', $validated['source_visitation_id'])->get();
+        $sourceReseps = $sourceModel::where('visitation_id', $validated['source_visitation_id'])
+            ->when($hanyaIds !== null, fn ($q) => $q->whereIn('id', $hanyaIds))->get();
         if ($sourceReseps->isEmpty()) {
             return response()->json([
                 'status' => 'error',
@@ -1954,11 +2157,15 @@ class EresepController extends Controller
         });
 
         $count = count($createdIds);
+        if (!$toFarmasi) {
+            $this->setelahResepDokterBerubah($targetVisitationId, 'Ditambah', ResepDokter::whereIn('id', $createdIds)->pluck('obat_id')->all(), true);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => "{$count} obat disalin ke " . ($toFarmasi ? 'resep farmasi' : 'resep dokter') . '.' . $skippedText,
             'skipped' => array_values(array_unique($skipped)),
+            'perlu_submit' => $toFarmasi && $this->perluSubmitUlang($targetVisitationId),
             'added' => $this->copiedResepPayload($targetModel, $targetVisitationId, $createdIds, $newRacikanKes),
         ]);
     }
@@ -2064,7 +2271,7 @@ class EresepController extends Controller
             'paket_racikan_id' => 'required|exists:erm_paket_racikan,id',
             'visitation_id' => 'required',
             'bungkus' => 'required|integer|min:1',
-            'aturan_pakai' => 'required|string|max:255',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
 
         if ($resp = $this->guardInvoiceNotLocked($validated['visitation_id'] ?? null)) {
@@ -2109,6 +2316,7 @@ class EresepController extends Controller
 
             return $newRacikanKe;
         });
+        $this->setelahResepDokterBerubah($visitationId, 'Racikan ditambah', $paketRacikan->details->pluck('obat_id')->all(), true);
 
         // Return created rows with stok_gudang so client can display correct stock immediately
         $gudangId = \App\Models\ERM\GudangMapping::getDefaultGudangId('resep');
@@ -2167,7 +2375,7 @@ class EresepController extends Controller
             'paket_racikan_id' => 'required|exists:erm_paket_racikan,id',
             'visitation_id' => 'required',
             'bungkus' => 'required|integer|min:1',
-            'aturan_pakai' => 'required|string|max:255',
+            'aturan_pakai' => 'required|string|max:191',
         ]);
 
         if ($resp = $this->guardInvoiceNotLocked($validated['visitation_id'] ?? null)) {
@@ -2238,6 +2446,7 @@ class EresepController extends Controller
         return response()->json([
             'success' => true,
             'message' => "Paket racikan '{$paketRacikan->nama_paket}' berhasil diterapkan ke Farmasi dengan {$bungkus} bungkus.",
+            'perlu_submit' => $this->perluSubmitUlang($visitationId),
             'racikan_ke' => $newRacikanKe,
             'obats' => $createdRows,
         ]);
@@ -2293,7 +2502,7 @@ class EresepController extends Controller
     public function getVisitationObat($visitationId)
     {
         try {
-            $resepFarmasi = ResepFarmasi::with('obat')
+            $resepFarmasi = ResepFarmasi::with($this->denganObat())
                 ->where('visitation_id', $visitationId)
                 ->get();
 
@@ -2398,7 +2607,7 @@ class EresepController extends Controller
                 $resepFarmasi = $resepGroup->first();
             } else {
                 // Single obat selected
-                $obat = Obat::findOrFail($validated['obat_id']);
+                $obat = Obat::withInactive()->findOrFail($validated['obat_id']);
                 // Get the resep details for this obat in this visitation
                 $resepFarmasi = ResepFarmasi::where('visitation_id', $validated['visitation_id'])
                     ->where('obat_id', $validated['obat_id'])

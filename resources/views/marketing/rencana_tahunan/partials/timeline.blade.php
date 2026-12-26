@@ -6,10 +6,7 @@
         </div>
         <div class="cp-top-actions flex-wrap">
             @if($canManage)
-                <button type="button" class="btn btn-outline-primary cp-install" id="rtAddHari"><i class="fas fa-plus mr-1"></i> Hari Penting</button>
-            @endif
-            @if($canProgramAdd)
-                <a href="{{ url('/marketing/program') }}?new=1" class="btn btn-primary cp-new"><i class="fas fa-plus mr-1"></i> Program</a>
+                <button type="button" class="btn btn-primary cp-new" id="rtAddHari"><i class="fas fa-plus mr-1"></i> Hari Penting</button>
             @endif
         </div>
     </div>
@@ -53,7 +50,8 @@
             <ul>
                 <li>Klik item untuk melihat detailnya.</li>
                 <li>Klik nama bulan untuk melihat per hari.</li>
-                <li>Klik tempat kosong di sebuah baris untuk menambah item di tanggal itu. Di tampilan bulan dan minggu, klik angka tanggal untuk semua pilihan.</li>
+                <li>Klik angka tanggal di tampilan bulan dan minggu untuk melihat semua isi tanggal itu.</li>
+                <li>Di sini hanya hari penting yang bisa ditambah: klik tempat kosong di barisnya. Program, campaign, event dan promo ditambah di tab masing-masing, konten di Content Plan.</li>
                 <li>Arahkan kursor ke musim untuk melihat rentangnya di semua baris, klik untuk keterangannya.</li>
                 <li>Promo mengikuti unit campaign atau event-nya.</li>
             </ul>
@@ -74,7 +72,6 @@
             <div class="modal-footer">
                 <small class="wf-muted mr-auto">Engagement = snapshot insight Instagram terakhir tiap konten (klik "Update insight" di Content Plan untuk memperbarui). ER = (like + komentar + simpan + share) ÷ reach.</small>
                 <a class="btn btn-light" id="rtKontenOpenCp" href="{{ url('/marketing/content-plan') }}">Buka Content Plan</a>
-                <a class="btn btn-primary" id="rtKontenNew" href="#"><i class="fas fa-plus mr-1"></i>Buat konten</a>
             </div>
         </div>
     </div>

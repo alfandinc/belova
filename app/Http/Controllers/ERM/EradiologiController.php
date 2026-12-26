@@ -93,6 +93,7 @@ class EradiologiController extends Controller
             'requests' => 'nullable|array',
             'requests.*' => 'in:requested,processing,completed',
         ]);
+        \App\Models\ERM\Visitation::pastikanTidakDibatalkan($request->visitation_id, 'permintaan radiologi');
 
         $visitationId = $request->visitation_id;
         $wanted = collect($request->input('requests', []))->mapWithKeys(fn ($status, $testId) => [(int) $testId => $status]);
@@ -298,6 +299,7 @@ class EradiologiController extends Controller
             'radiologi_test_id' => 'required|exists:erm_radiologi_test,id'
         ]);
 
+        \App\Models\ERM\Visitation::pastikanTidakDibatalkan($request->visitation_id, 'permintaan radiologi');
         \App\Models\Finance\Invoice::assertNotLocked($request->visitation_id);
 
         // Create radiologi request

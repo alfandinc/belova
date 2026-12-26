@@ -430,6 +430,7 @@ class AlurPelayanan
         $perawat = $minAt('erm_asesmen_perawats');
         $penunjang = $minAt('erm_asesmen_penunjang');
         $cppt = $minAt('erm_cppt');
+        $resepDokter = $minAt('erm_resepdokter');
         $resepAt = DB::table('erm_resepdetail')->whereIn('visitation_id', $ids)->where('status', 1)
             ->groupBy('visitation_id')->selectRaw('visitation_id, MIN(submitted_at) as at')->pluck('at', 'visitation_id');
         $bayar = DB::table('finance_invoices')->whereIn('visitation_id', $ids)
@@ -448,9 +449,10 @@ class AlurPelayanan
 
         $now = now();
 
-        return $rows->map(function ($r) use ($perawat, $penunjang, $cppt, $resepAt, $bayar, $resepIds, $labRows, $labPending, $now) {
+        return $rows->map(function ($r) use ($perawat, $penunjang, $cppt, $resepDokter, $resepAt, $bayar, $resepIds, $labRows, $labPending, $now) {
             $id = (string) $r->id;
-            $periksa = $penunjang[$id] ?? $cppt[$id] ?? null;
+            // The dokter's resep finishes the visit too, also before the asesmen is saved
+            $periksa = collect([$penunjang[$id] ?? $cppt[$id] ?? null, $resepDokter[$id] ?? null])->filter()->min();
             if (!$periksa && ((int) $r->status_kunjungan === 2 || !Visitation::isClinicalType($r->jenis_kunjungan))) {
                 // Done from the asesmen perawat ("Tindakan saja"), or a non-clinical visit (no perawat / dokter step)
                 $periksa = $perawat[$id] ?? $r->created_at;

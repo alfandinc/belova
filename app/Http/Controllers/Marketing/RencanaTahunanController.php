@@ -72,7 +72,6 @@ class RencanaTahunanController extends Controller
             'kategoriUtama' => self::KATEGORI_UTAMA,
             'brands' => self::brandsWithColors(),
             'canProgram' => Program::isViewer(Auth::user()),
-            'canProgramAdd' => $this->canManage(),
             'year' => Carbon::today()->year,
         ];
     }

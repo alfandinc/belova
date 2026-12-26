@@ -121,6 +121,8 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
     Route::post('/billing/visitation/{visitation_id}/trash', [BillingController::class, 'trashByVisitation'])->name('finance.billing.trashByVisitation');
     // Admin: void a processed payment but keep the billing / add forgotten items to a paid invoice
     Route::post('/billing/visitation/{visitation_id}/batal-bayar', [BillingController::class, 'batalBayarByVisitation'])->name('finance.billing.batalBayar');
+    // Asked right before a payment: resep / rekam medis / biaya konsultasi that are still missing
+    Route::get('/billing/visitation/{visitation_id}/cek-layanan', [BillingController::class, 'cekLayanan'])->name('finance.billing.cekLayanan');
     Route::get('/billing/visitation/{visitation_id}/tambah-item', [BillingController::class, 'tambahItemInfo'])->name('finance.billing.tambahItemInfo');
     Route::post('/billing/visitation/{visitation_id}/tambah-item', [BillingController::class, 'tambahItemSetelahLunas'])->name('finance.billing.tambahItem');
     Route::post('/billing/visitation/{visitation_id}/restore', [BillingController::class, 'restoreByVisitation'])->name('finance.billing.restoreByVisitation');

@@ -6444,6 +6444,34 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         return response()->json(['message' => 'Billing untuk kunjungan dihapus permanen', 'count' => $count]);
     }
 
+    /**
+     * What the kasir should know right before a payment (afterwards the bill is locked): rekam medis / biaya konsultasi
+     * the dokter has not filled, no resep at all, or a resep farmasi has not submitted. Empty = nothing to confirm.
+     */
+    public function cekLayanan(string $visitationId)
+    {
+        $visitation = Visitation::findOrFail($visitationId);
+        $alur = \App\Services\ERM\AlurPelayanan::class;
+        $klinis = Visitation::isClinicalType($visitation->jenis_kunjungan);
+        $dilewati = $klinis && $visitation->dokterDilewati();
+        $resep = DB::table('erm_visitations as v')->where('v.id', $visitation->id)
+            ->selectRaw($alur::hasResepSql('v') . ' as ada, ' . $alur::resepDoneSql('v') . ' as selesai')->first();
+
+        $peringatan = [];
+        if ($klinis && (int) $visitation->status_kunjungan !== 2) {
+            $peringatan[] = 'Pemeriksaan dokter belum selesai.';
+        } elseif ($kurang = Visitation::kurangDariDokter([$visitation->id], true)[$visitation->id] ?? null) {
+            $peringatan[] = 'Dokter belum mengisi ' . $kurang . '. Setelah dibayar, biaya konsultasi tidak bisa ditambahkan ke tagihan ini.';
+        }
+        if ($resep->ada && !$resep->selesai) {
+            $peringatan[] = 'Resep belum disubmit farmasi, jadi obatnya belum masuk tagihan atau belum lengkap.';
+        } elseif ($klinis && !$dilewati && !$resep->ada) {
+            $peringatan[] = 'Belum ada resep. Pastikan pasien memang tanpa obat, karena resep dikunci setelah dibayar.';
+        }
+
+        return response()->json(['peringatan' => $peringatan]);
+    }
+
     public function getVisitationsData(Request $request)
     {
         $user = Auth::user();
@@ -6451,7 +6479,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
         // same people who approve returs may cancel one
         $canCancelRetur = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Admin', 'Finance']);
 
-        $visitations = $this->buildVisitationsQuery($request);
+        $visitations = $this->buildVisitationsQuery($request)
+            // warning icon before the name: what the dokter still has to fill
+            ->selectRaw(Visitation::kurangDariDokterSql() . ' as kurang_dokter');
 
         // Moving between pages doesn't change the counts: reuse the ones from the last full load with the same
         // filters / search instead of re-running the COUNT queries (the slow part). Any other reload recounts.

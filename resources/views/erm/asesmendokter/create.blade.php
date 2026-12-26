@@ -8,7 +8,8 @@
 @php
     $filteredJenisKonsultasi = collect($jenisKonsultasi)->values();
     $visitSpesialisasi = $visitation->resolvedSpesialisasi();
-    $defaultJenisKonsultasi = (string) old('jenis_konsultasi', optional($visitSpesialisasi)->id == 6 ? 1 : 2);
+    // Already billed: that one stays the default, so saving again does not change the bill by accident
+    $defaultJenisKonsultasi = (string) old('jenis_konsultasi', $konsultasiTerpilih ?? (optional($visitSpesialisasi)->id == 6 ? 1 : 2));
     if (!$filteredJenisKonsultasi->contains('id', (int) $defaultJenisKonsultasi)) {
         $defaultJenisKonsultasi = (string) optional($filteredJenisKonsultasi->first())->id;
     }
@@ -209,20 +210,18 @@
                 <label for="standing_order">Rencana Asuhan / Terapi / Instruksi (Standing Order)</label>
                 <textarea class="form-control" name="standing_order" id="standing_order" rows="4">{{ old('standing_order', $asesmenPenunjang->standing_order ?? "edukasi diet dan olahraga\nkepatuhan konsumsi obat sesuai anjuran dokter") }}</textarea>
             </div>
+            @php
+                $rtl = old('rtl', $asesmenPenunjang->rtl ?? null) ?: 'Rawat Jalan';
+                $rujukKe = (array) old('rujuk', json_decode($asesmenPenunjang->rujuk_ke ?? '', true) ?: []);
+            @endphp
             <div class="form-group">
                 <label class="d-block">Rencana Tindak Lanjut</label>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" name="rtl" id="rawat_jalan" value="Rawat Jalan" checked>
-                    <label class="form-check-label" for="rawat_jalan">Rawat Jalan</label>
-                </div>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" name="rtl" id="rawat_inap" value="Rawat Inap">
-                    <label class="form-check-label" for="rawat_inap">Rawat Inap</label>
-                </div>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" name="rtl" id="rujuk" value="Rujuk">
-                    <label class="form-check-label" for="rujuk">Rujuk</label>
-                </div>
+                @foreach (['rawat_jalan' => 'Rawat Jalan', 'rawat_inap' => 'Rawat Inap', 'rujuk' => 'Rujuk'] as $id => $value)
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" name="rtl" id="{{ $id }}" value="{{ $value }}" {{ $rtl === $value ? 'checked' : '' }}>
+                        <label class="form-check-label" for="{{ $id }}">{{ $value }}</label>
+                    </div>
+                @endforeach
             </div>
 
             {{-- Rawat inap --}}
@@ -231,13 +230,13 @@
                     <div class="col-md-4">
                         <div class="form-group">
                             <label for="ruang">Ruang</label>
-                            <input type="text" class="form-control" name="ruang" id="ruang">
+                            <input type="text" class="form-control" name="ruang" id="ruang" value="{{ old('ruang', $asesmenPenunjang->ruang ?? '') }}">
                         </div>
                     </div>
                     <div class="col-md-4">
                         <div class="form-group">
                             <label for="dpip">DPJP Ranap</label>
-                            <input type="text" class="form-control" name="dpip" id="dpip">
+                            <input type="text" class="form-control" name="dpip" id="dpip" value="{{ old('dpip', $asesmenPenunjang->dpip ?? '') }}">
                         </div>
                     </div>
                     <div class="col-md-4">
@@ -245,7 +244,7 @@
                             <label for="pengantar">Pengantar Pasien</label>
                             <select class="form-control" name="pengantar" id="pengantar">
                                 <option value="1">Ya</option>
-                                <option value="0">Tidak (Rujuk ke Dinas Sosial)</option>
+                                <option value="0" {{ (string) old('pengantar', $asesmenPenunjang->pengantar ?? '') === '0' ? 'selected' : '' }}>Tidak (Rujuk ke Dinas Sosial)</option>
                             </select>
                         </div>
                     </div>
@@ -258,7 +257,7 @@
                     <label class="d-block">Rujuk Ke</label>
                     @foreach (['RS' => 'rujuk_rs', 'Dokter Keluarga' => 'rujuk_dokter_keluarga', 'Puskesmas' => 'rujuk_puskesmas', 'Dokter' => 'rujuk_dokter', 'Home Care' => 'rujuk_homecare'] as $value => $id)
                         <div class="form-check form-check-inline">
-                            <input class="form-check-input" type="checkbox" name="rujuk[]" value="{{ $value }}" id="{{ $id }}">
+                            <input class="form-check-input" type="checkbox" name="rujuk[]" value="{{ $value }}" id="{{ $id }}" {{ in_array($value, $rujukKe, true) ? 'checked' : '' }}>
                             <label class="form-check-label" for="{{ $id }}">{{ $value }}</label>
                         </div>
                     @endforeach
@@ -267,13 +266,13 @@
                     <div class="col-md-6">
                         <div class="form-group">
                             <label for="kontrol_homecare">Kontrol Klinik / Homecare Di</label>
-                            <input type="text" class="form-control" name="kontrol_homecare" id="kontrol_homecare">
+                            <input type="text" class="form-control" name="kontrol_homecare" id="kontrol_homecare" value="{{ old('kontrol_homecare', $asesmenPenunjang->homecare ?? '') }}">
                         </div>
                     </div>
                     <div class="col-md-6">
                         <div class="form-group">
                             <label for="tanggal_kontrol">Tanggal Kontrol</label>
-                            <input type="date" class="form-control" name="tanggal_kontrol" id="tanggal_kontrol">
+                            <input type="date" class="form-control" name="tanggal_kontrol" id="tanggal_kontrol" value="{{ old('tanggal_kontrol', $asesmenPenunjang->tanggal_homecare ?? '') }}">
                         </div>
                     </div>
                 </div>
@@ -286,24 +285,29 @@
                 <span class="erm-section-num">4</span>
                 <h4 class="erm-section-title">Edukasi Pasien<span class="erm-section-sub">Edukasi awal tentang diagnosis, rencana dan tujuan terapi disampaikan kepada</span></h4>
             </div>
+            @php
+                // Stored as one flag per answer (edukasi_1 pasien, _2 keluarga, _3 tidak dapat diberikan); nothing stored = pasien
+                $edukasi = ['pasien' => $asesmenPenunjang->edukasi_1 ?? null, 'keluarga' => $asesmenPenunjang->edukasi_2 ?? null, 'tidak_diberikan' => $asesmenPenunjang->edukasi_3 ?? null];
+                $edukasi = (array) old('edukasi', array_keys(array_filter($edukasi)) ?: ['pasien']);
+            @endphp
             <div class="erm-edukasi">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="pasien" id="edukasi_pasien" checked>
+                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="pasien" id="edukasi_pasien" {{ in_array('pasien', $edukasi, true) ? 'checked' : '' }}>
                     <label class="form-check-label" for="edukasi_pasien">Pasien</label>
                 </div>
                 <div class="form-check erm-edukasi-row">
-                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="keluarga" id="edukasi_keluarga">
+                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="keluarga" id="edukasi_keluarga" {{ in_array('keluarga', $edukasi, true) ? 'checked' : '' }}>
                     <label class="form-check-label" for="edukasi_keluarga">Keluarga pasien</label>
                     <div class="erm-edukasi-fields">
-                        <input type="text" class="form-control form-control-sm" name="nama_keluarga" placeholder="Nama keluarga" aria-label="Nama keluarga">
-                        <input type="text" class="form-control form-control-sm" name="hubungan_keluarga" placeholder="Hubungan dengan pasien" aria-label="Hubungan dengan pasien">
+                        <input type="text" class="form-control form-control-sm" name="nama_keluarga" value="{{ old('nama_keluarga', $asesmenPenunjang->nama_keluarga ?? '') }}" placeholder="Nama keluarga" aria-label="Nama keluarga">
+                        <input type="text" class="form-control form-control-sm" name="hubungan_keluarga" value="{{ old('hubungan_keluarga', $asesmenPenunjang->hubungan_pasien ?? '') }}" placeholder="Hubungan dengan pasien" aria-label="Hubungan dengan pasien">
                     </div>
                 </div>
                 <div class="form-check erm-edukasi-row">
-                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="tidak_diberikan" id="edukasi_tidak">
+                    <input class="form-check-input" type="checkbox" name="edukasi[]" value="tidak_diberikan" id="edukasi_tidak" {{ in_array('tidak_diberikan', $edukasi, true) ? 'checked' : '' }}>
                     <label class="form-check-label" for="edukasi_tidak">Tidak dapat memberi edukasi</label>
                     <div class="erm-edukasi-fields">
-                        <input type="text" class="form-control form-control-sm" name="alasan_tidak_edukasi" placeholder="Alasan" aria-label="Alasan tidak dapat memberi edukasi">
+                        <input type="text" class="form-control form-control-sm" name="alasan_tidak_edukasi" value="{{ old('alasan_tidak_edukasi', $asesmenPenunjang->alasan ?? '') }}" placeholder="Alasan" aria-label="Alasan tidak dapat memberi edukasi">
                     </div>
                 </div>
             </div>
@@ -344,7 +348,7 @@
         localStorage.setItem('secondsElapsed', secondsElapsed);
 
         if (secondsElapsed === 840) {
-            if (Object.prototype.hasOwnProperty.call(konsultasiOptions, '2')) {
+            if (!@json((bool) ($konsultasiTerpilih ?? null)) && Object.prototype.hasOwnProperty.call(konsultasiOptions, '2')) {
                 selectedJenisKonsultasi = '2';
             }
         }
@@ -455,7 +459,7 @@
         const total = e + v + m;
 
         // Tampilkan di input readonly
-        document.getElementById('hsl').value = total;
+        document.getElementById('hsl').value = total || '';
     }
 
     // Pasang event listener ke semua select
@@ -536,7 +540,6 @@
 
     // Event listener saat radio berubah
     $('input[name="rtl"]').on('change', function () {
-        console.log('Radio RTL changed');  // Debug
         toggleRencanaTindakLanjut();
     });
 
@@ -589,9 +592,13 @@
                 }
                 Swal.fire({
                     title: 'Sukses!',
-                     html: response.message,
+                    html: response.message + (response.ada_resep ? '' : '<div class="mt-2">Belum ada resep untuk pasien ini.</div>'),
                     icon: 'success',
-                    confirmButtonText: 'OK'
+                    showCancelButton: !!response.eresep_url,
+                    confirmButtonText: response.eresep_url ? '<i class="fas fa-pills mr-1"></i>Lanjut ke E-Resep' : 'OK',
+                    cancelButtonText: 'Tutup'
+                }).then(function (result) {
+                    if (response.eresep_url && result.value) window.location.href = response.eresep_url;
                 });
 
                   // Reset timer dengan benar
