@@ -9,181 +9,150 @@
 @push('styles')
 @include('marketing.partials.workflow_styles')
 <style>
-/* ---------- toolbar ---------- */
-.dr-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
-.dr-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1 1 auto; min-width: 0; }
-.dr-filters::-webkit-scrollbar { display: none; }
-.dr-filters .cp-chip i { font-size: .72rem; opacity: .8; }
-.dr-search { flex: 0 1 240px; min-width: 0; border-radius: 4px; }
-@media (max-width: 767.98px) { .dr-search { flex: 1 1 100%; } }
+@include('marketing.program.partials.styles')
+@include('marketing.partials.content_card_styles')
+/* Same look as Content Plan and Live: tabs (.pk-tabs), filter card (.pl-filterbar), columns (.cp-day) and
+   cards (.cp-item) are shared; below is only what this page adds. */
+#drTabs { margin: 0 0 14px; padding: 0; }
+#drTabs .wf-count { margin-left: 4px; opacity: 1; }
+.cp-page .wf-pill { border-radius: 4px; }
+.cp-page button:focus-visible, .cp-page summary:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
+:root.theme-dark :is(.cp-page, #drDetailModal) .btn-outline-primary:not(:hover) { color: var(--wf-accent); border-color: var(--wf-accent); }
 
-/* ---------- Antrian: one column per status (2 on tablets, stacked on phones) ---------- */
-.dr-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
-@media (max-width: 1199.98px) { .dr-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 575.98px) { .dr-board { grid-template-columns: 1fr; gap: 8px; } }
-.dr-col { background: var(--wf-surface-2); border-radius: 12px; min-width: 0; }
-.dr-col-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 2px; }
-.dr-col-title { font-weight: 700; font-size: .92rem; }
-.dr-col-count { margin-left: auto; font-size: .7rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--wf-surface-solid); color: var(--wf-muted); }
-.dr-col-hint { font-size: .74rem; color: var(--wf-muted); padding: 0 12px 8px; }
-.dr-col-list { padding: 0 8px 8px; }
-.dr-col-empty { color: var(--wf-muted); font-size: .76rem; text-align: center; padding: 14px 0; opacity: .7; }
-.dr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
-
-/* ---------- job card (same build as a Content Plan card, tinted with the jenis colour) ---------- */
-.dr-item {
-    position: relative; border-radius: 12px; padding: 12px 14px 10px; margin-bottom: 10px; cursor: pointer; color: var(--wf-text);
-    background: linear-gradient(var(--jenis-bg, transparent), var(--jenis-bg, transparent)), var(--wf-surface-solid);
-    box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 0 0 1px var(--jenis-line, var(--wf-border)); transition: box-shadow .15s ease;
+/* ---------- filter card: jenis, search, designer workload ---------- */
+#drCapBtn { margin-left: auto; white-space: nowrap; }
+#drCapBtn b { font-weight: 700; }
+#drCapBtn .late { color: var(--wf-danger); }
+@media (max-width: 767.98px) {
+    .dr-bar .pl-select { flex: 1 1 40%; min-width: 0; }
+    .dr-bar .form-control-sm, .dr-bar .btn { min-height: 38px; }
+    .dr-bar input.form-control-sm { font-size: 16px; } /* below 16px the iPhone zooms the page in */
+    #drCapBtn { flex: 1 1 100%; white-space: normal; }
 }
-.dr-list .dr-item { margin-bottom: 0; }
-.dr-item:last-child { margin-bottom: 0; }
-.dr-item:hover, .dr-item:focus { outline: none; box-shadow: 0 6px 18px rgba(0,0,0,.10), 0 0 0 2px var(--jenis, var(--wf-accent)); }
-/* ---------- designer workload ---------- */
-.dr-cap { background: var(--wf-surface-solid); border-radius: 12px; box-shadow: 0 0 0 1px var(--wf-border); margin-bottom: 14px; }
-.dr-cap > summary { list-style: none; cursor: pointer; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.dr-cap > summary::-webkit-details-marker { display: none; }
-.dr-cap > summary::after { content: '\f078'; font-family: 'Font Awesome 5 Free'; font-weight: 900; font-size: .7rem; color: var(--wf-muted); margin-left: auto; }
-.dr-cap[open] > summary::after { content: '\f077'; }
-.dr-cap-title { font-weight: 700; font-size: .9rem; }
-.dr-cap-sum { display: flex; flex-wrap: wrap; gap: 6px; }
-.dr-cap-pill { font-size: .74rem; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--wf-surface-2); }
-.dr-cap-pill.ringan { background: var(--st-green-bg); color: var(--st-green-fg); }
-.dr-cap-pill.sedang { background: var(--st-amber-bg); color: var(--st-amber-fg); }
-.dr-cap-pill.padat { background: var(--st-red-bg); color: var(--st-red-fg); }
-.dr-cap-pill.queue { background: var(--st-indigo-bg); color: var(--st-indigo-fg); }
-.dr-cap-body { padding: 0 14px 12px; }
-.dr-cap-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr; gap: 8px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--wf-border); }
-@media (max-width: 767.98px) { .dr-cap-row { grid-template-columns: 1fr; } }
+
+/* ---------- workload of the designers (opened from the filter card) ---------- */
+.dr-cap { display: none; margin-bottom: 12px; }
+.dr-cap .card-body { padding: 12px 16px; }
+.dr-cap-row { display: grid; grid-template-columns: minmax(170px, 230px) 1fr; gap: 6px 20px; align-items: center; }
+.dr-cap-row + .dr-cap-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--wf-border); }
 .dr-cap-name { font-weight: 700; font-size: .88rem; }
-.dr-cap-meta { font-size: .76rem; color: var(--wf-muted); margin-top: 2px; }
+.dr-cap-meta, .dr-cap-note { font-size: .8rem; color: var(--wf-muted); }
 .dr-cap-meta .late { color: var(--wf-danger); font-weight: 700; }
-.dr-cap-days { display: grid; grid-template-columns: repeat(14, minmax(18px, 1fr)); gap: 3px; }
-.dr-cap-day { height: 28px; border-radius: 6px; background: var(--wf-surface-2); display: flex; align-items: center; justify-content: center; font-size: .7rem; font-weight: 700; color: var(--wf-muted); }
-.dr-cap-day.d1 { background: var(--st-blue-bg); color: var(--st-blue-fg); }
-.dr-cap-day.d2 { background: var(--st-red-bg); color: var(--st-red-fg); }
-.dr-cap-day.is-weekend { opacity: .7; }
-.dr-cap-dayhead { display: grid; grid-template-columns: repeat(14, minmax(18px, 1fr)); gap: 3px; font-size: .64rem; color: var(--wf-muted); text-align: center; margin-bottom: 3px; }
-.dr-cap-note { font-size: .76rem; color: var(--wf-muted); margin-top: 8px; }
+.dr-cap-note { margin-top: 10px; }
+.dr-cap-days { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.dr-cap-days > span { font-size: .72rem; line-height: 1.25; color: var(--wf-muted); }
+.dr-cap-days b { display: flex; align-items: center; justify-content: center; height: 26px; margin-top: 3px; border-radius: 4px; background: var(--wf-surface-2); font-size: .8rem; }
+.dr-cap-days .is-off { opacity: .6; }
+.dr-cap-days b.d1 { background: var(--st-blue-bg); color: var(--st-blue-fg); }
+.dr-cap-days b.d2 { background: var(--st-red-bg); color: var(--st-red-fg); }
+@media (max-width: 767.98px) { .dr-cap-row { grid-template-columns: 1fr; } .dr-cap-days { grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 8px; } }
 
-.dr-item.is-urgent { box-shadow: 0 0 0 2px var(--wf-danger); }
-.dr-tag-urgent { background: var(--st-red-bg) !important; color: var(--st-red-fg) !important; }
-.dr-item-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.dr-jenis-ico {
-    width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-    font-size: .68rem; color: #fff; background: var(--jenis, var(--wf-muted));
+#drContent.is-loading { opacity: .45; pointer-events: none; } /* another tab or filter is on its way */
+
+/* ---------- Antrian: one column per status (2 on tablets, stacked on phones); the other tabs: a grid of cards ---------- */
+.dr-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 1199.98px) { .dr-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dr-board .cp-day-head { position: static; padding-right: 14px; }
+.dr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.dr-list .cp-item { margin: 0; display: flex; flex-direction: column; }
+.dr-list .cp-item-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+.dr-list .cp-item-foot { margin-top: auto; padding-top: 10px; }
+.dr-jenis-ico { width: 22px; flex: 0 0 auto; text-align: center; color: var(--wf-muted); font-size: .85rem; }
+.cp-item-foot .extra { flex: 0 0 auto; }
+@media (max-width: 575.98px) {
+    .dr-board { grid-template-columns: 1fr; gap: 10px; }
+    .dr-board .cp-day-list { min-height: 0; }
+    .dr-board .cp-day-empty { padding: 2px 0 8px; }
+    .dr-list { grid-template-columns: 1fr; }
 }
-.dr-item-jenis { font-size: .78rem; font-weight: 700; color: var(--wf-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dr-item-top .wf-pill { margin-left: auto; font-size: .7rem; padding: 1px 9px; }
-.dr-item-title {
-    font-weight: 700; font-size: .93rem; line-height: 1.35; word-break: break-word;
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.dr-item-title small { color: var(--wf-muted); font-weight: 600; }
-.dr-item-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.dr-item-foot { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--wf-border); font-size: .78rem; }
-.dr-who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; font-weight: 600; }
-.dr-who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dr-who i { color: var(--wf-muted); font-size: .72rem; }
-.dr-who.is-empty { color: var(--wf-muted); font-weight: 400; }
-.dr-due { flex: 0 0 auto; color: var(--wf-muted); font-weight: 600; white-space: nowrap; }
-.dr-due.is-soon { color: var(--st-amber-fg); }
-.dr-due.is-late { color: var(--wf-danger); }
 
 /* ---------- detail ---------- */
-.dr-head-ico { width: 30px; height: 30px; font-size: .8rem; }
-.dr-section { margin-top: 18px; }
-.dr-section-title { font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--wf-muted); margin-bottom: 8px; }
-.dr-section-title .wf-muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.dr-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
-.dr-fact { background: var(--wf-surface-2); border-radius: 10px; padding: 8px 12px; min-width: 0; }
-.dr-fact dt { font-size: .72rem; font-weight: 600; color: var(--wf-muted); margin: 0; }
-.dr-fact dd { margin: 2px 0 0; font-weight: 600; font-size: .88rem; word-break: break-word; }
-.dr-brief { white-space: pre-wrap; word-break: break-word; background: var(--wf-surface-2); border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
-.dr-wf-hint { font-size: .85rem; color: var(--wf-muted); margin-top: 8px; }
+#drDetailModal .cp-workflow, #drDetailModal .wf-side { border-radius: 4px; }
+.dr-section { margin-top: 20px; }
+.dr-section-title { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+.dr-section-title small { color: var(--wf-muted); font-weight: 400; margin-left: 4px; }
+.dr-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 12px 24px; }
+.dr-facts dt { font-size: 12px; font-weight: 400; color: var(--wf-muted); margin: 0; }
+.dr-facts dd { margin: 1px 0 0; font-size: 14px; word-break: break-word; }
+.dr-facts dd small { display: block; color: var(--wf-muted); }
+.dr-facts dd small.wf-late { color: var(--wf-danger); font-weight: 700; }
+.dr-facts .cp-logo { width: 18px; height: 18px; vertical-align: -4px; box-shadow: 0 0 0 1px var(--wf-border); }
+.dr-brief { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.55; max-width: 75ch; }
+.dr-wf-hint { color: var(--wf-muted); margin-top: 8px; }
 .dr-wf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .dr-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
-.dr-file { position: relative; border: 1px solid var(--wf-border); border-radius: 8px; overflow: hidden; background: var(--wf-surface); }
+.dr-file { position: relative; border: 1px solid var(--wf-border); border-radius: 4px; overflow: hidden; }
 .dr-file a { display: block; color: inherit; text-decoration: none; }
 .dr-file .thumb { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; background: var(--wf-surface-2); }
 .dr-file .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .dr-file .thumb i { font-size: 1.8rem; color: var(--wf-muted); }
-.dr-file .name { font-size: .74rem; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dr-file .del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(201,42,42,.92); color: #fff; line-height: 1; }
-.dr-version { border: 1px solid var(--wf-border); border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: flex-start; }
-.dr-version + .dr-version { margin-top: 8px; }
-.dr-version .thumb { width: 64px; height: 64px; flex: 0 0 auto; border-radius: 8px; overflow: hidden; background: var(--wf-surface-2); display: flex; align-items: center; justify-content: center; }
+.dr-file .name { font-size: 12px; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dr-file .del { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border: 0; border-radius: 4px; background: rgba(201,42,42,.92); color: #fff; line-height: 1; }
+.dr-version { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--wf-border); }
+.dr-version .thumb { width: 56px; height: 56px; flex: 0 0 auto; border-radius: 4px; overflow: hidden; background: var(--wf-surface-2); display: flex; align-items: center; justify-content: center; }
 .dr-version .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.dr-version .thumb i { font-size: 1.5rem; color: var(--wf-muted); }
-.dr-version.is-latest { border-color: var(--wf-accent); }
-.dr-upload { border: 1px dashed var(--wf-border); border-radius: 10px; padding: 10px 12px; }
-.dr-upload summary { font-weight: 600; font-size: .85rem; cursor: pointer; color: var(--wf-accent); }
-.dr-wa-note { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--wf-muted); background: var(--wf-surface-2); border-radius: 10px; padding: 10px 12px; }
-.dr-wa-note i { color: #25d366; font-size: 1.1rem; }
+.dr-version .thumb i { font-size: 1.4rem; color: var(--wf-muted); }
+.dr-upload summary { font-weight: 600; cursor: pointer; color: var(--wf-accent); }
 
 /* ---------- form ---------- */
-.dr-form-hint { font-size: .8rem; color: var(--wf-muted); margin-top: 8px; }
-.dr-form-group-title { font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--wf-muted); margin: 18px 0 10px; padding-top: 16px; border-top: 1px solid var(--wf-border); }
-.dr-picked { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dr-form-hint { color: var(--wf-muted); margin-top: 8px; }
+.dr-form-group-title { font-size: 14px; font-weight: 700; margin: 8px 0 10px; padding-top: 16px; border-top: 1px solid var(--wf-border); }
+.dr-opt { color: var(--wf-muted); font-weight: 400; }
+.dr-picked { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; color: var(--wf-muted); }
 .dr-picked:empty { display: none; }
+#drFormModal .cp-drop { border-width: 1px; border-radius: 4px; }
 </style>
 @endpush
 
 @section('content')
-<div class="container-fluid cp-page">
+<div class="container-fluid cp-page pk-pane">
     <div class="cp-top">
         <div>
             <h4>Request Desain</h4>
-            <p>Antrian kerja designer: kemasan, materi cetak, konten sosmed &amp; lainnya.</p>
+            <p>Antrian kerja designer: konten sosmed, kemasan dan materi cetak.</p>
         </div>
         <div class="cp-top-actions">
-            <button type="button" class="btn btn-light cp-install" id="btnNotif" style="display:none"><i class="far fa-bell mr-1"></i> Aktifkan notifikasi</button>
-            <button type="button" class="btn btn-primary cp-new" id="btnNewRequest"><i class="fas fa-plus mr-1"></i> Request Baru</button>
+            <button type="button" class="btn btn-outline-primary" id="btnNotif" style="display:none"><i class="far fa-bell mr-1"></i> Aktifkan notifikasi</button>
+            <button type="button" class="btn btn-primary" id="btnNewRequest"><i class="fas fa-plus mr-1"></i> Request Baru</button>
         </div>
     </div>
 
-    <div class="cp-tabsbar">
-        <div class="nav cp-seg" id="drTabs" role="tablist">
+    <div class="pk-tabs" id="drTabs" role="tablist">
+        @if($isMarketing)
+            <button type="button" class="pk-tab active" role="tab" aria-selected="true" data-scope="aktif"><i class="fas fa-columns mr-1" aria-hidden="true"></i>Antrian <span class="wf-count" data-count="aktif" style="display:none"></span></button>
+            <button type="button" class="pk-tab" role="tab" aria-selected="false" data-scope="tugas"><i class="fas fa-pen-nib mr-1" aria-hidden="true"></i>Tugas Saya <span class="wf-count" data-count="tugas" style="display:none"></span></button>
+        @endif
+        <button type="button" class="pk-tab{{ $isMarketing ? '' : ' active' }}" role="tab" aria-selected="{{ $isMarketing ? 'false' : 'true' }}" data-scope="saya"><i class="far fa-paper-plane mr-1" aria-hidden="true"></i>Request Saya <span class="wf-count" data-count="saya" style="display:none"></span></button>
+        <button type="button" class="pk-tab" role="tab" aria-selected="false" data-scope="selesai"><i class="fas fa-check mr-1" aria-hidden="true"></i>Selesai</button>
+    </div>
+
+    <div class="card pl-filter-card">
+        <div class="card-body pl-filterbar dr-bar">
+            <select class="form-control form-control-sm pl-select" id="drJenis" aria-label="Jenis desain">
+                <option value="">Semua jenis</option>
+                @foreach($jenisOptions as $j)<option>{{ $j }}</option>@endforeach
+            </select>
+            <input type="search" class="form-control form-control-sm pl-select" id="drSearch" placeholder="Cari desain" aria-label="Cari desain" title="Cari judul atau #nomor">
             @if($isMarketing)
-                <a class="nav-link active" href="#" data-scope="aktif"><i class="fas fa-columns mr-1"></i> Antrian <span class="wf-count" data-count="aktif" style="display:none"></span></a>
-                <a class="nav-link" href="#" data-scope="tugas"><i class="fas fa-pen-nib mr-1"></i> Tugas Saya <span class="wf-count" data-count="tugas" style="display:none"></span></a>
-                <a class="nav-link" href="#" data-scope="saya"><i class="far fa-paper-plane mr-1"></i> Request Saya <span class="wf-count" data-count="saya" style="display:none"></span></a>
-            @else
-                <a class="nav-link active" href="#" data-scope="saya"><i class="far fa-paper-plane mr-1"></i> Request Saya <span class="wf-count" data-count="saya" style="display:none"></span></a>
+                {{-- workload of the designers: who is full and whose deadlines pile up --}}
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="drCapBtn" aria-expanded="false" aria-controls="drCapacity" style="display:none"><span id="drCapSum"></span> <i class="fas fa-chevron-down ml-1" style="font-size:.6rem" aria-hidden="true"></i></button>
             @endif
-            <a class="nav-link" href="#" data-scope="selesai"><i class="fas fa-check mr-1"></i> Selesai</a>
         </div>
     </div>
-
-    <div class="dr-toolbar">
-        <div class="dr-filters" id="drJenisChips">
-            <button type="button" class="cp-chip active" data-jenis="">Semua</button>
-            @foreach($jenisOptions as $j)
-                <button type="button" class="cp-chip" data-jenis="{{ $j }}"><i class="fas js-jenis-icon" data-jenis-icon="{{ $j }}"></i> {{ $j }}</button>
-            @endforeach
-        </div>
-        <input type="search" class="form-control form-control-sm dr-search" id="drSearch" placeholder="Cari judul atau #nomor…">
-    </div>
-
     @if($isMarketing)
-        {{-- workload of the designers: who is full, whose deadlines pile up, what nobody took yet --}}
-        <details class="dr-cap" id="drCapacity">
-            <summary><span class="dr-cap-title"><i class="fas fa-users mr-1"></i>Beban kerja designer</span><span class="dr-cap-sum" id="drCapSum"></span></summary>
-            <div class="dr-cap-body" id="drCapBody"></div>
-        </details>
+        <div class="card dr-cap" id="drCapacity"><div class="card-body" id="drCapBody"></div></div>
     @endif
 
     <div id="drContent"></div>
     <div class="text-center mt-3"><button type="button" class="btn btn-light" id="drMore" style="display:none">Muat lagi</button></div>
 </div>
 
-{{-- Detail: workflow + info on the left, riwayat on the right (like a Content Plan item) --}}
-<div class="modal fade wf-modal" id="drDetailModal" tabindex="-1" role="dialog" aria-hidden="true">
+{{-- Detail: next step + info on the left, riwayat on the right (like a Content Plan item) --}}
+<div class="modal fade wf-modal pk-modal" id="drDetailModal" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="drDetailTitle">
     <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <div class="modal-header align-items-center">
                 <div class="d-flex align-items-center" style="gap:10px;min-width:0">
-                    <span id="drDetailIcon"></span>
                     <h5 class="modal-title mb-0 text-truncate" id="drDetailTitle">Request</h5>
                     <span id="drDetailStatus"></span>
                 </div>
@@ -194,8 +163,8 @@
                     <div class="col-lg-8" id="drDetailMain"></div>
                     <div class="col-lg-4">
                         <div class="wf-side">
-                            <div class="wf-side-title"><i class="fas fa-history"></i> Riwayat
-                                <button type="button" class="btn btn-sm btn-light ml-auto js-action" data-action="comment" id="drCommentBtn" style="display:none"><i class="far fa-comment mr-1"></i> Komentar</button>
+                            <div class="wf-side-title">Riwayat
+                                <button type="button" class="btn btn-sm btn-outline-secondary ml-auto js-action" data-action="comment" id="drCommentBtn" style="display:none">Komentar</button>
                             </div>
                             <div id="drTimeline"></div>
                         </div>
@@ -203,8 +172,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-light text-danger mr-auto js-action" data-action="cancel" id="drCancelBtn" style="display:none"><i class="fas fa-times mr-1"></i> Batalkan request</button>
-                <button type="button" class="btn btn-light" id="drEditBtn" style="display:none"><i class="fas fa-edit mr-1"></i> Edit</button>
+                <button type="button" class="btn btn-light text-danger mr-auto js-action" data-action="cancel" id="drCancelBtn" style="display:none">Batalkan request</button>
+                <button type="button" class="btn btn-light" id="drEditBtn" style="display:none">Edit</button>
                 <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
             </div>
         </div>
@@ -212,7 +181,7 @@
 </div>
 
 {{-- Buat / edit --}}
-<div class="modal fade wf-modal" id="drFormModal" tabindex="-1" role="dialog" aria-hidden="true" data-backdrop="static">
+<div class="modal fade wf-modal pk-modal" id="drFormModal" tabindex="-1" role="dialog" aria-hidden="true" aria-labelledby="drFormTitle" data-backdrop="static">
     <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
         <div class="modal-content">
             <form id="drForm" novalidate>
@@ -235,7 +204,7 @@
                             @endforeach
                         </div>
                         <div class="dr-form-hint" id="drfSosmedHint" style="display:none">
-                            <i class="fas fa-info-circle mr-1"></i>Desain <strong>konten sosmed</strong> dibuat dari <a href="{{ url('/marketing/content-plan') }}">Content Plan</a>: buat jadwal kontennya lalu pilih <strong>Butuh designer</strong>; job otomatis masuk ke sini.
+                            Desain untuk <strong>konten sosmed</strong> dibuat dari <a href="{{ url('/marketing/content-plan') }}">Content Plan</a>: pilih <strong>Butuh designer</strong> di jadwal kontennya.
                         </div>
                     </div>
                     <div class="form-group">
@@ -249,7 +218,7 @@
                         </div>
                         @if($isMarketing)
                             <div class="form-group col-sm-6" id="drfDesignerGroup">
-                                <label for="drf_designer">Designer <span class="text-muted font-weight-normal text-lowercase">(opsional)</span></label>
+                                <label for="drf_designer">Designer <span class="dr-opt">(opsional)</span></label>
                                 <select class="form-control" id="drf_designer" name="designer_id">
                                     <option value="">Biarkan designer mengambil sendiri</option>
                                     @foreach($designers as $u)
@@ -265,7 +234,7 @@
                     </div>
 
                     <div id="drfSpec">
-                        <div class="dr-form-group-title">Spesifikasi <span class="text-muted font-weight-normal text-lowercase" style="letter-spacing:0">(opsional)</span></div>
+                        <div class="dr-form-group-title">Spesifikasi <span class="dr-opt">(opsional)</span></div>
                         <div class="form-row">
                             <div class="form-group col-sm-4">
                                 <label for="drf_ukuran">Ukuran</label>
@@ -286,7 +255,7 @@
                         </div>
                     </div>
 
-                    <div class="dr-form-group-title">Referensi <span class="text-muted font-weight-normal text-lowercase" style="letter-spacing:0">(opsional)</span></div>
+                    <div class="dr-form-group-title">Referensi <span class="dr-opt">(opsional)</span></div>
                     <label class="cp-drop cp-drop-compact d-block mb-0" for="drf_referensi" tabindex="0">
                         <i class="fas fa-paperclip mr-1"></i> Pilih gambar / PDF contoh <span class="d-block small mt-1">Maks. 10 file, masing-masing 10 MB</span>
                     </label>
@@ -324,187 +293,144 @@ $(function () {
     var BASE = @json(url('/design-request'));
     var CP_URL = @json(url('/marketing/content-plan'));
 
-    var scope = IS_MARKETING ? 'aktif' : 'saya';
-    var jenis = '', page = 1, searchTimer = null, current = null, items = [];
+    var scope = $('#drTabs .pk-tab.active').data('scope');
+    var jenis = '', page = 1, searchTimer = null, current = null;
+    var BRAND_META = {};
+    (@json($brands) || []).forEach(function (b) { BRAND_META[b.value] = b; });
 
-    // each kind of job has its own icon + colour (card tint), like a clinic colour on Content Plan cards
-    var JENIS = {
-        'Konten Sosmed': { icon: 'fa-hashtag', color: '#7048e8' },
-        'Kemasan': { icon: 'fa-box-open', color: '#e8590c' },
-        'Cetak': { icon: 'fa-print', color: '#0ca678' },
-        'Lainnya': { icon: 'fa-shapes', color: '#868e96' }
-    };
-    function jenisInfo(j) { return JENIS[j] || JENIS.Lainnya; }
-    $('.js-jenis-icon').each(function () { $(this).addClass(jenisInfo($(this).data('jenis-icon')).icon); });
-
-    function isDark() { return document.documentElement.classList.contains('theme-dark'); }
-    function rgba(hex, a) {
-        var n = parseInt(hex.slice(1), 16);
-        return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
-    }
-    function jenisIcon(j, extra) {
-        var info = jenisInfo(j);
-        return '<span class="dr-jenis-ico ' + (extra || '') + '" style="--jenis:' + info.color + '" title="' + esc(j) + '"><i class="fas ' + info.icon + '"></i></span>';
-    }
+    var JENIS_ICON = { 'Konten Sosmed': 'fa-hashtag', 'Kemasan': 'fa-box-open', 'Cetak': 'fa-print', 'Lainnya': 'fa-shapes' };
+    function jenisIcon(j) { return JENIS_ICON[j] || JENIS_ICON.Lainnya; }
+    $('.js-jenis-icon').each(function () { $(this).addClass(jenisIcon($(this).data('jenis-icon'))); });
 
     var COLUMNS = [
         { status: 'Baru', hint: 'Belum mulai dikerjakan' },
         { status: 'Dikerjakan', hint: 'Sedang dikerjakan designer' },
         { status: 'Revisi', hint: 'Ada revisi masuk' },
-        { status: 'Review', hint: 'Hasil sudah dikirim, menunggu keputusan' }
+        { status: 'Review', hint: 'Hasil sudah dikirim, menunggu keputusan di grup WA' }
     ];
+    var ACTIVE = COLUMNS.map(function (c) { return c.status; });
 
     // =================================================================== CARD
-    var CARD_ACTIONS = {
-        take: { icon: 'fas fa-play', cls: 'is-primary' },
-        submit_review: { icon: 'fas fa-check', cls: 'is-success' },
-        approve: { icon: 'fas fa-check', cls: 'is-success' },
-        revise: { icon: 'fas fa-undo', cls: 'is-warning' }
-    };
-    function wait(icon, text, title) {
-        return '<div class="cp-item-actions"><span class="cp-act is-wait"' + (title ? ' title="' + esc(title) + '"' : '') + '><i class="' + icon + '"></i> ' + esc(text) + '</span></div>';
+    // "M. Alfandi Nurcahyono, Amd. Kom" → "M. Alfandi" (the full name is in the tooltip)
+    function shortName(name) { return String(name || '').split(',')[0].trim().split(/\s+/).slice(0, 2).join(' '); }
+
+    // Header of the card: when it is due, or when it was finished
+    function dueText(it) {
+        if (it.status === 'Selesai') return it.completed_at ? W.date(it.completed_at, { weekday: false, year: false, short: true }) : ''; // the pill says Selesai
+        if (!it.deadline) return 'Tanpa deadline';
+        var days = moment(it.deadline, 'YYYY-MM-DD').diff(moment().startOf('day'), 'days');
+        var open = ACTIVE.indexOf(it.status) !== -1;
+        return 'Deadline ' + (open && days === 0 ? 'hari ini' : (open && days === 1 ? 'besok' : W.date(it.deadline, { weekday: false, year: false, short: true })));
     }
 
-    // The card shows the one next step (or who it is waiting for); everything else is in the detail
-    function cardActions(it) {
-        var active = ['Baru', 'Dikerjakan', 'Review', 'Revisi'].indexOf(it.status) !== -1;
-        if (!active) return '';
-        if (it.waiting_brief) return wait('fas fa-hourglass-half', 'Menunggu brief konten', 'Job bisa diambil setelah content creator mengisi brief');
-        if (it.waiting_pic) return wait('fas fa-hourglass-half', 'Menunggu PIC konten', 'Job bisa diambil setelah PIC konten ditentukan di Content Plan');
-        if (it.is_content_job && it.status === 'Review') return wait('fab fa-whatsapp', 'Approval di grup WA', 'Approval / revisi dicatat content creator di Content Plan');
-
-        var otherDesigner = it.designer_id && String(it.designer_id) !== String(ME);
-        if (otherDesigner && it.status === 'Baru') return wait('fas fa-hourglass-half', 'Menunggu ' + it.designer + ' mulai');
-        if (otherDesigner && (it.status === 'Dikerjakan' || it.status === 'Revisi')) {
-            return wait('fas fa-pen-nib', (it.status === 'Revisi' ? 'Direvisi ' : 'Dikerjakan ') + it.designer);
-        }
-
-        var list = (it.actions || []).filter(function (a) {
-            return CARD_ACTIONS[a.action] && !(a.action === 'revise' && it.status !== 'Review');
-        });
-        if (list.length) {
-            return '<div class="cp-item-actions">' + list.map(function (a) {
-                var c = CARD_ACTIONS[a.action];
-                return '<button type="button" class="cp-act js-card-action ' + c.cls + '" data-action="' + a.action + '">'
-                    + '<i class="' + c.icon + '"></i> ' + esc(a.label) + '</button>';
-            }).join('') + '</div>';
-        }
-        // requester without workflow buttons: show where the job is
-        if (it.status === 'Baru') return wait('fas fa-hourglass-half', 'Menunggu diambil designer');
-        if (it.status === 'Review') return wait('fab fa-whatsapp', 'Menunggu approval Marketing');
-        return wait('fas fa-pen-nib', (it.status === 'Revisi' ? 'Direvisi ' : 'Dikerjakan ') + (it.designer || 'designer'));
+    // Under the title: what is wrong (red), then what it waits for. The column already tells the status.
+    function notesHtml(it) {
+        if (ACTIVE.indexOf(it.status) === -1) return '';
+        var waits = it.waiting_brief ? 'Menunggu brief konten' : (it.waiting_pic ? 'Menunggu PIC konten' : '');
+        var dl = W.deadline(it.deadline), alert = [];
+        if (dl.state === 'late') alert.push(dl.text);
+        if (it.urgency && !waits) alert.push('belum diambil');
+        alert = alert.join(', ');
+        return (alert ? '<div class="cp-item-note is-alert">' + esc(alert.charAt(0).toUpperCase() + alert.slice(1)) + '</div>' : '')
+            + (waits ? '<div class="cp-item-note">' + waits + '</div>' : '')
+            + (it.revisi_count ? '<div class="cp-item-note">' + it.revisi_count + ' kali revisi</div>' : '');
     }
 
-    function dueHtml(it) {
-        if (it.status === 'Selesai') return '<span class="dr-due"><i class="fas fa-check mr-1"></i>' + (it.completed_at ? W.date(it.completed_at) : 'Selesai') + '</span>';
-        if (it.status === 'Dibatalkan') return '<span class="dr-due">Dibatalkan</span>';
-        if (!it.deadline) return '<span class="dr-due">Tanpa deadline</span>';
-        var dl = W.deadline(it.deadline);
-        var text = dl.state === 'late' || dl.state === 'soon' ? dl.text : W.date(it.deadline, { weekday: false });
-        return '<span class="dr-due ' + (dl.state === 'late' ? 'is-late' : (dl.state === 'soon' ? 'is-soon' : '')) + '" title="Deadline ' + esc(W.date(it.deadline, { year: true })) + '">'
-            + (dl.state === 'late' ? '<i class="fas fa-exclamation-triangle mr-1"></i>' : '<i class="far fa-clock mr-1"></i>') + esc(text) + '</span>';
-    }
-
-    // Card, top to bottom: jenis + status / title / tags (sumber, revisi, file) / designer + deadline / next step
+    // The same card as Content Plan: klinik + deadline (+ status) / title, jenis, notes / designer + number.
+    // No buttons: a click opens the job with its next step.
     function card(it, withPill) {
-        var info = jenisInfo(it.jenis);
-        var tags = '';
-        var urgent = { tomorrow: 'Deadline besok, belum diambil', today: 'Deadline hari ini, belum diambil', late: 'Lewat deadline, belum diambil' }[it.urgency];
-        if (urgent) tags += '<span class="cp-tag dr-tag-urgent"><i class="fas fa-exclamation-triangle"></i>' + urgent + '</span>';
-        if (it.content_plan_id) tags += '<span class="cp-tag" title="' + esc(it.source || '') + '"><i class="far fa-calendar"></i>Content Plan</span>';
-        else if (it.rnd_produk_id) tags += '<span class="cp-tag" title="' + esc(it.source || '') + '"><i class="fas fa-flask"></i>Produk R&amp;D</span>';
-        if (it.revisi_count) tags += '<span class="cp-tag cp-tag-rev" title="Jumlah revisi yang dicatat"><i class="fas fa-undo"></i>' + it.revisi_count + '× revisi</span>';
-        if (it.hasil_count) tags += '<span class="cp-tag"><i class="fas fa-layer-group"></i>' + it.hasil_count + ' file</span>';
-        if (it.requester && (scope !== 'saya')) tags += '<span class="cp-tag" title="Peminta"><i class="far fa-user"></i>' + esc(it.requester) + '</span>';
-
-        var who = it.designer
-            ? '<span class="dr-who" title="Designer"><i class="fas fa-pen-nib"></i><span>' + esc(it.designer) + '</span></span>'
-            : '<span class="dr-who is-empty"><span>Belum ada designer</span></span>';
-        var style = ' style="--jenis:' + info.color + ';--jenis-bg:' + rgba(info.color, isDark() ? .14 : .06) + ';--jenis-line:' + rgba(info.color, .3) + '"';
-        return '<div class="dr-item js-open' + (urgent ? ' is-urgent' : '') + '" tabindex="0" role="button" data-id="' + it.id + '"' + style + '>'
-            + '<div class="dr-item-top">' + jenisIcon(it.jenis) + '<span class="dr-item-jenis">' + esc(it.jenis) + '</span>'
-            + (withPill ? W.pill('design', it.status) : '') + '</div>'
-            + '<div class="dr-item-title">' + esc(it.judul) + ' <small>#' + it.id + '</small></div>'
-            + (tags ? '<div class="dr-item-tags">' + tags + '</div>' : '')
-            + '<div class="dr-item-foot">' + who + dueHtml(it) + '</div>'
-            + cardActions(it)
-            + '</div>';
+        var brands = it.brand || [], color = brands.length ? (BRAND_META[brands[0]] || {}).color : null;
+        var from = it.requester && scope !== 'saya' ? ' dari ' + shortName(it.requester) : '';
+        var info = ['#' + it.id + ' ' + it.judul, it.source,
+            it.requester ? 'Peminta: ' + it.requester : '', 'Designer: ' + (it.designer || 'belum ada'),
+            it.deadline ? 'Deadline ' + W.date(it.deadline) : ''].filter(Boolean).join('\n');
+        return '<div class="cp-item js-open' + (it.status === 'Dibatalkan' ? ' is-cancelled' : '') + '" tabindex="0" role="button" data-id="' + it.id + '" title="' + esc(info) + '"' + (color ? ' style="--brand:' + color + '"' : '') + '>'
+            + '<div class="cp-item-top">'
+            + (brands.length ? '<span class="cp-logos">' + brands.map(function (b) { return W.brandLogo(BRAND_META[b], b); }).join('') + '</span>' : '<i class="fas ' + jenisIcon(it.jenis) + ' dr-jenis-ico" aria-hidden="true"></i>')
+            + '<span class="cp-item-time">' + esc(dueText(it)) + '</span>' + (withPill ? W.pill('design', it.status) : '') + '</div>'
+            + '<div class="cp-item-body"><div class="cp-item-title">' + esc(it.judul.replace(/^Desain konten - /, '')) + '</div>'
+            + '<div class="cp-item-meta">' + esc(it.jenis + from) + '</div>' + notesHtml(it)
+            + '<div class="cp-item-foot"><span class="pic">' + (it.designer ? '<i class="fas fa-user" aria-hidden="true"></i>' + esc(shortName(it.designer)) : 'Belum ada designer') + '</span>'
+            + '<span class="extra">' + (it.hasil_count ? it.hasil_count + ' file, ' : '') + '#' + it.id + '</span></div></div></div>';
     }
 
-    var lastKey = null;
+    var FIRST = @json($firstList); // the opening tab without filters, came along with the page
+    var lastKey = null, asked = 0;
     function load(reset, silent) {
         if (reset) page = 1;
-        var params = { scope: scope, jenis: jenis, q: $.trim($('#drSearch').val()), page: page, include_done: scope === 'saya' ? 0 : undefined };
-        $.getJSON(BASE + '/list', $.extend({ with_extra: 1 }, params))
+        var params = { scope: scope, jenis: jenis, q: $.trim($('#drSearch').val()), page: page };
+        var mine = ++asked;
+        var ready = FIRST && FIRST.scope === scope && !jenis && !params.q && page === 1 ? $.Deferred().resolve(FIRST.resp) : null;
+        FIRST = null; // only for opening the page
+        if (!silent && !ready) $('#drContent').addClass('is-loading');
+        (ready || $.getJSON(BASE + '/list', $.extend({ with_extra: 1 }, params)))
             .done(function (r) {
+                if (mine !== asked) return; // another tab or filter was chosen meanwhile
                 renderSummary(r.summary);
                 renderCapacity(r.capacity);
-                // the 10-second refresh only redraws when something changed
+                // the refresh in between only redraws when something changed
                 var key = JSON.stringify([params, r]);
                 if (silent && key === lastKey) return;
                 lastKey = key;
                 var rows = r.data || [];
-                items = page === 1 ? rows : items.concat(rows);
                 if (scope === 'aktif') {
                     $('#drContent').html('<div class="dr-board">' + COLUMNS.map(function (c) {
                         var col = rows.filter(function (i) { return i.status === c.status; });
-                        return '<div class="dr-col"><div class="dr-col-head">' + W.pill('design', c.status) + '<span class="dr-col-count">' + col.length + '</span></div>'
-                            + '<div class="dr-col-hint">' + esc(c.hint) + '</div>'
-                            + '<div class="dr-col-list">' + (col.length ? col.map(function (i) { return card(i, false); }).join('') : '<div class="dr-col-empty">Kosong</div>') + '</div></div>';
+                        return '<div class="cp-day"><div class="cp-day-head" title="' + esc(c.hint) + '"><div class="cp-day-date"><strong>' + c.status + '</strong></div><span class="cp-day-stat">' + col.length + '</span></div>'
+                            + '<div class="cp-day-list">' + (col.map(function (i) { return card(i, false); }).join('') || '<div class="cp-day-empty">Kosong</div>') + '</div></div>';
                     }).join('') + '</div>');
                 } else {
                     var html = rows.map(function (i) { return card(i, true); }).join('');
-                    if (page === 1) $('#drContent').html('<div class="dr-list" id="drList">' + (html || '<div class="wf-empty" style="grid-column:1/-1">' + emptyText() + '</div>') + '</div>');
-                    else $('#drList').append(html);
+                    if (page > 1) $('#drList').append(html);
+                    else $('#drContent').html(html ? '<div class="dr-list" id="drList">' + html + '</div>' : '<div class="wf-empty">' + emptyText() + '</div>');
                 }
                 $('#drMore').toggle(!!r.has_more);
-            });
+            })
+            .fail(function (xhr) {
+                if (mine !== asked || silent) return;
+                if (page > 1) page--;
+                Swal.fire('Gagal memuat', W.errorMessage(xhr, 'Periksa koneksi lalu coba lagi.'), 'error');
+            })
+            .always(function () { if (mine === asked) $('#drContent').removeClass('is-loading'); });
     }
 
-    // ---- designer workload
-    var LEVEL_LABEL = { ringan: 'Ringan', sedang: 'Sedang', padat: 'Padat' };
+    // ---- designer workload: one line in the filter card, per day in the card below it
     function renderCapacity(c) {
         if (!IS_MARKETING || !c) return;
         var people = (c.designers || []).filter(function (d) { return d.active > 0; });
         var idle = (c.designers || []).filter(function (d) { return !d.active; });
-        $('#drCapSum').html(people.map(function (d) {
-            return '<span class="dr-cap-pill ' + d.level + '" title="' + esc(LEVEL_LABEL[d.level]) + '">' + esc(d.name.split(' ')[0]) + ' · ' + d.active + ' job</span>';
-        }).join('') + (c.queue.count ? '<span class="dr-cap-pill queue">Antrian · ' + c.queue.count + ' job</span>' : '')
-            + (!people.length && !c.queue.count ? '<span class="dr-cap-pill">Tidak ada job aktif</span>' : ''));
+        $('#drCapBtn').toggle(people.length > 0);
+        if (!people.length) toggleCapacity(false);
+        $('#drCapSum').html(people.slice(0, 2).map(function (d) {
+            return '<b>' + esc(shortName(d.name)) + '</b> ' + d.active + ' job' + (d.late ? ', <span class="late">' + d.late + ' terlambat</span>' : '');
+        }).join('; ') + (people.length > 2 ? '; ' + (people.length - 2) + ' lainnya' : ''));
 
-        var head = '<div class="dr-cap-dayhead">' + c.days.map(function (d) {
-            var m = moment(d);
-            return '<span>' + (m.isSame(moment(), 'day') ? 'Hari ini' : W.HARI[m.day()].slice(0, 2) + ' ' + m.date()) + '</span>';
-        }).join('') + '</div>';
-        var row = function (d) {
-            var s = d.by_status;
+        $('#drCapBody').html(people.map(function (d) {
             var parts = [];
-            ['Baru', 'Dikerjakan', 'Revisi', 'Review'].forEach(function (k) { if (s[k]) parts.push(s[k] + ' ' + k.toLowerCase()); });
-            var days = d.per_day.map(function (day) {
-                var m = moment(day.date);
-                var cls = day.count >= 2 ? 'd2' : (day.count === 1 ? 'd1' : '');
-                return '<span class="dr-cap-day ' + cls + (m.day() === 0 || m.day() === 6 ? ' is-weekend' : '') + '" title="' + esc(W.date(day.date)) + ': '
-                    + (day.count ? day.count + ' deadline · ' + day.jobs.join(', ') : 'tidak ada deadline') + '">' + (day.count || '') + '</span>';
-            }).join('');
-            return '<div class="dr-cap-row"><div><div class="dr-cap-name">' + esc(d.name) + ' <span class="dr-cap-pill ' + d.level + '">' + LEVEL_LABEL[d.level] + '</span></div>'
-                + '<div class="dr-cap-meta">' + d.active + ' job aktif' + (parts.length ? ' (' + parts.join(', ') + ')' : '')
-                + (d.due_week ? ' · ' + d.due_week + ' deadline minggu ini' : '')
-                + (d.late ? ' · <span class="late">' + d.late + ' terlambat</span>' : '')
-                + (d.clashes ? ' · <span class="late">' + d.clashes + ' hari deadline bertumpuk</span>' : '') + '</div></div>'
-                + '<div>' + head + '<div class="dr-cap-days">' + days + '</div></div></div>';
-        };
-        $('#drCapBody').html(people.map(row).join('')
-            + (c.queue.count ? '<div class="dr-cap-row"><div><div class="dr-cap-name">Antrian (belum ada designer)</div><div class="dr-cap-meta">' + c.queue.count + ' job menunggu diambil</div></div>'
-                + '<div class="dr-cap-meta">' + c.queue.jobs.map(function (j) { return esc(j.judul) + (j.deadline ? ' (deadline ' + esc(W.date(j.deadline, { weekday: false })) + ')' : ''); }).join(' · ') + '</div></div>' : '')
-            + (idle.length ? '<div class="dr-cap-note">Tanpa job aktif: ' + idle.map(function (d) { return esc(d.name); }).join(', ') + '.</div>' : '')
-            + '<div class="dr-cap-note">Kotak per hari = jumlah deadline: biru 1 job, merah 2 job atau lebih (bertumpuk). Beban: ringan &lt; ' + c.levels.sedang
-            + ' job aktif, sedang ' + c.levels.sedang + '–' + (c.levels.padat - 1) + ', padat ≥ ' + c.levels.padat + '.</div>');
+            ACTIVE.forEach(function (k) { if (d.by_status[k]) parts.push(d.by_status[k] + ' ' + k.toLowerCase()); });
+            return '<div class="dr-cap-row"><div><div class="dr-cap-name">' + esc(d.name) + '</div>'
+                + '<div class="dr-cap-meta">' + d.active + ' job: ' + parts.join(', ') + '</div>'
+                + (d.late ? '<div class="dr-cap-meta"><span class="late">' + d.late + ' terlambat</span></div>' : '') + '</div>'
+                + '<div class="dr-cap-days">' + d.per_day.map(function (day, i) {
+                    var m = moment(day.date);
+                    return '<span class="' + (i && (m.day() === 0 || m.day() === 6) ? 'is-off' : '') + '" title="' + esc(W.date(day.date) + ': ' + (day.count ? day.count + ' deadline (' + day.jobs.join(', ') + ')' : 'tidak ada deadline')) + '">'
+                        + (i ? W.HARI[m.day()].slice(0, 3) + ' ' + m.date() : 'Hari ini') + '<b class="' + (day.count > 1 ? 'd2' : (day.count ? 'd1' : '')) + '">' + (day.count || '') + '</b></span>';
+                }).join('') + '</div></div>';
+        }).join('')
+            + '<div class="dr-cap-note">Angka di kotak = jumlah deadline hari itu, merah kalau 2 atau lebih.'
+            + (idle.length ? ' Tanpa job aktif: ' + idle.map(function (d) { return esc(shortName(d.name)); }).join(', ') + '.' : '') + '</div>');
     }
+    function toggleCapacity(on) {
+        $('#drCapacity').toggle(on);
+        $('#drCapBtn').attr('aria-expanded', on ? 'true' : 'false').find('.fas').toggleClass('fa-chevron-down', !on).toggleClass('fa-chevron-up', on);
+    }
+    $('#drCapBtn').on('click', function () { toggleCapacity(!$('#drCapacity').is(':visible')); });
 
     function emptyText() {
+        if ($.trim($('#drSearch').val()) || jenis) return 'Tidak ada request yang cocok.';
         if (scope === 'tugas') return 'Belum ada pekerjaan yang ditugaskan ke Anda.';
-        if (scope === 'saya') return 'Anda belum punya request aktif. Klik <strong>Request Baru</strong> untuk meminta desain.';
-        return 'Tidak ada data.';
+        if (scope === 'saya') return 'Belum ada request aktif dari Anda. Klik <strong>Request Baru</strong> untuk meminta desain.';
+        return 'Belum ada request yang selesai.';
     }
 
     function renderSummary(s) {
@@ -515,36 +441,26 @@ $(function () {
         });
     }
 
-    $('#drTabs').on('click', '.nav-link', function (e) {
-        e.preventDefault();
-        $('#drTabs .nav-link').removeClass('active');
-        $(this).addClass('active');
-        scope = $(this).data('scope');
+    function pickTab($tab) {
+        $('#drTabs .pk-tab').removeClass('active').attr('aria-selected', 'false');
+        scope = $tab.addClass('active').attr('aria-selected', 'true').data('scope');
+    }
+    $('#drTabs').on('click', '.pk-tab', function () {
+        pickTab($(this));
+        // a refresh stays on the same tab
+        window.history.replaceState(null, '', window.location.pathname + ($(this).is(':first-child') ? '' : '?tab=' + scope));
         load(true);
     });
-    $('#drJenisChips').on('click', '.cp-chip', function () {
-        $('#drJenisChips .cp-chip').removeClass('active');
-        $(this).addClass('active');
-        jenis = $(this).data('jenis');
-        load(true);
-    });
+    $('#drJenis').on('change', function () { jenis = this.value; load(true); });
     $('#drSearch').on('input', function () { clearTimeout(searchTimer); searchTimer = setTimeout(function () { load(true); }, 350); });
     $('#drMore').on('click', function () { page++; load(false); });
     $(document).on('click keydown', '.js-open', function (e) {
         if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
-        if ($(e.target).closest('.js-card-action').length) return;
         e.preventDefault();
         openDetail($(this).data('id'));
     });
-    $(document).on('click', '.js-card-action', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        var id = $(this).closest('.dr-item').data('id');
-        var it = items.filter(function (x) { return String(x.id) === String(id); })[0];
-        if (it) runAction(it, $(this).data('action'));
-    });
 
-    // =================================================================== WORKFLOW ACTIONS (card + detail)
+    // =================================================================== WORKFLOW ACTIONS (buttons in the detail)
     function runAction(job, action, onDone) {
         var a = (job.actions || []).filter(function (x) { return x.action === action; })[0];
         if (!a) return;
@@ -664,11 +580,11 @@ $(function () {
     }
 
     function versionRow(f, i, canDelete) {
-        return '<div class="dr-version' + (i === 0 ? ' is-latest' : '') + '">'
+        return '<div class="dr-version">'
             + '<a class="thumb" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.is_image ? '<img src="' + esc(f.url) + '" alt="">' : '<i class="fas ' + fileIcon(f) + '"></i>') + '</a>'
             + '<div style="min-width:0;flex:1">'
-            + '<div class="d-flex justify-content-between flex-wrap" style="gap:6px"><strong>v' + f.version + (i === 0 ? ' · terbaru' : '') + '</strong>'
-            + '<span class="wf-meta">' + esc(f.user || '') + ' · ' + W.date(f.at, { time: true }) + '</span></div>'
+            + '<div class="d-flex justify-content-between flex-wrap" style="gap:6px"><strong>Versi ' + f.version + (i === 0 ? ' (terbaru)' : '') + '</strong>'
+            + '<span class="wf-meta">' + esc(f.user || '') + ', ' + W.date(f.at, { time: true }) + '</span></div>'
             + '<div class="small text-truncate"><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.is_link ? '<i class="fas fa-external-link-alt mr-1"></i>' : '<i class="fas fa-download mr-1"></i>') + esc(f.name) + '</a></div>'
             + (f.notes ? '<div class="wf-meta" style="white-space:pre-wrap">' + esc(f.notes) + '</div>' : '')
             + '</div>'
@@ -684,7 +600,7 @@ $(function () {
                 + (d.brief ? esc(d.brief) : '<span class="wf-muted">Tidak ada brief.</span>') + '</div></div>';
         }
         var hasText = cb.headline || cb.sub_headline || cb.isi;
-        return '<div class="dr-section"><div class="dr-section-title">Brief konten <span class="wf-muted small">· dari Content Plan, selalu versi terbaru</span></div>'
+        return '<div class="dr-section"><div class="dr-section-title">Brief konten <small>dari Content Plan, selalu versi terbaru</small></div>'
             + '<div class="dr-brief">'
             + (cb.headline ? '<div class="font-weight-bold">' + esc(cb.headline) + '</div>' : '')
             + (cb.sub_headline ? '<div class="mb-1">' + esc(cb.sub_headline) + '</div>' : '')
@@ -692,7 +608,7 @@ $(function () {
             + (!hasText ? '<span class="wf-muted">Brief konten belum diisi oleh content creator.</span>' : '')
             + '</div>'
             + ((cb.platform || []).length || (cb.jenis_konten || []).length || cb.tanggal_publish
-                ? '<div class="wf-meta mt-1">' + esc((cb.platform || []).concat(cb.jenis_konten || []).join(' · ')) + (cb.tanggal_publish ? ' · tayang ' + W.date(cb.tanggal_publish, { time: true }) : '') + '</div>' : '')
+                ? '<div class="wf-meta mt-1">' + esc((cb.platform || []).concat(cb.jenis_konten || []).join(', ')) + (cb.tanggal_publish ? ', tayang ' + W.date(cb.tanggal_publish, { time: true }) : '') + '</div>' : '')
             + ((cb.images || []).length ? '<div class="dr-files mt-2">' + cb.images.map(function (src) {
                 return '<div class="dr-file"><a href="' + esc(src) + '" target="_blank" rel="noopener"><div class="thumb"><img src="' + esc(src) + '" alt=""></div></a></div>';
             }).join('') + '</div>' : '')
@@ -701,12 +617,11 @@ $(function () {
             + (d.brief ? '<div class="dr-section"><div class="dr-section-title">Catatan</div><div class="dr-brief">' + esc(d.brief) + '</div></div>' : '');
     }
 
-    function fact(label, value) { return '<div class="dr-fact"><dt>' + label + '</dt><dd>' + value + '</dd></div>'; }
+    function fact(label, value) { return '<div><dt>' + label + '</dt><dd>' + value + '</dd></div>'; }
 
     function renderDetail(d) {
         current = d;
         var contentJob = !!d.is_content_job;
-        $('#drDetailIcon').html(jenisIcon(d.jenis, 'dr-head-ico'));
         $('#drDetailTitle').text(d.judul).attr('title', '#' + d.id + ' ' + d.judul);
         $('#drDetailStatus').html(W.pill('design', d.status));
         $('#drEditBtn').toggle(!!d.can.edit);
@@ -722,11 +637,11 @@ $(function () {
         // old "Konten Sosmed" request made here directly: turn it into a scheduled content
         if (d.jenis === 'Konten Sosmed' && !d.content_plan_id && d.can.is_marketing && d.status !== 'Dibatalkan') {
             buttons += '<a class="btn btn-sm btn-outline-primary" href="' + CP_URL + '?from_design=' + d.id + '" target="_blank" rel="noopener">'
-                + '<i class="far fa-calendar-plus mr-1"></i>Jadikan Content Plan</a>';
+                + 'Jadikan Content Plan</a>';
         }
         var hint = (contentJob ? CONTENT_HINT : STATUS_HINT)[d.status] || '';
         var html = '<div class="cp-workflow">' + steps(d.status)
-            + '<div class="dr-wf-hint"><i class="fas fa-info-circle mr-1"></i>' + esc(hint) + '</div>'
+            + '<div class="dr-wf-hint">' + esc(hint) + '</div>'
             + (buttons ? '<div class="dr-wf-actions">' + buttons + '</div>' : '')
             + '</div>';
 
@@ -736,10 +651,11 @@ $(function () {
         if (d.content_plan_id) source = '<a href="' + CP_URL + '?open=' + d.content_plan_id + '" target="_blank" rel="noopener">' + esc(d.source || 'Content Plan') + ' <i class="fas fa-external-link-alt small"></i></a>';
         else if (d.source) source = esc(d.source);
         html += '<div class="dr-section"><dl class="dr-facts mb-0">'
+            + fact('Deadline', d.deadline ? W.date(d.deadline, { year: true }) + (open && dl.state ? '<small class="' + (dl.state === 'late' ? 'wf-late' : '') + '">' + esc(dl.text) + '</small>' : '') : 'Tanpa deadline')
+            + fact('Designer', esc(d.designer || 'Belum ada'))
+            + fact('Peminta', esc(d.requester || '-') + '<small>' + W.date(d.created_at) + '</small>')
             + fact('Jenis', esc(d.jenis))
-            + fact('Deadline', d.deadline ? '<span class="' + (open && dl.state === 'late' ? 'wf-late' : '') + '">' + W.date(d.deadline, { year: true }) + (open ? ' · ' + esc(dl.text) : '') + '</span>' : '<span class="wf-muted">Tanpa deadline</span>')
-            + fact('Designer', d.designer ? esc(d.designer) : '<span class="wf-muted">Belum ada</span>')
-            + fact('Peminta', esc(d.requester || '-') + ' <span class="wf-muted small">· ' + W.date(d.created_at) + '</span>')
+            + ((d.brand || []).length ? fact('Klinik', d.brand.map(function (b) { return W.brandLogo(BRAND_META[b], b) + ' ' + esc((BRAND_META[b] || {}).label || b); }).join('<br>')) : '')
             + (source ? fact('Terkait', source) : '')
             + '</dl></div>';
 
@@ -756,13 +672,12 @@ $(function () {
                 + d.referensi.map(function (f) { return fileTile(f, false); }).join('') + '</div></div>';
         }
 
-        // results go to the WA group; final files (print / packaging for the vendor) may be kept here
+        // results go to the WA group (said in the hint above); final files (print / packaging for the vendor) may be kept here
         var hasil = d.hasil || [];
-        html += '<div class="dr-section"><div class="dr-section-title">Hasil desain</div>'
-            + '<div class="dr-wa-note"><i class="fab fa-whatsapp"></i><span>Hasil &amp; revisi dikirim lewat grup WA tim.'
-            + (!contentJob ? ' File final (mis. untuk vendor cetak) boleh disimpan di sini.' : '') + '</span></div>'
-            + (hasil.length ? '<div class="mt-2">' + hasil.map(function (f, i) { return versionRow(f, i, d.can.upload); }).join('') + '</div>' : '')
-            + (d.can.upload ? '<details class="dr-upload mt-2"><summary><i class="fas fa-upload mr-1"></i> Simpan file final</summary><form id="drUploadForm" class="mt-2">'
+        if (hasil.length || d.can.upload) html += '<div class="dr-section"><div class="dr-section-title">File final</div>'
+            + (hasil.length ? '' : '<div class="wf-muted mb-1">Opsional, misalnya untuk vendor cetak. Hasil dan revisi tetap dikirim di grup WA.</div>')
+            + (hasil.length ? '<div>' + hasil.map(function (f, i) { return versionRow(f, i, d.can.upload); }).join('') + '</div>' : '')
+            + (d.can.upload ? '<details class="dr-upload"><summary>Simpan file</summary><form id="drUploadForm" class="mt-2">'
                 + '<input type="file" class="form-control-file mb-2" name="file" accept=".' + RESULT_EXT.join(',.') + '">'
                 + '<input type="url" class="form-control form-control-sm mb-2" name="url" placeholder="…atau tempel link Google Drive (untuk file > ' + MAX_MB + ' MB)">'
                 + '<input type="text" class="form-control form-control-sm mb-2" name="notes" placeholder="Catatan versi (opsional)">'
@@ -828,7 +743,7 @@ $(function () {
 
     $('#drf_referensi').on('change', function () {
         $('#drfPicked').html(Array.prototype.map.call(this.files || [], function (f) {
-            return '<span class="cp-tag"><i class="fas fa-paperclip"></i>' + esc(f.name) + '</span>';
+            return '<span><i class="fas fa-paperclip mr-1"></i>' + esc(f.name) + '</span>';
         }).join(''));
     });
     $('label[for=drf_referensi]').on('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#drf_referensi').trigger('click'); } });
@@ -912,17 +827,19 @@ $(function () {
     });
 
     // =================================================================== START
+    var $startTab = $('#drTabs [data-scope="' + (new URLSearchParams(window.location.search).get('tab') || '').replace(/\W/g, '') + '"]');
+    if ($startTab.length) pickTab($startTab);
     load(true);
     if (PREFILL) openForm(PREFILL);
     else if (OPEN_ID) openDetail(OPEN_ID);
 
-    // Live board: refresh every 10 seconds (and right after a notification); skipped while a dialog is
+    // Live board: refresh every 20 seconds (and right after a notification); skipped while a dialog is
     // open or more pages of "Selesai" are loaded
     function refreshLive() {
         if (document.hidden || $('.modal.show').length || Swal.isVisible() || page > 1) return;
         load(true, true);
     }
-    setInterval(refreshLive, 10000);
+    setInterval(refreshLive, 20000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshLive(); });
 
     // Notifications: ditugaskan ke Anda, desain perlu approval, revisi, request baru, …

@@ -61,7 +61,10 @@
       <li>Ide Konten: mengubah ide tidak lagi mengosongkan <b>PIC</b>-nya</li>
       <li><b>Analitik</b> lebih ringkas dan pendek, dengan jumlah <b>followers</b> tiap akun di kanan atas. Klik judul kolom untuk mengurutkan peringkat konten</li>
       <li>Content Plan lebih <b>cepat dibuka</b>: jadwal minggu ini langsung tampil bersama halamannya</li>
+      <li>Content Plan: tinggi jadwal <b>tidak dibatasi</b> lagi. Scroll halaman sampai kartu terakhir, nama harinya tetap terlihat di atas</li>
       <li>Content Plan: pindah minggu selalu mulai dari Senin (minggu ini: dari hari ini)</li>
+      <li><b>Request Desain</b> tampil sama dengan Content Plan: kartu memuat klinik, deadline dan yang terlambat ditulis merah. <b>Klik kartunya</b> untuk mengambil job, menandai selesai, approve atau mencatat revisi</li>
+      <li>Request Desain: <b>beban kerja designer</b> ada di kanan baris filter. Klik untuk melihat deadline per hari</li>
       <li>Menu baru <b>Live</b>: catat hasil live TikTok, Shopee dan Instagram (isian sama dengan laporan TikTok), lihat laporan per bulan, per host dan per jam tayang, dan unduh ke Excel</li>
       <li>Angka laporan TikTok bisa <b>terisi otomatis dari screenshot</b>: pilih gambarnya di form Live, cek angkanya, lalu simpan. Yang tidak terbaca dibiarkan kosong</li>
       <li>Live bisa dimasukkan ke campaign, hasilnya tampil di halaman campaign</li>

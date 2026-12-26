@@ -75,8 +75,8 @@ window.MkWf = (function () {
         actionLabels = actionLabels || {};
         return '<ul class="wf-timeline">' + rows.map(function (r) {
             var label = r.action_label || actionLabels[r.action] || r.action;
-            var change = (r.from_label || r.to_label)
-                ? ' <span class="wf-muted">(' + esc(r.from_label || '-') + ' → ' + esc(r.to_label || '-') + ')</span>' : '';
+            var change = r.from_label
+                ? ' <span class="wf-muted">(' + esc(r.from_label) + ' → ' + esc(r.to_label || '-') + ')</span>' : '';
             return '<li><div class="wf-tl-head"><strong>' + esc(r.user) + '</strong> · ' + esc(label) + change + '</div>'
                 + '<div class="wf-meta">' + date(r.at, { time: true, year: true }) + '</div>'
                 + (r.notes ? '<div class="wf-tl-note">' + esc(r.notes) + '</div>' : '')
@@ -180,6 +180,17 @@ window.MkWf = (function () {
         return { success: '#198754', warning: '#d9480f', 'outline-danger': '#f5325c', 'outline-warning': '#d9480f' }[style] || '#1761fd';
     }
 
+    /** Round clinic logo on the cards of Content Plan / Request Desain (m = a brand of brandOptions). */
+    function brandLogo(m, b) {
+        m = m || { label: b, title: b, color: '#6b7280' };
+        if (m.logo) {
+            return '<span class="cp-logo' + (m.logo_bg ? ' has-bg' : '') + '" style="' + (m.logo_bg ? 'background:' + m.logo_bg : '') + '" title="' + esc(m.title || m.label) + '">'
+                + '<img src="' + esc(m.logo) + '" alt="' + esc(m.label) + '"></span>';
+        }
+        var letters = String(b || '?').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
+        return '<span class="cp-logo is-text" style="background:' + m.color + '" title="' + esc(m.title || b) + '">' + esc(letters || '?') + '</span>';
+    }
+
     /** Clinic logo of a business unit (a brand of ContentPlanController::brandOptions), else its initials on the unit colour. */
     function unitLogo(b, v, sm) {
         b = b || {};
@@ -202,7 +213,7 @@ window.MkWf = (function () {
 
     return {
         KERJA_COLOR: KERJA_COLOR, KERJA_ICON: KERJA_ICON,
-        unitLogo: unitLogo, stackTable: stackTable,
+        unitLogo: unitLogo, brandLogo: brandLogo, stackTable: stackTable,
         esc: esc, pill: pill, date: date, dayTitle: dayTitle, monthTitle: monthTitle, deadline: deadline,
         timeline: timeline, askNote: askNote, errorMessage: errorMessage, toast: toast, buttonStyleColor: buttonStyleColor,
         embedInfo: embedInfo, linkPreview: linkPreview,

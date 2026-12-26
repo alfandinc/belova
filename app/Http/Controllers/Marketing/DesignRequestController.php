@@ -64,10 +64,26 @@ class DesignRequestController extends Controller
             'selfApprover' => $user->hasRole('Marketing') ? $user->name : null,
             'jenisOptions' => DesignRequest::JENIS,
             'prefill' => $prefill,
+            // klinik of a content job: name, colour and logo on its card
+            'brands' => ContentPlanController::brandOptions(),
+            'firstList' => $this->firstList($user),
             'openId' => $request->integer('open') ?: null,
             'resultExtensions' => self::RESULT_EXTENSIONS,
             'maxFileMb' => (int) (self::MAX_FILE_KB / 1024),
         ]);
+    }
+
+    /** The opening tab without filters, sent along with the page: the board shows without waiting for a second request. */
+    protected function firstList($user): ?array
+    {
+        $scope = MarketingAccess::isMarketing($user) ? 'aktif' : 'saya';
+        try {
+            return ['scope' => $scope, 'resp' => $this->list(Request::create('/', 'GET', ['scope' => $scope, 'with_extra' => 1]))->getData()];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return null; // the page then asks for it itself
+        }
     }
 
     /** Workload of the designers (Marketing only). */
@@ -108,7 +124,7 @@ class DesignRequestController extends Controller
         $scope = $request->input('scope', $isMarketing ? 'aktif' : 'saya');
 
         $query = DesignRequest::query()->visibleTo($user)
-            ->with(['requester:id,name', 'designer:id,name', 'contentPlan:id,judul', 'rndProduk:id,nama_produk'])
+            ->with(['requester:id,name', 'designer:id,name', 'contentPlan:id,judul,brand', 'rndProduk:id,nama_produk'])
             ->withCount([
                 'files as hasil_count' => fn ($q) => $q->where('kind', DesignRequestFile::KIND_HASIL),
                 'statusLogs as revisi_count' => fn ($q) => $q->where('action', 'revise'),
@@ -204,6 +220,7 @@ class DesignRequestController extends Controller
             'designer_id' => $dr->designer_id,
             'content_plan_id' => $dr->content_plan_id,
             'rnd_produk_id' => $dr->rnd_produk_id,
+            'brand' => array_values((array) (optional($dr->contentPlan)->brand ?? [])),
             'source' => $this->sourceLabel($dr),
             'hasil_count' => (int) ($dr->hasil_count ?? 0),
             // H-1: still waiting while the deadline is tomorrow / today / past
@@ -216,7 +233,7 @@ class DesignRequestController extends Controller
     public function show($id)
     {
         $user = Auth::user();
-        $dr = DesignRequest::with(['requester:id,name', 'designer:id,name', 'contentPlan:id,judul', 'rndProduk:id,nama_produk', 'files.user:id,name'])
+        $dr = DesignRequest::with(['requester:id,name', 'designer:id,name', 'contentPlan:id,judul,brand', 'rndProduk:id,nama_produk', 'files.user:id,name'])
             ->findOrFail($id);
         abort_unless($dr->canView($user), 403);
 

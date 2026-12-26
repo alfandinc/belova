@@ -102,61 +102,25 @@
 
 /* ---------- board: one column per day ----------
    Wide columns that scroll sideways, or the 7 days next to each other (width set by script as --cp-col-w).
-   The board is the only thing that scrolls (height set by script); the day headers stay on top.
+   The board is as tall as its cards and the page scrolls; the day headers stay on top.
    Phones: one day under the other, the page scrolls. */
-:root { --cp-col: #f1f4f9; }
-:root.theme-dark { --cp-col: #262a3f; } /* solid: cards slide under the day header */
+@include('marketing.partials.content_card_styles')
 /* width 0 + min-width 100%: takes the page width but never widens the page with its 7 days */
 .cp-board-wrap { width: 0; min-width: 100%; }
 .cp-page { min-width: 0; }
-/* a grid (not flex): every column is as tall as the longest day, also when the board scrolls */
-.cp-board { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: var(--cp-col-w, 340px); grid-auto-rows: minmax(100%, auto); gap: 12px; overflow: auto; scroll-snap-type: x proximity; }
-.cp-board::-webkit-scrollbar { width: 8px; height: 0; }
-.cp-board::-webkit-scrollbar-thumb { background: var(--wf-border); border-radius: 4px; }
-.cp-day { min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--wf-border); border-radius: 4px; background: var(--cp-col); scroll-snap-align: start; }
-.cp-day-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 8px 4px 14px; border-radius: 4px 4px 0 0; background: var(--cp-col); }
-.cp-day-date { min-width: 0; font-size: .95rem; color: var(--wf-text); white-space: nowrap; }
-.cp-day-date strong { margin-right: 3px; }
-.cp-day-date span { color: var(--wf-muted); }
-.cp-day.is-today .cp-day-date strong { color: var(--wf-accent); }
+/* a grid (not flex): every column is as tall as the longest day, at least down to the bottom of the window */
+.cp-board { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: var(--cp-col-w, 340px); grid-auto-rows: auto; gap: 12px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; }
+.cp-board::-webkit-scrollbar { height: 0; }
+/* the page scrolls, not the board: the script moves the day names along so they stay in view */
+.cp-board .cp-day-head { transform: translateY(var(--cp-head-y, 0)); }
 .cp-day-today { padding: 2px 8px; border-radius: 4px; background: var(--wf-accent-fill); color: #fff; font-size: .74rem; white-space: nowrap; }
-.cp-day-stat { margin-left: auto; font-size: .8rem; color: var(--wf-muted); font-variant-numeric: tabular-nums; }
 .cp-day-add { width: 32px; height: 32px; border: 0; border-radius: 4px; background: none; color: var(--wf-muted); font-size: .8rem; }
 .cp-day-add:hover { background: var(--wf-surface-solid); color: var(--wf-accent); }
-.cp-day-list { flex: 1 1 auto; min-height: 90px; padding: 0 8px 10px; }
-.cp-day-empty { padding: 18px 0; text-align: center; font-size: .82rem; color: var(--wf-muted); }
 .cp-hp-list { padding: 0 14px 8px; }
 .cp-hp { display: block; max-width: 100%; border: 0; padding: 1px 0; background: none; color: var(--wf-text); font-size: .8rem; text-align: left; }
 .cp-hp i { color: var(--hp); font-size: .68rem; margin-right: 5px; }
 .cp-hp:hover { text-decoration: underline; }
 
-/* ---------- card: header in the klinik colour (logo · time · status), picture + title, PIC + platforms.
-   No buttons: a click opens the content with its next step. Red text = something is wrong. ---------- */
-.cp-item, .cp-rt-line { background: var(--wf-surface-solid); color: var(--wf-text); cursor: pointer; border: 1px solid var(--wf-border); border-radius: 4px; transition: border-color .15s ease; }
-.cp-item { margin-bottom: 8px; overflow: hidden; }
-.cp-item:hover, .cp-rt-line:hover { border-color: var(--wf-accent); }
-.cp-item:focus, .cp-rt-line:focus { outline: none; }
-.cp-item:focus-visible, .cp-rt-line:focus-visible { outline: 2px solid var(--wf-accent); outline-offset: 1px; }
-.cp-item-top { display: flex; align-items: center; gap: 8px; padding: 7px 10px 7px 12px; background: color-mix(in srgb, var(--brand, #6b7280) 11%, var(--wf-surface-solid)); }
-:root.theme-dark .cp-item-top { background: color-mix(in srgb, var(--brand, #6b7280) 26%, var(--wf-surface-solid)); }
-.cp-item-time { font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cp-item-top .wf-pill { margin-left: auto; padding: 1px 8px; border-radius: 4px; font-size: .74rem; font-weight: 400; }
-.cp-item-top .wf-pill i { font-size: .62rem; }
-.cp-item-body { padding: 10px 12px 11px; }
-.cp-item-main { display: flex; gap: 11px; }
-.cp-item-text { flex: 1 1 auto; min-width: 0; }
-.cp-item-title { font-weight: 700; font-size: .93rem; line-height: 1.38; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.cp-item-meta { margin-top: 2px; font-size: .8rem; color: var(--wf-muted); }
-.cp-item-note { margin-top: 2px; font-size: .8rem; line-height: 1.4; color: var(--wf-muted); }
-.cp-item-note.is-alert { color: var(--wf-danger); font-weight: 700; }
-.cp-thumb { flex: 0 0 auto; width: 64px; height: 64px; border-radius: 4px; overflow: hidden; display: block; background: var(--wf-surface-2); }
-.cp-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.cp-item-foot { display: flex; align-items: center; gap: 10px; min-height: 24px; margin-top: 10px; font-size: .8rem; color: var(--wf-muted); }
-.cp-item-foot .pic { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cp-item-foot .pic i { flex: 0 0 auto; font-size: .8rem; color: var(--wf-muted); }
-.cp-item-foot .views { flex: 0 0 auto; }
-.cp-item .cp-logo, .cp-rt-line .cp-logo { box-shadow: 0 0 0 1px var(--wf-border); }
-.cp-item.is-cancelled { opacity: .6; }
 .cp-item.ui-sortable-helper { box-shadow: 0 12px 30px rgba(15,23,42,.28); }
 .cp-item-placeholder { height: 64px; margin-bottom: 8px; border-radius: 4px; background: color-mix(in srgb, var(--wf-accent) 14%, transparent); }
 
@@ -216,16 +180,6 @@ a.cp-plat:hover { text-decoration: none; opacity: .7; }
 }
 
 .cp-chip-opt .cp-logo { width: 22px; height: 22px; box-shadow: 0 0 0 1px var(--wf-border); }
-/* clinic logos (brand) in the card's top row and in idea cards / brand pickers */
-.cp-logos { display: inline-flex; align-items: center; }
-.cp-logos .cp-logo + .cp-logo { margin-left: -6px; }
-.cp-logo {
-    width: 22px; height: 22px; border-radius: 50%; flex: 0 0 auto; overflow: hidden; background: #fff;
-    display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--wf-surface-solid), 0 0 0 3px var(--wf-border);
-}
-.cp-logo img { width: 100%; height: 100%; object-fit: contain; }
-.cp-logo.has-bg img { padding: 3px; }
-.cp-logo.is-text { color: #fff; font-size: .55rem; font-weight: 700; }
 .cp-brand-opt { display: inline-flex; align-items: center; gap: 8px; }
 .cp-brand-opt .cp-logo { width: 20px; height: 20px; box-shadow: 0 0 0 1px var(--wf-border); }
 .cp-tag-brand {
@@ -619,15 +573,7 @@ $(function () {
     }
 
     // Round clinic logo (BCL: white logo on its color); brands without a logo get their first letters
-    function brandLogo(b) {
-        var m = BRAND_META[b] || { label: b, title: b, color: '#6b7280' };
-        if (m.logo) {
-            return '<span class="cp-logo' + (m.logo_bg ? ' has-bg' : '') + '" style="' + (m.logo_bg ? 'background:' + m.logo_bg : '') + '" title="' + esc(m.title || m.label) + '">'
-                + '<img src="' + esc(m.logo) + '" alt="' + esc(m.label) + '"></span>';
-        }
-        var letters = String(b || '?').replace(/[^A-Za-z ]/g, '').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
-        return '<span class="cp-logo is-text" style="background:' + m.color + '" title="' + esc(m.title || b) + '">' + esc(letters || '?') + '</span>';
-    }
+    function brandLogo(b) { return W.brandLogo(BRAND_META[b], b); }
 
     var PLATFORM_ICONS = { Instagram: 'fab fa-instagram', TikTok: 'fab fa-tiktok', YouTube: 'fab fa-youtube', Facebook: 'fab fa-facebook', Website: 'fas fa-globe', Other: 'fas fa-ellipsis-h' };
 
@@ -806,14 +752,14 @@ $(function () {
         layoutSlider();
     }
 
-    function scrollBoard(x, y) {
+    function scrollBoard(x) {
         var b = document.getElementById('weekBoard');
-        try { b.scrollTo({ left: x, top: y, behavior: 'instant' }); } catch (e) { b.scrollLeft = x; b.scrollTop = y; }
+        try { b.scrollTo({ left: x, behavior: 'instant' }); } catch (e) { b.scrollLeft = x; }
     }
     // puts a day at the left edge of the slider, without the smooth scroll (nothing slides past on opening a week)
     function jumpToDay($day) {
         var x = $day && $day.length ? $day[0].offsetLeft : 0;
-        scrollBoard(x, 0);
+        scrollBoard(x);
     }
 
     var lastBoardKey = null, hiddenFocus = null; // hiddenFocus: day to open on once the board is visible
@@ -832,12 +778,12 @@ $(function () {
             var key = JSON.stringify([params, resp && resp.data, resp && resp.routines, resp && resp.hari_penting]);
             if (opts.silent && key === lastBoardKey) return;
             lastBoardKey = key;
-            // a redraw keeps where the user was looking (sideways and down)
+            // a redraw keeps where the user was looking (sideways; the page keeps its own place)
             var $board = $('#weekBoard');
-            var keepX = $board.scrollLeft(), keepY = $board.scrollTop();
+            var keepX = $board.scrollLeft();
             renderBoard((resp && resp.data) || {}, (resp && resp.routines) || {}, (resp && resp.hari_penting) || {});
             if (opts.silent) {
-                scrollBoard(keepX, keepY);
+                scrollBoard(keepX);
             }
             // another week opens on the asked day, on today, or on its Monday (not where the last week was left)
             if (opts.focusDay) {
@@ -897,14 +843,23 @@ $(function () {
     });
 
     // ---- day slider: N comfortable columns (from the board width), chips to jump
-    // the board fills the window down to its bottom edge and scrolls inside; on phones the page scrolls
+    // the board shows every card (the page scrolls) and is at least as tall as the window, so there is room to drop a card
     function fitBoard() {
         var b = document.getElementById('weekBoard');
         if (!b) return;
         if (!b.offsetParent) return; // Ide Konten is open
-        b.style.height = Math.max(360, window.innerHeight - (b.getBoundingClientRect().top + window.pageYOffset) - 16) + 'px';
-        if (isPhoneWidth()) b.style.height = '';
+        b.style.minHeight = Math.max(360, window.innerHeight - (b.getBoundingClientRect().top + window.pageYOffset) - 16) + 'px';
+        if (isPhoneWidth()) b.style.minHeight = '';
+        pinDays();
     }
+    // page scrolled past the top of the board: the day names stay at the top of the window
+    function pinDays() {
+        var b = document.getElementById('weekBoard');
+        if (!b || !b.offsetParent) return;
+        var y = isPhoneWidth() ? 0 : Math.max(0, Math.min(-b.getBoundingClientRect().top, b.offsetHeight - 60));
+        b.style.setProperty('--cp-head-y', Math.round(y) + 'px');
+    }
+    window.addEventListener('scroll', pinDays, { passive: true });
     function layoutSlider() {
         var b = document.getElementById('weekBoard');
         if (!b) return;
