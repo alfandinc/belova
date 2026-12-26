@@ -68,8 +68,9 @@
 
     function render() {
         var pd = data.period;
-        $('#caPeriod').html('<strong>' + esc(W.date(pd.start, { weekday: false })) + ' – ' + esc(W.date(pd.end, { weekday: false, year: true })) + '</strong>'
-            + ' (' + pd.days + ' hari) · dibanding ' + esc(W.date(pd.prev_start, { weekday: false })) + ' – ' + esc(W.date(pd.prev_end, { weekday: false })));
+        var span = function (a, b) { return esc(W.date(a, { weekday: false, short: true, year: false })) + ' – ' + esc(W.date(b, { weekday: false, short: true })); };
+        $('#caPeriod').html(span(pd.start, pd.end) + ' (' + pd.days + ' hari)').attr('title', 'Dibanding ' + $('<i>').html(span(pd.prev_start, pd.prev_end)).text());
+        $('#caPrev').html(span(pd.prev_start, pd.prev_end));
         renderKpis();
         drawCharts();
         renderHighlights();
@@ -77,16 +78,14 @@
         renderTeam();
         renderTable();
         renderBreakdown();
-        $('#caFoot').html('<i class="fab fa-instagram mr-1"></i>Data dari Instagram (' + data.tracked + ' konten terlacak'
-            + (data.last_update ? ', update terakhir ' + esc(W.date(data.last_update, { time: true })) : '') + '). '
-            + 'Views periode = pertambahan views selama periode. Engagement rate = (likes + komentar + saves + shares) ÷ reach; konten dengan reach di bawah 50 tidak dihitung.');
+        $('#caFoot').html(data.tracked + ' konten Instagram terlacak' + (data.last_update ? ', update terakhir ' + esc(W.date(data.last_update, { time: true })) : '') + '.');
     }
 
     // ---- figures: value + change against the previous period, like Live
     function arrow(ch, unit, invert) {
         if (ch === null || ch === undefined) return '';
         var good = invert ? ch < 0 : ch > 0, cls = ch === 0 ? '' : (good ? 'up' : 'down');
-        return '<span class="pk-kpi-s" title="Dibanding periode sebelumnya"><span class="' + cls + '">' + (ch > 0 ? '▲ ' : (ch < 0 ? '▼ ' : '')) + num1(Math.abs(ch)) + unit + '</span></span>';
+        return '<span class="pk-kpi-s" title="Dibanding periode sebelumnya"><span class="' + cls + '">' + (ch > 0 ? '▲ ' : (ch < 0 ? '▼ ' : '')) + (unit === '%' && ch >= 1000 ? Math.round(ch / 100 + 1) + '×' : num1(Math.abs(ch)) + unit) + '</span></span>';
     }
     function num1(n) { return String(n).replace('.', ','); }
     function kpi(label, value, change, title) {
@@ -133,34 +132,9 @@
     var selectedAccount = '';
     try { selectedAccount = localStorage.getItem('ca_account') || ''; } catch (e) {}
 
-    function growthText(growth, change) {
-        if (growth === null || growth === undefined) return { cls: 'flat', text: 'belum cukup data untuk dibandingkan' };
-        if (growth === 0) return { cls: 'flat', text: 'tidak berubah di periode ini' };
-        return {
-            cls: growth > 0 ? 'up' : 'down',
-            text: (growth > 0 ? '▲ naik ' : '▼ turun ') + num(Math.abs(growth)) + ' orang' + (change !== null && change !== undefined ? ' (' + String(Math.abs(change)).replace('.', ',') + '%)' : '') + ' di periode ini'
-        };
-    }
-    function miniSpark(values) {
-        if (!values || values.length < 2) return '';
-        var max = Math.max.apply(null, values), min = Math.min.apply(null, values), span = max - min || 1;
-        var d = values.map(function (v, i) { return (i ? 'L' : 'M') + (i * 200 / (values.length - 1)).toFixed(1) + ' ' + (26 - (v - min) / span * 24).toFixed(1); }).join(' ');
-        return '<svg viewBox="0 0 200 28" preserveAspectRatio="none"><path d="' + d + '" vector-effect="non-scaling-stroke"/></svg>';
-    }
     function clinicLogo(c) {
         if (!c || !c.logo) return '<span class="ca-clinic-logo"><i class="fab fa-instagram" style="color:#E4405F"></i></span>';
         return '<span class="ca-clinic-logo' + (c.logo_bg ? ' has-bg' : '') + '"' + (c.logo_bg ? ' style="background:' + c.logo_bg + '"' : '') + '><img src="' + esc(c.logo) + '" alt=""></span>';
-    }
-    function accountCard(clinic, a, selected) {
-        var g = growthText(a.growth, a.change);
-        return '<button type="button" class="ca-clinic' + (selected ? ' is-on' : '') + '" data-account="' + a.id + '" style="--clinic:' + esc((clinic && clinic.color) || '#E4405F') + '">'
-            + '<span class="ca-clinic-head">' + clinicLogo(clinic) + '<strong>' + esc(clinic ? clinic.label : 'Klinik belum dipilih') + '</strong></span>'
-            + '<span class="ca-clinic-user"><i class="fab fa-instagram mr-1"></i>@' + esc(a.username || '?') + '</span>'
-            + (a.followers === null ? '<span class="ca-clinic-change flat">Belum ada data followers</span>'
-                : '<span class="ca-clinic-num">' + num(a.followers) + ' <small>followers</small></span><span class="ca-clinic-change ' + g.cls + '">' + esc(g.text) + '</span>')
-            + (clinic ? '' : '<span class="ca-warn"><i class="fas fa-exclamation-circle mr-1"></i>Pilih kliniknya di tab Jadwal: Atur, lalu Akun Instagram</span>')
-            + (a.last_error ? '<span class="ca-warn"><i class="fas fa-exclamation-triangle mr-1"></i>' + esc(a.last_error) + '</span>' : '')
-            + miniSpark(a.spark) + '</button>';
     }
     // Top right: how many followers each account has, what the views have to be read against
     function renderBase(f) {
@@ -171,9 +145,10 @@
         var row = function (clinic, a) {
             if (a.followers !== null) known.push(a.followers);
             var warn = a.last_error || (clinic ? '' : 'Pilih kliniknya di tab Jadwal: Atur, lalu Akun Instagram');
-            var change = a.followers === null ? 'belum ada data' : (a.growth ? '<span class="' + (a.growth > 0 ? 'up' : 'down') + '">' + (a.growth > 0 ? '▲ ' : '▼ ') + num(Math.abs(a.growth)) + '</span>' : (a.growth === 0 ? 'tetap' : ''));
-            rows.push('<div class="ca-base-row" title="Perubahan selama periode yang dipilih">' + clinicLogo(clinic) + '<span class="who">' + esc(clinic ? clinic.label : 'Klinik belum dipilih') + '<small>@' + esc(a.username || '?') + '</small></span>'
-                + '<span class="n">' + num(a.followers) + (change ? '<small>' + change + '</small>' : '') + '</span></div>' + (warn ? '<div class="ca-warn">' + esc(warn) + '</div>' : ''));
+            var change = a.growth ? '<span class="' + (a.growth > 0 ? 'up' : 'down') + '">' + (a.growth > 0 ? '▲ ' : '▼ ') + num(Math.abs(a.growth)) + '</span>' : (a.growth === 0 ? 'tetap' : '');
+            rows.push('<div class="ca-base-row" title="@' + esc(a.username || '?') + '">' + clinicLogo(clinic) + '<span class="who">' + esc(clinic ? clinic.label : '@' + (a.username || '?')) + '</span>'
+                + (a.followers === null ? '<span class="d">belum ada data</span>' : '<span class="n">' + num(a.followers) + '</span><span class="d" title="Selama periode yang dipilih">' + change + '</span>') + '</div>'
+                + (warn ? '<div class="ca-warn">' + esc(warn) + '</div>' : ''));
         };
         f.clinics.forEach(function (c) {
             if (!c.accounts.length) unlinked.push(c.label);
@@ -185,79 +160,41 @@
         $('#caUnlinked').html(unlinked.length ? 'Belum terhubung: ' + esc(unlinked.join(', ')) + '.'
             + (CAN_MANAGE ? ' <a href="#" class="js-ca-connect">Hubungkan akun</a>' : '') : '').toggle(unlinked.length > 0);
     }
-    function renderClinics(f) {
-        var cards = [];
+    // which account the chart shows; nothing to choose with one account
+    function renderAccounts(f) {
         var all = [];
-        f.clinics.forEach(function (c) { c.accounts.forEach(function (a) { all.push(a); }); });
-        f.unassigned.forEach(function (a) { all.push(a); });
-        if (all.length > 1) {
-            var total = all.reduce(function (s, a) { return a.followers === null ? s : s + a.followers; }, 0);
-            var growth = all.some(function (a) { return a.growth === null; }) ? null : all.reduce(function (s, a) { return s + a.growth; }, 0);
-            var g = growthText(growth, null);
-            cards.push('<button type="button" class="ca-clinic' + (!f.selected ? ' is-on' : '') + '" data-account="">'
-                + '<span class="ca-clinic-head"><span class="ca-clinic-logo"><i class="fas fa-layer-group text-muted"></i></span><strong>Semua klinik</strong></span>'
-                + '<span class="ca-clinic-user">' + all.length + ' akun Instagram</span>'
-                + '<span class="ca-clinic-num">' + num(total) + ' <small>followers</small></span>'
-                + '<span class="ca-clinic-change ' + g.cls + '">' + esc(g.text) + '</span></button>');
-        }
-        f.clinics.forEach(function (c) {
-            c.accounts.forEach(function (a) { cards.push(accountCard(c, a, String(f.selected) === String(a.id) || (!f.selected && all.length === 1))); });
-        });
-        f.unassigned.forEach(function (a) { cards.push(accountCard(null, a, String(f.selected) === String(a.id) || (!f.selected && all.length === 1))); });
-        // one account: nothing to choose, its figures follow directly
-        $('#caClinics').html(cards.join('')).toggleClass('is-off', all.length < 2);
+        f.clinics.forEach(function (c) { c.accounts.forEach(function (a) { all.push({ id: a.id, label: c.label, followers: a.followers }); }); });
+        f.unassigned.forEach(function (a) { all.push({ id: a.id, label: '@' + (a.username || '?'), followers: a.followers }); });
+        $('#caAccounts').html(all.length < 2 ? '' : [{ id: '', label: 'Semua' }].concat(all).map(function (a) {
+            return '<button type="button" class="btn btn-outline-primary' + (String(f.selected || '') === String(a.id) ? ' active' : '') + '" data-account="' + a.id + '">' + esc(a.label) + '</button>';
+        }).join(''));
         return all.some(function (a) { return a.followers !== null; });
     }
-    $(document).on('click', '#caClinics button.ca-clinic', function () {
+    $('#caAccounts').on('click', 'button', function () {
         selectedAccount = String($(this).data('account') || '');
         try { localStorage.setItem('ca_account', selectedAccount); } catch (e) {}
         load();
     });
-
-    // invert: for "berhenti follow" going up is bad (red), going down is good (green)
-    function selectedInfo(f) {
-        var found = null;
-        f.clinics.forEach(function (c) { c.accounts.forEach(function (a) { if (String(a.id) === String(f.selected)) found = { clinic: c, account: a }; }); });
-        f.unassigned.forEach(function (a) { if (String(a.id) === String(f.selected)) found = { clinic: null, account: a }; });
-        if (!found && !f.selected) {
-            var only = [];
-            f.clinics.forEach(function (c) { c.accounts.forEach(function (a) { only.push({ clinic: c, account: a }); }); });
-            f.unassigned.forEach(function (a) { only.push({ clinic: null, account: a }); });
-            if (only.length === 1) found = only[0];
-        }
-        return found;
-    }
 
     function renderFollowers() {
         var f = data.followers;
         renderBase(f);
         $('#caFollowersCard').toggle(!!f);
         if (!f) return;
-        var anyone = renderClinics(f);
+        var anyone = renderAccounts(f);
         var d = f.detail;
-        if (!d) $('#caFollowersCard').hide(); // no account connected yet: said at the top
-        $('#caFollowerDetail').toggle(!!d);
-        if (!d) return;
-
-        var info = selectedInfo(f);
-        var who = info ? '@' + info.account.username : 'semua akun';
-        $('#caFollowerTitle').html(info
-            ? clinicLogo(info.clinic) + esc(info.clinic ? info.clinic.label : 'Klinik belum dipilih') + ' <span class="wf-muted font-weight-normal">· @' + esc(info.account.username || '') + '</span>'
-            : '<i class="fas fa-layer-group text-muted"></i> Semua klinik');
+        if (!d) { $('#caFollowersCard').hide(); return; } // no account connected yet: said at the top
 
         var k = d.kpi, days = data.period.days;
         var growth = k.growth.value, total = k.followers.value;
-        var story = 'Dalam <b>' + days + ' hari</b> ini, followers ' + esc(who) + ' ';
+        var story = 'Dalam ' + days + ' hari ini followers ';
         if (growth === null) story += 'belum bisa dibandingkan karena datanya baru sedikit.';
         else story += (growth > 0 ? '<b>bertambah ' + num(growth) + ' orang</b>' : growth < 0 ? '<b>berkurang ' + num(-growth) + ' orang</b>' : '<b>tidak berubah</b>')
-            + (total !== null ? ' (dari ' + num(total - growth) + ' menjadi ' + num(total) + ')' : '') + '.';
+            + (total !== null ? ' menjadi ' + num(total) : '') + '.';
         if (k.new.value !== null) {
-            story += ' Ada <b>' + num(k.new.value) + ' orang mulai follow</b>' + (k.unfollows.value !== null ? ' dan <b>' + num(k.unfollows.value) + ' orang berhenti follow</b>' : '') + '.';
+            story += ' <b>' + num(k.new.value) + '</b> orang mulai follow' + (k.unfollows.value !== null ? ', <b>' + num(k.unfollows.value) + '</b> berhenti' : '') + '.';
         }
-        if (k.reach.value) story += ' Konten &amp; profilnya dilihat oleh <b>' + num(k.reach.value) + ' akun</b>.';
-        if (k.new.change !== null && k.new.change !== undefined && k.new.change !== 0) {
-            story += ' Followers baru ' + (k.new.change > 0 ? '<b class="text-success">lebih banyak ' : '<b class="text-danger">lebih sedikit ') + String(Math.abs(k.new.change)).replace('.', ',') + '%</b> dibanding periode sebelumnya.';
-        }
+        if (k.reach.value) story += ' Dilihat <b>' + num(k.reach.value) + '</b> akun.';
         // nothing fetched yet: one sentence instead of empty figures and charts
         var hasLine = d.series.some(function (x) { return x.followers !== null; }), hasFollow = d.series.some(function (x) { return x.new !== null || x.unfollows !== null; });
         var hasDemo = !!(d.demographics && d.demographics.data), hasAny = hasLine || hasFollow || hasDemo || total !== null;
@@ -266,15 +203,10 @@
         $('#caFollowerStory').html(hasAny ? story : 'Belum ada data followers. Klik <b>Update insight</b>; 30 hari terakhir langsung terisi.');
         if (!hasAny) return;
         $('#caFollowBox').toggle(hasFollow);
-        $('#caDemoBox').toggle(hasDemo);
+        $('#caFollowerCol').toggleClass('col-lg-6', hasFollow).toggleClass('col-lg-12', !hasFollow);
+        $('#caDemo').toggle(hasDemo);
         var missing = [hasFollow ? '' : 'follow dan berhenti follow per hari', hasDemo ? '' : 'usia, gender dan kota followers'].filter(Boolean).join(', serta ');
         $('#caFollowerMissing').text(missing ? 'Belum tersedia: ' + missing + ' (butuh akun dengan minimal 100 followers).' : '');
-
-        $('#caFollowerKpis').html(
-            kpi('Jumlah followers', num(total), growth === null || growth === undefined ? '' : arrow(growth, ' orang'), 'Per ' + dayLabel(data.period.end))
-            + kpi('Mulai follow', num(k.new.value), arrow(k.new.change, '%'), 'Orang baru follow')
-            + kpi('Berhenti follow', num(k.unfollows.value), arrow(k.unfollows.change, '%', true), 'Unfollow')
-            + kpi('Jangkauan akun', num(k.reach.value), arrow(k.reach.change, '%'), 'Akun yang melihat konten atau profil'));
 
         renderFollowerChart(d.series);
         renderFollowChart(d.series);
@@ -285,9 +217,9 @@
         var sel = '#caFollowerChart';
         var pts = s.filter(function (d) { return d.followers !== null; });
         if (!pts.length) { $(sel).html('<div class="wf-empty">Belum ada data followers. Klik <strong>Update insight</strong>; 30 hari terakhir langsung terisi.</div>'); return; }
-        var w = boxWidth(sel), h = 250, padL = 58, padR = 14, top = 14, bottom = 196;
+        var w = boxWidth(sel), h = 176, padL = 46, padR = 6, top = 10, bottom = 132;
         var vals = pts.map(function (d) { return d.followers; });
-        var ticks = niceTicks(Math.min.apply(null, vals), Math.max.apply(null, vals), 4);
+        var ticks = niceTicks(Math.min.apply(null, vals), Math.max.apply(null, vals), 3);
         var lo = ticks[0], hi = ticks[ticks.length - 1];
         var step = (w - padL - padR) / s.length;
         var cx = function (i) { return padL + i * step + step / 2; };
@@ -321,7 +253,7 @@
             $(sel).html('<div class="wf-muted small py-2">Rincian follow / berhenti follow per hari belum tersedia (akun di bawah 100 followers, atau belum Update insight).</div>');
             return;
         }
-        var w = boxWidth(sel), h = 190, padL = 58, padR = 14, top = 12, bottom = 160, mid = (top + bottom) / 2;
+        var w = boxWidth(sel), h = 176, padL = 46, padR = 6, top = 12, bottom = 150, mid = (top + bottom) / 2;
         var max = Math.max.apply(null, s.map(function (d) { return Math.max(d.new || 0, d.unfollows || 0); })) || 1;
         var ticks = niceTicks(0, max, 2), hi = ticks[ticks.length - 1];
         var step = (w - padL - padR) / s.length, bw = Math.max(2, Math.min(step * .6, 26));
@@ -360,23 +292,11 @@
         if (kind === 'age') return key + ' tahun';
         return key.replace(/, .*$/, '');
     }
-    function topOf(values) {
-        var total = 0, best = null;
-        Object.keys(values || {}).forEach(function (k) { total += values[k]; if (best === null || values[k] > values[best]) best = k; });
-        return best === null ? null : { key: best, pct: total ? Math.round(values[best] / total * 100) : 0 };
-    }
     function renderDemographics(demo) {
         if (!demo || !demo.data) {
-            $('#caDemoStory').html('');
-            $('#caDemo').html('<div class="wf-muted small" style="grid-column:1/-1">Data usia, gender dan kota followers belum tersedia (butuh akun dengan minimal 100 followers dan sekali Update insight).</div>');
+            $('#caDemo').empty();
             return;
         }
-        var parts = [];
-        var g = topOf(demo.data.gender), a = topOf(demo.data.age), c = topOf(demo.data.city);
-        if (g) parts.push('<b>' + esc(demoLabel('gender', g.key)) + '</b> (' + g.pct + '%)');
-        if (a) parts.push('usia <b>' + esc(demoLabel('age', a.key)) + '</b> (' + a.pct + '%)');
-        if (c) parts.push('dari <b>' + esc(demoLabel('city', c.key)) + '</b> (' + c.pct + '%)');
-        $('#caDemoStory').html(parts.length ? 'Followers terbanyak: ' + parts.join(', ') + '.' : '');
         var blocks = [['age', 'Usia', 6], ['gender', 'Gender', 3], ['city', 'Kota teratas', 6], ['country', 'Negara teratas', 5]];
         $('#caDemo').html(blocks.map(function (b) {
             var values = demo.data[b[0]] || {};
@@ -388,7 +308,7 @@
                 var p = total ? values[key] / total * 100 : 0;
                 return '<div class="ca-demo-row"><span class="lbl" title="' + esc(key) + '">' + esc(demoLabel(b[0], key)) + '</span><span class="bar"><span style="width:' + p.toFixed(1) + '%"></span></span><span class="pct">' + p.toFixed(0) + '%</span></div>';
             }).join('') + '</div>';
-        }).join('') + '<div class="ca-note" style="grid-column:1/-1">Data per ' + esc(dayLabel(demo.as_of)) + '. Persentase dari seluruh followers akun yang dipilih.</div>');
+        }).join('') + '');
     }
 
     // ---- views gained per day (all content)
@@ -402,11 +322,11 @@
         var tracked = t.filter(function (d) { return d.tracked; });
         var sum = tracked.reduce(function (s, d) { return s + d.views; }, 0);
         var bestDay = tracked.slice().sort(function (a, b) { return b.views - a.views; })[0];
-        $('#caTrendStory').html('Konten Instagram mendapat <b>+' + num(sum) + ' views baru</b> di periode ini, rata-rata <b>' + num(Math.round(sum / tracked.length)) + ' per hari</b>.'
-            + (bestDay && bestDay.views ? ' Hari terbaik: <b>' + esc(dayLabel(bestDay.date)) + '</b> (+' + num(bestDay.views) + ').' : ''));
+        $('#caTrendStory').html('Rata-rata <b>' + num(Math.round(sum / tracked.length)) + '</b> per hari'
+            + (bestDay && bestDay.views ? ', terbaik <b>' + esc(dayLabel(bestDay.date)) + '</b> (+' + num(bestDay.views) + ')' : ''));
 
-        var w = boxWidth(sel), h = 230, padL = 58, padR = 14, top = 14, bottom = 200;
-        var ticks = niceTicks(0, Math.max.apply(null, t.map(function (d) { return d.views; })) || 1, 4), hi = ticks[ticks.length - 1];
+        var w = boxWidth(sel), h = 168, padL = 46, padR = 6, top = 10, bottom = 142;
+        var ticks = niceTicks(0, Math.max.apply(null, t.map(function (d) { return d.views; })) || 1, 3), hi = ticks[ticks.length - 1];
         var step = (w - padL - padR) / t.length, bw = Math.max(2, Math.min(step * .65, 34));
         var cx = function (i) { return padL + i * step + step / 2; };
         var fy = function (v) { return bottom - v / hi * (bottom - top); };
@@ -442,15 +362,22 @@
     function link(i) { return '<a href="' + PLAN_URL + '?open=' + i.id + '" class="js-ca-open" data-id="' + i.id + '">' + esc(i.judul) + '</a>'; }
     function renderHighlights() {
         var fresh = data.items.filter(function (i) { return i.published_in_range; });
-        var rows = [];
+        // one row per content: the same content often leads in more than one way
+        var rows = [], byId = {};
+        var add = function (label, i, value) {
+            if (!i) return;
+            if (byId[i.id]) { byId[i.id].labels.push(label); return; }
+            rows.push(byId[i.id] = { labels: [label], value: value, html: link(i) });
+        };
         var v = best(fresh, 'views'), e = best(fresh, 'er'), g = best(data.items, 'views_gain');
         var p = (data.breakdown.pilar || []).filter(function (x) { return x.avg_views !== null; })[0];
-        if (v) rows.push(['Views terbanyak', num(v.views), link(v)]);
-        if (e) rows.push(['Engagement tertinggi', pct(e.er), link(e)]);
-        if (g && g.views_gain) rows.push(['Naik paling cepat', '+' + num(g.views_gain), link(g)]);
-        if (p) rows.push(['Pilar terbaik, rata-rata views', num(p.avg_views), '<b>' + esc(p.label) + '</b>']);
+        if (v) add('views terbanyak', v, num(v.views));
+        if (e) add('engagement tertinggi', e, pct(e.er));
+        if (g && g.views_gain) add('naik paling cepat', g, '+' + num(g.views_gain));
+        if (p) rows.push({ labels: ['pilar terbaik, rata-rata views'], value: num(p.avg_views), html: '<b>' + esc(p.label) + '</b>' });
         $('#caHighlights').html(rows.length ? '<table class="pk-dt"><tbody>' + rows.map(function (r) {
-            return '<tr><td><small>' + r[0] + '</small>' + r[2] + '</td><td class="num">' + r[1] + '</td></tr>';
+            var text = r.labels.join(', ');
+            return '<tr><td>' + r.html + '<small>' + text.charAt(0).toUpperCase() + text.slice(1) + '</small></td><td class="num">' + r.value + '</td></tr>';
         }).join('') + '</tbody></table>' : '<div class="wf-muted small">Belum ada konten dengan data insight di periode ini.</div>');
     }
 
@@ -471,7 +398,7 @@
         var t = data.team || {};
         var c = t.creators || [], d = t.designers || [];
         $('#caCreators').html(c.length
-            ? '<thead><tr><th>Nama</th><th class="num">Tayang</th><th class="num">Tepat waktu</th><th class="num">Revisi / konten</th><th class="num">Rata-rata views</th><th class="num">Konten rutin</th><th class="num">Tertunda</th></tr></thead><tbody>'
+            ? '<thead><tr><th>Content creator</th><th class="num">Tayang</th><th class="num">Tepat waktu</th><th class="num">Revisi / konten</th><th class="num">Rata-rata views</th><th class="num">Konten rutin</th><th class="num">Tertunda</th></tr></thead><tbody>'
                 + c.map(function (r) {
                     return '<tr><td class="title"><strong>' + esc(r.name) + '</strong></td>'
                         + '<td class="num">' + cmp(r.published, r.prev_published) + ' <span class="wf-muted">/ ' + r.planned + '</span></td>'
@@ -483,7 +410,7 @@
                 }).join('') + '</tbody>'
             : '<tr><td class="wf-empty">Belum ada konten dengan PIC di periode ini.</td></tr>');
         $('#caDesigners').html(d.length
-            ? '<thead><tr><th>Nama</th><th class="num">Job diserahkan</th><th class="num">Tepat deadline</th><th class="num">Lama pengerjaan</th><th class="num">Revisi / job</th><th class="num">Terlambat (aktif)</th></tr></thead><tbody>'
+            ? '<thead><tr><th>Designer</th><th class="num">Job diserahkan</th><th class="num">Tepat deadline</th><th class="num">Lama pengerjaan</th><th class="num">Revisi / job</th><th class="num">Terlambat (aktif)</th></tr></thead><tbody>'
                 + d.map(function (r) {
                     return '<tr><td class="title"><strong>' + esc(r.name) + '</strong></td>'
                         + '<td class="num">' + r.delivered + (r.finished ? ' <span class="wf-muted">(' + r.finished + ' selesai)</span>' : '') + '</td>'
@@ -505,13 +432,13 @@
             $('#caTime').empty();
             return;
         }
-        var story = 'Dari <b>' + t.samples + ' konten</b>, rata-rata mendapat <b>' + num(t.overall_avg) + ' views</b> di ' + t.after_days + ' hari pertama.';
+        var story = '<b>' + t.samples + '</b> konten 90 hari terakhir, rata-rata <b>' + num(t.overall_avg) + '</b> views di ' + t.after_days + ' hari pertama.';
         if (t.best_slot) {
             story += ' Tayang jam <b>' + esc(t.best_slot.label) + '</b> paling bagus: rata-rata <b>' + num(t.best_slot.avg) + ' views</b>'
                 + (t.best_slot.ratio > 1 ? ' (' + Math.round((t.best_slot.ratio - 1) * 100) + '% di atas rata-rata)' : '') + '.';
         }
         if (t.best_day) story += ' Hari terbaik: <b>' + esc(t.best_day.label) + '</b>.';
-        if (!t.best_slot && !t.best_day) story += ' Untuk menentukan waktu terbaik, tiap jam/hari butuh minimal ' + t.min_posts + ' konten; terus isi datanya.';
+        if (!t.best_slot && !t.best_day) story += ' Waktu terbaik muncul setelah ada minimal ' + t.min_posts + ' konten per jam atau hari.';
         $('#caTimeStory').html(story);
 
         var bars = function (groups, best) {
@@ -542,7 +469,9 @@
         var only = $('#caOnlyNew').is(':checked');
         var list = data.items.filter(function (i) { return !only || i.published_in_range; })
             .filter(function (i) { return sortBy !== 'er' || (i.er !== null && (i.reach || 0) >= 50); })
-            .sort(function (a, b) { return (b[sortBy] || 0) - (a[sortBy] || 0); }).slice(0, 20);
+            .sort(function (a, b) { return (b[sortBy] || 0) - (a[sortBy] || 0); });
+        var total = list.length;
+        if (!showAll) list = list.slice(0, 10);
         if (!list.length) {
             $('#caTable').html('<tr><td class="wf-empty">Tidak ada konten dengan data insight' + (only ? ' yang tayang di periode ini' : '') + '.</td></tr>');
             return;
@@ -564,8 +493,11 @@
                     return '<td class="num' + (c[0] === sortBy ? ' is-sort' : '') + '">' + v + '</td>';
                 }).join('') + '</tr>';
         }).join('');
-        $('#caTable').html(head + '<tbody>' + body + '</tbody>');
+        $('#caTable').html(head + '<tbody>' + body + '</tbody>'
+            + (total > list.length ? '<tfoot><tr><td colspan="' + (cols.length + 2) + '"><button type="button" class="btn btn-link btn-sm p-0" id="caMore">Lihat semua (' + total + ')</button></td></tr></tfoot>' : ''));
     }
+    var showAll = false;
+    $('#caTable').on('click', '#caMore', function () { showAll = true; renderTable(); });
     $('#caTable').on('click', '.ca-sort', function () {
         sortBy = $(this).data('sort');
         // growth is about all tracked content, the rest about content of the period

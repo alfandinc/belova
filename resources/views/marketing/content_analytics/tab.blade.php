@@ -29,9 +29,8 @@
         <option value="">Semua jenis</option>
         @foreach($jenisKonten as $j)<option value="{{ $j }}">{{ $j }}</option>@endforeach
     </select>
+    <span class="ca-note" id="caPeriod"></span>
 </div></div>
-
-<div class="ca-note" id="caPeriod"></div>
 
 <div id="caBody">
     {{-- KONTEN --}}
@@ -67,7 +66,7 @@
         <div class="card ca-card">
             <div class="ca-card-head">
                 <h6 class="ca-card-title">Peringkat konten</h6>
-                <label class="ca-only"><input type="checkbox" id="caOnlyNew" checked> Hanya yang tayang di periode ini</label>
+                <label class="ca-only"><input type="checkbox" id="caOnlyNew" checked> Hanya yang tayang periode ini</label>
             </div>
             <div class="table-responsive"><table class="pk-dt ca-table" id="caTable"></table></div>
         </div>
@@ -81,7 +80,6 @@
                             <button type="button" class="btn btn-outline-primary active" data-by="slots">Jam</button>
                             <button type="button" class="btn btn-outline-primary" data-by="days">Hari</button>
                         </div>
-                        <span class="ca-note">Rata-rata views 3 hari pertama, konten 90 hari terakhir</span>
                     </div>
                     <p class="ca-story" id="caTimeStory"></p>
                     <div id="caTime"></div>
@@ -90,13 +88,12 @@
             <div class="col-lg-6">
                 <div class="card ca-card">
                     <div class="ca-card-head">
-                        <h6 class="ca-card-title">Performa per kelompok</h6>
+                        <h6 class="ca-card-title" title="Rata-rata konten yang tayang di periode ini">Rata-rata views per kelompok</h6>
                         <div class="btn-group btn-group-sm" id="caGroup" role="group" aria-label="Kelompok">
                             <button type="button" class="btn btn-outline-primary active" data-group="pilar">Pilar</button>
                             <button type="button" class="btn btn-outline-primary" data-group="jenis">Jenis</button>
                             <button type="button" class="btn btn-outline-primary" data-group="brand">Klinik</button>
                         </div>
-                        <span class="ca-note">Rata-rata konten yang tayang di periode ini</span>
                     </div>
                     <div id="caBreakdown"></div>
                 </div>
@@ -104,48 +101,44 @@
         </div>
     </div>
 
-    {{-- FOLLOWERS per clinic (each clinic = its connected Instagram account) --}}
-    <div>
-        <div class="card ca-card" id="caFollowersCard">
-            <div class="ca-card-head"><h6 class="ca-card-title">Perkembangan followers</h6><span class="ca-note">Per akun Instagram, tidak ikut filter klinik, pilar dan jenis</span></div>
-            <div class="ca-clinics" id="caClinics"></div>
-
-            <div id="caFollowerDetail" class="ca-fdetail">
-                <div class="ca-fdetail-title" id="caFollowerTitle"></div>
-                <p class="ca-story" id="caFollowerStory"></p>
-                <div id="caFollowerData">
-                    <div class="pk-kpis" id="caFollowerKpis"></div>
-                    <div class="ca-subtitle">Jumlah followers per hari</div>
+    {{-- FOLLOWERS over time, per Instagram account (does not follow the klinik / pilar / jenis filters) --}}
+    <div class="card ca-card" id="caFollowersCard" style="display:none">
+        <div class="ca-card-head">
+            <h6 class="ca-card-title">Perkembangan followers</h6>
+            <div class="btn-group btn-group-sm cp-scroll-x" id="caAccounts" role="group" aria-label="Akun Instagram"></div>
+        </div>
+        <p class="ca-story" id="caFollowerStory"></p>
+        <div id="caFollowerData">
+            <div class="row">
+                <div class="col-lg-6" id="caFollowerCol">
                     <div class="ca-chart" id="caFollowerChart"></div>
-                    <div class="ca-legend"><span><i class="line"></i>Jumlah followers</span><span><i class="est"></i>Perkiraan (hari tanpa update)</span><span><i class="post"></i>Ada konten tayang (arahkan kursor untuk judulnya)</span></div>
-                    <div id="caFollowBox">
-                        <div class="ca-subtitle mt-4">Follow &amp; berhenti follow per hari</div>
-                        <div class="ca-chart" id="caFollowChart"></div>
-                        <div class="ca-legend"><span><i class="new"></i>Mulai follow</span><span><i class="unf"></i>Berhenti follow</span></div>
-                    </div>
-                    <div id="caDemoBox">
-                        <div class="ca-subtitle mt-4">Siapa followers-nya?</div>
-                        <p class="ca-story" id="caDemoStory"></p>
-                        <div class="ca-demo" id="caDemo"></div>
-                    </div>
-                    <p class="ca-note mt-3 mb-0" id="caFollowerMissing"></p>
+                    <div class="ca-legend"><span><i class="line"></i>Followers</span><span><i class="est"></i>Perkiraan</span><span><i class="post"></i>Ada konten tayang</span></div>
+                </div>
+                <div class="col-lg-6" id="caFollowBox">
+                    <div class="ca-chart" id="caFollowChart"></div>
+                    <div class="ca-legend"><span><i class="new"></i>Mulai follow</span><span><i class="unf"></i>Berhenti follow</span></div>
                 </div>
             </div>
+            <div class="ca-demo" id="caDemo"></div>
+            <p class="ca-note mt-2 mb-0" id="caFollowerMissing"></p>
         </div>
     </div>
 
     {{-- TIM --}}
-    <div>
-        <div class="card ca-card">
-            <div class="ca-card-head"><h6 class="ca-card-title">Content creator</h6><span class="ca-note">PIC konten, semua klinik. Panah = dibanding periode sebelumnya</span></div>
-            <div class="table-responsive"><table class="pk-dt ca-table" id="caCreators"></table></div>
-        </div>
-        <div class="card ca-card">
-            <div class="ca-card-head"><h6 class="ca-card-title">Designer</h6></div>
-            <div class="table-responsive"><table class="pk-dt ca-table" id="caDesigners"></table></div>
-        </div>
-        <p class="ca-note">Tepat waktu = tayang paling lambat 30 menit dari jadwal. Tepat deadline = designer menandai <em>Selesai dikerjakan</em> paling lambat di hari deadline.
-            Lama pengerjaan = dari <em>Mulai kerjakan</em> sampai pertama kali <em>Selesai dikerjakan</em>. Revisi = jumlah "Revisi masuk" yang dicatat.</p>
-        <p class="ca-note" id="caFoot"></p>
+    <div class="card ca-card" id="caTeam">
+        <div class="table-responsive"><table class="pk-dt ca-table" id="caCreators"></table></div>
+        <div class="table-responsive"><table class="pk-dt ca-table" id="caDesigners"></table></div>
     </div>
+
+    <details class="ca-note ca-help">
+        <summary>Arti angka di halaman ini</summary>
+        <ul>
+            <li>Views baru = pertambahan views selama periode. Panah = dibanding <span id="caPrev">periode sebelumnya</span>.</li>
+            <li>Engagement rate (ER) = (likes + komentar + saves + shares) ÷ reach. Konten dengan reach di bawah 50 tidak dihitung.</li>
+            <li>Tepat waktu = tayang paling lambat 30 menit dari jadwal. Tepat deadline = designer menandai <em>Selesai dikerjakan</em> paling lambat di hari deadline.</li>
+            <li>Lama pengerjaan = dari <em>Mulai kerjakan</em> sampai pertama kali <em>Selesai dikerjakan</em>. Revisi = jumlah "Revisi masuk" yang dicatat.</li>
+            <li>Followers dan tim selalu menghitung semua konten, tidak ikut filter klinik, pilar dan jenis.</li>
+        </ul>
+        <span id="caFoot"></span>
+    </details>
 </div>

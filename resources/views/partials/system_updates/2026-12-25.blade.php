@@ -59,7 +59,7 @@
       <li>Content Plan: isi brief kembali memakai editor teks (tebal, daftar, link), dan brief yang dikosongkan benar-benar terhapus</li>
       <li><b>Ide Konten</b>: tombol di kartu dihilangkan. <b>Klik kartunya</b> untuk approve, reject, menjadwalkan atau mengubah ide</li>
       <li>Ide Konten: mengubah ide tidak lagi mengosongkan <b>PIC</b>-nya</li>
-      <li><b>Analitik</b> lebih ringkas, dengan jumlah <b>followers</b> tiap akun di kanan atas. Klik judul kolom untuk mengurutkan peringkat konten</li>
+      <li><b>Analitik</b> lebih ringkas dan pendek, dengan jumlah <b>followers</b> tiap akun di kanan atas. Klik judul kolom untuk mengurutkan peringkat konten</li>
       <li>Content Plan lebih <b>cepat dibuka</b>: jadwal minggu ini langsung tampil bersama halamannya</li>
       <li>Content Plan: pindah minggu selalu mulai dari Senin (minggu ini: dari hari ini)</li>
       <li>Menu baru <b>Live</b>: catat hasil live TikTok, Shopee dan Instagram (isian sama dengan laporan TikTok), lihat laporan per bulan, per host dan per jam tayang, dan unduh ke Excel</li>
