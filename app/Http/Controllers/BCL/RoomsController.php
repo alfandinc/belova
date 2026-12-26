@@ -103,7 +103,7 @@ class RoomsController extends Controller
         $hasRental = tr_renter::where('room_id', $room->id)
             ->whereDate('tgl_selesai', '>', Carbon::today()->format('Y-m-d'))
             ->exists();
-        if ($hasRental) {
+        if ($hasRental || $this->rental->overstaysByRoom($room->id)->isNotEmpty()) {
             return $this->respond($request, 'Kamar masih memiliki penyewa aktif atau antrian booking, tidak bisa dihapus.', 422);
         }
         $room->delete();
@@ -183,14 +183,16 @@ class RoomsController extends Controller
     {
         $today = Carbon::today()->format('Y-m-d');
         $rooms = Rooms::with('category')->orderedForMapping()->get();
-        $active = tr_renter::with('renter')
+        $active = tr_renter::with(['renter', 'tambahan'])
             ->whereDate('tgl_mulai', '<=', $today)
             ->whereDate('tgl_selesai', '>', $today)
             ->get()
             ->keyBy('room_id');
         // Ended but not extended/checked out: the tenant still lives there (lewat masa sewa).
         $overstays = $this->rental->overstaysByRoom()->reject(fn ($o) => $active->has($o->room_id));
-        $paid = $this->rental->paidByDoc($active->pluck('trans_id')->merge($overstays->pluck('trans_id')));
+        $overstays->each->load('tambahan');
+        $living = $active->values()->concat($overstays->values());
+        $paid = $this->rental->paidByDoc($living->pluck('trans_id')->merge($living->flatMap(fn ($t) => $t->tambahan->pluck('kode'))));
         $futureBookings = tr_renter::with('renter')
             ->whereNull('cancelled_at')
             ->whereDate('tgl_mulai', '>', $today)
@@ -209,8 +211,15 @@ class RoomsController extends Controller
             $trx = $current ?: $over;
             $bookings = ($futureBookings->get($room->id) ?? collect())->values();
             $nextBooking = $bookings->first();
-            // A transaction without revenue lines (legacy room-change record) has nothing to collect.
-            $kurang = $trx && $paid->has($trx->trans_id) ? max((float) $trx->harga - $paid[$trx->trans_id], 0) : 0;
+            $kurang = $trx ? $this->rental->outstanding($trx, $paid) : 0;
+            $extraTotal = $trx ? (float) $trx->tambahan->sum(fn ($e) => $this->rental->extraTotal($e)) : 0;
+            // Bill to open from the room panel: the rent first, else the first unpaid extra.
+            $payDoc = null;
+            if ($kurang > 0) {
+                $payDoc = $this->rental->rentOutstanding($trx, $paid) > 0
+                    ? $trx->trans_id
+                    : optional($trx->tambahan->first(fn ($e) => $this->rental->extraTotal($e) - (float) ($paid[$e->kode] ?? 0) > 0.009))->kode;
+            }
             $daysLeft = $trx ? (int) $today->diffInDays(Carbon::parse($trx->tgl_selesai), false) : null;
             $renter = optional($trx)->renter;
 
@@ -229,7 +238,9 @@ class RoomsController extends Controller
                 'days_over' => $over ? (int) Carbon::parse($over->tgl_selesai)->diffInDays($today) : 0,
                 'kurang' => $kurang,
                 'harga' => (float) optional($trx)->harga,
-                'paid' => $trx ? (float) ($paid[$trx->trans_id] ?? 0) : 0,
+                'extra_total' => $extraTotal,
+                'pay_doc' => $payDoc,
+                'paid' => $trx ? (float) ($paid[$trx->trans_id] ?? 0) + (float) $trx->tambahan->sum(fn ($e) => $paid[$e->kode] ?? 0) : 0,
                 'nama' => optional($renter)->nama,
                 'phone' => optional($renter)->phone,
                 'deposit' => (float) optional($renter)->deposit_balance,

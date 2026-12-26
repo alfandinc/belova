@@ -2,11 +2,13 @@
 
 namespace App\Support\Marketing;
 
+use App\Models\Marketing\Campaign;
 use App\Models\Marketing\Program;
 use App\Models\Marketing\ProgramLink;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 /** Which campaign an event / promo belongs to, for the modules that own them (Events, Promo). */
 class CampaignUsage
@@ -37,6 +39,12 @@ class CampaignUsage
                 'status' => $l->campaign->status,
                 'url' => $viewer ? url('/marketing/program/' . $l->program_id . '/campaign/' . $l->campaign_id) : null,
             ]])->all();
+    }
+
+    /** Campaign the item is in, or null. */
+    public static function idOf(string $type, int $id): ?int
+    {
+        return self::link($type, $id)?->campaign_id;
     }
 
     /** Why the item may not be deleted, or null. A closed campaign and recorded spending are kept as they were. */
@@ -72,6 +80,42 @@ class CampaignUsage
             }
             $link->delete();
         });
+    }
+
+    /**
+     * Put an item without measures or costs of its own (a live) into a campaign of its unit, or take it out with null.
+     * A campaign that is closed keeps what it has.
+     */
+    public static function pasang(string $type, int $id, string $nama, string $unit, ?int $campaignId): void
+    {
+        if (!self::ready()) {
+            return;
+        }
+        $tolak = fn (string $pesan) => throw ValidationException::withMessages(['campaign_id' => $pesan]);
+        $link = self::link($type, $id);
+        $lama = $link?->campaign;
+        $baru = $campaignId ? Campaign::with('program:id,brand,status')->find($campaignId) : null;
+        if ($campaignId && (!$baru || $baru->program?->brand !== $unit)) {
+            $tolak('Pilih campaign dari unit yang sama.');
+        }
+        if ((int) $lama?->id === (int) $baru?->id) {
+            return;
+        }
+        if ($lama?->status === 'selesai') {
+            $tolak('Campaign "' . $lama->nama . '" sudah selesai, jadi isinya tidak bisa diubah.');
+        }
+        if ($baru && (in_array($baru->status, ['selesai', 'batal', 'ditolak'], true) || in_array($baru->program->status, ['selesai', 'batal'], true))) {
+            $tolak('Campaign "' . $baru->nama . '" sudah ditutup.');
+        }
+        $label = ProgramLink::TYPE_LABEL[$type] . ': ' . $nama;
+        $lama?->logStatus('lepas_item', null, null, $label);
+        if (!$baru) {
+            $link?->delete();
+
+            return;
+        }
+        ProgramLink::updateOrCreate(['linkable_type' => $type, 'linkable_id' => $id], ['program_id' => $baru->program_id, 'campaign_id' => $baru->id]);
+        $baru->logStatus('tambah_item', null, null, $label);
     }
 
     private static function link(string $type, int $id): ?ProgramLink

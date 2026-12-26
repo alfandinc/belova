@@ -117,8 +117,9 @@ class FinJurnalController extends Controller
     }
 
     /**
-     * Delete one payment (all lines sharing a no_jurnal). The first payment of a rent
-     * belongs to the rent itself and is removed by deleting the transaction.
+     * Delete one payment (all lines sharing a no_jurnal). The first payment of a rent also carries the revenue
+     * line that tracks the rent as receivable: that line stays at Rp 0, so the bill returns to Belum Lunas.
+     * A security deposit received in the same journal is kept (it is settled from the Uang Jaminan menu).
      */
     public function income_delete(Request $request)
     {
@@ -130,15 +131,23 @@ class FinJurnalController extends Controller
                 }
 
                 $docId = $lines->first()->doc_id;
-                $isRent = tr_renter::where('trans_id', $docId)->exists();
-                $firstJurnal = Fin_jurnal::where('doc_id', $docId)->orderBy('id')->value('no_jurnal');
-                if ($isRent && $firstJurnal === $request->id) {
-                    throw new \RuntimeException('Pembayaran awal sewa tidak dapat dihapus. Hapus transaksi sewa untuk membatalkannya.');
+                $keep = null;
+                if (tr_renter::where('trans_id', $docId)->exists()) {
+                    $lines = $lines->where('identity', '!=', 'Uang Jaminan')->values();
+                    $hasOther = Fin_jurnal::where('doc_id', $docId)->where('kode_akun', RentalService::ACCOUNT_REVENUE)->where('pos', 'K')
+                        ->where('no_jurnal', '!=', $request->id)->exists();
+                    $keep = $hasOther ? null : $lines->where('kode_akun', RentalService::ACCOUNT_REVENUE)->where('pos', 'K')->first();
+                    if ($lines->sum('debet') + $lines->sum('kredit') <= 0) {
+                        throw new \RuntimeException('Tidak ada pembayaran sewa yang bisa dihapus di sini. Uang jaminan diatur lewat menu Uang Jaminan di Daftar Kamar.');
+                    }
                 }
 
-                $this->assertDepositReversible($lines);
+                $this->rental->assertDepositReversible($lines);
                 $this->rental->revertDepositLines($lines);
-                Fin_jurnal::whereIn('id', $lines->pluck('id'))->delete();
+                Fin_jurnal::whereIn('id', $lines->pluck('id'))->when($keep, fn ($q) => $q->where('id', '!=', $keep->id))->delete();
+                if ($keep) {
+                    Fin_jurnal::whereKey($keep->id)->update(['kredit' => 0]);
+                }
                 $this->rental->audit('delete_payment', $docId, 'Hapus pembayaran no. jurnal ' . $request->id, ['jurnal' => $lines->map->only(['tanggal', 'kode_akun', 'debet', 'kredit', 'identity', 'metode_bayar', 'catatan'])->values()]);
             });
 
@@ -183,7 +192,7 @@ class FinJurnalController extends Controller
         try {
             DB::transaction(function () use ($request) {
                 $lines = Fin_jurnal::where('doc_id', $request->id)->get();
-                $this->assertDepositReversible($lines);
+                $this->rental->assertDepositReversible($lines);
                 $this->rental->revertDepositLines($lines);
                 Fin_jurnal::whereIn('id', $lines->pluck('id'))->delete();
                 InventoryMaintenance::where('doc_id', $request->id)->delete();
@@ -379,7 +388,9 @@ class FinJurnalController extends Controller
     /** Monthly report: occupancy, cash by method, revenue by room/category, receivable aging, move-ins/outs. */
     public function report(Request $request)
     {
-        $month = Carbon::createFromFormat('Y-m', $request->query('bulan', now()->format('Y-m')))->startOfMonth();
+        // Day 1 added explicitly: "Y-m" alone takes today's day, so on the 31st a 30-day month became the next one.
+        $bulan = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $request->query('bulan')) ? $request->query('bulan') : now()->format('Y-m');
+        $month = Carbon::parse($bulan . '-01')->startOfMonth();
         $start = $month->copy();
         $end = $month->copy()->endOfMonth();
         $days = $start->daysInMonth;
@@ -510,20 +521,6 @@ class FinJurnalController extends Controller
             : ($trx->identity === 'Pindah Kamar' ? 'upgrade kamar ' : 'sewa kamar ') . $docId;
 
         return [$renter, $label, max($total - $paid, 0)];
-    }
-
-    /** Refuse deleting lines that would push a renter deposit below zero. */
-    protected function assertDepositReversible(Collection $lines): void
-    {
-        $lines->where('kode_akun', RentalService::ACCOUNT_DEPOSIT)
-            ->groupBy('kode_subledger')
-            ->each(function (Collection $rows, $renterId) {
-                $net = (float) $rows->sum('kredit') - (float) $rows->sum('debet');
-                $renter = renter::find($renterId);
-                if ($renter && $net > 0 && (float) $renter->deposit_balance < $net) {
-                    throw new \RuntimeException('Deposit ' . $renter->nama . ' sudah terpakai, data ini tidak dapat dihapus.');
-                }
-            });
     }
 
     protected function withExpenseDetails(Collection $lines): Collection

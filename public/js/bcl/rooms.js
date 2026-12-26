@@ -91,6 +91,7 @@
         return $.getJSON(cfg.urls.data).done(function (payload) {
             state.data = payload;
             state.unpaid = null;
+            state.formData = null; // tenants per room change after checkout, renewal or cancel
             render();
             if (state.openRoomId) renderRoomPanel(state.openRoomId);
         });
@@ -274,7 +275,7 @@
                 '</dl></div>';
 
             html += '<div class="bcl-section"><div class="bcl-section__title">Pembayaran <span class="text-muted font-weight-normal">' + esc(room.trans_id) + '</span></div>' +
-                '<div class="bcl-money"><div><span>Tagihan</span><strong>' + rp(room.harga) + '</strong></div>' +
+                '<div class="bcl-money"><div><span>Tagihan' + (room.extra_total > 0 ? ' + tambahan' : '') + '</span><strong>' + rp(room.harga + room.extra_total) + '</strong></div>' +
                 '<div><span>Dibayar</span><strong>' + rp(room.paid) + '</strong></div>' +
                 '<div class="' + (room.kurang > 0 ? 'is-bad' : '') + '"><span>Kurang</span><strong>' + (room.kurang > 0 ? rp(room.kurang) : 'Lunas') + '</strong></div></div></div>';
 
@@ -384,7 +385,7 @@
         switch (act) {
             case 'rent': openSewa({ roomId: room.id, title: 'Sewa Kamar ' + room.room_name }); break;
             case 'extend': openSewa({ roomId: room.id, renterId: room.id_renter, startDate: room.tgl_selesai, title: 'Perpanjang Sewa ' + room.room_name, note: 'Perpanjangan ' + room.trans_id }); break;
-            case 'pay': openPay(room.trans_id); break;
+            case 'pay': openPay(room.pay_doc || room.trans_id); break;
             case 'extra': openExtra(room.trans_id); break;
             case 'move': $('#md_room').modal('hide'); window.bclOpenChangeRoom(room.trans_id); break;
             case 'checkout': $('#md_room').modal('hide'); window.bclOpenRefund(room.trans_id, 'Kamar ' + room.room_name); break;
@@ -477,6 +478,7 @@
             $('#tgl_masuk').val(opts.startDate || cfg.today);
             $('#tgl_bayar').val(cfg.today);
             $('#catatan').val(opts.note || '');
+            payFull = false;
             $('#nominal').data('price', 0).val('');
             var room = roomById(opts.roomId);
             loadSewaPricelist($('#kamar option:selected').data('category'), opts.renterId && room ? room.lama_sewa : null, room ? room.jangka_sewa : null);
@@ -493,6 +495,17 @@
         if (isCustom()) return digits($('#sewa_custom_price').val());
         var list = parseFloat($('#pricelist option:selected').data('harga')) || 0;
         return Math.max(list - digits($('#sewa_diskon').val()), 0);
+    }
+
+    // The payment starts empty (= belum dibayar). After "Bayar penuh" it follows the price until typed over.
+    var payFull = false;
+    function syncNominal() {
+        var price = sewaNetPrice();
+        $('#nominal').data('price', price);
+        if (payFull) {
+            var deposit = $('#use_deposit').is(':checked') ? digits($('#deposit_amount').val()) : 0;
+            setMoney($('#nominal'), Math.max(price - deposit, 0));
+        }
     }
 
     function updateSewaHint() {
@@ -532,6 +545,8 @@
 
         if (!price) {
             $hint.text('');
+        } else if (!paid) {
+            $hint.addClass('is-warn').text('Belum dibayar. ' + rp(price) + ' tercatat sebagai Belum Lunas.');
         } else if (paid < price) {
             $hint.addClass('is-warn').text('Dibayar ' + rp(paid) + ' dari ' + rp(price) + '. Sisa ' + rp(price - paid) + ' tercatat sebagai Belum Lunas (DP).');
         } else if (paid > price) {
@@ -550,13 +565,21 @@
             $('#sewa_custom').show();
             refreshCustomSuggestion();
         }
-        var price = sewaNetPrice();
-        $('#nominal').data('price', price);
-        setMoney($('#nominal'), price);
         $('#use_deposit').prop('checked', false);
         $('#deposit_amount').hide().val(0);
+        syncNominal();
         updateSewaHint();
     });
+    $('#btn_pay_full').on('click', function () {
+        if (!sewaNetPrice()) {
+            toast('Pilih paket dulu.', 'error');
+            return;
+        }
+        payFull = true;
+        syncNominal();
+        updateSewaHint();
+    });
+    $('#nominal').on('input', function () { payFull = false; });
     $('#sewa_renter').on('change', function () {
         var deposit = parseFloat($(this).find(':selected').data('deposit')) || 0;
         $('#renter_deposit_display').text(rp(deposit));
@@ -571,9 +594,10 @@
         var use = Math.min(deposit, price || deposit);
         $('#deposit_amount').toggle(this.checked);
         setMoney($('#deposit_amount'), this.checked ? use : 0);
-        if (price) setMoney($('#nominal'), this.checked ? Math.max(price - use, 0) : price);
+        syncNominal();
         updateSewaHint();
     });
+    $('#deposit_amount').on('input', syncNominal);
     $('#nominal, #deposit_amount, #tgl_masuk').on('input change', updateSewaHint);
     $('#btn_topup_deposit').on('click', function () {
         if (!$('#sewa_renter').val()) {
@@ -614,11 +638,9 @@
     }
 
     function applyCustomPrice() {
-        var price = sewaNetPrice();
-        $('#nominal').data('price', price);
-        setMoney($('#nominal'), price);
         $('#use_deposit').prop('checked', false);
         $('#deposit_amount').hide().val(0);
+        syncNominal();
         updateSewaHint();
     }
 
@@ -1016,7 +1038,7 @@
         var header = ['Kamar', 'Lantai', 'Kategori', 'Status', 'Penyewa', 'Mulai', 'Selesai', 'Paket', 'Tagihan', 'Kurang', 'Catatan'];
         var rows = (state.data.rooms || []).map(function (r) {
             return [r.room_name, r.floor, r.category_name, r.is_occupied ? 'Terisi' : (r.status === 'booked' ? 'Booking' : 'Kosong'), r.nama, r.tgl_mulai, r.tgl_selesai,
-                r.lama_sewa ? r.lama_sewa + ' ' + r.jangka_sewa : '', r.harga || '', r.kurang || '', r.notes];
+                r.lama_sewa ? r.lama_sewa + ' ' + r.jangka_sewa : '', r.harga + r.extra_total || '', r.kurang || '', r.notes];
         });
         var csv = [header].concat(rows).map(function (row) {
             return row.map(function (cell) { return '"' + String(cell == null ? '' : cell).replace(/"/g, '""') + '"'; }).join(';');
@@ -1035,11 +1057,9 @@
     $('.js-methods').html((window.BCL_METHODS || ['Tunai']).map(function (m) { return '<option value="' + esc(m) + '">' + esc(m) + '</option>'; }).join(''));
     $('#sewa_method, #sewa_jaminan').on('change input', updateSewaHint);
     $('#sewa_diskon').on('input', function () {
-        var price = sewaNetPrice();
-        $('#nominal').data('price', price);
-        setMoney($('#nominal'), price);
         $('#use_deposit').prop('checked', false);
         $('#deposit_amount').hide().val(0);
+        syncNominal();
         updateSewaHint();
     });
 

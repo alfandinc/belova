@@ -66,7 +66,7 @@
         var showCap = showCapaian(p), lewat = showCap ? waktuLewat(p) : null;
         var nTarget = (p.coverage || []).filter(function (t) { return t.target_besar !== null; }).length;
         var cgs = p.campaigns || [], aktif = cgs.filter(function (c) { return c.aktif; });
-        var n = { event: 0, promo: 0, konten: 0 };
+        var n = { event: 0, promo: 0, konten: 0, live: 0 };
         aktif.forEach(function (c) { Object.keys(n).forEach(function (t) { n[t] += (c.item_counts || {})[t] || 0; }); });
         var umum = p.anggaran_umum || 0;
         return '<div class="pk-kpis">'

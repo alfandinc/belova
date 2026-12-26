@@ -34,10 +34,12 @@ class tr_renterController extends Controller
             ->whereBetween('tanggal', [$start, $end])
             ->orderByDesc('tanggal')
             ->get();
-        $paid = $this->rental->paidByDoc($data->pluck('trans_id'));
+        $paid = $this->rental->paidByDoc($data->pluck('trans_id')->merge($data->flatMap->tambahan->pluck('kode')));
         $overdue = $this->rental->overstaysByRoom()->pluck('trans_id')->flip();
 
-        return view('bcl.transaksi.index', compact('data', 'paid', 'overdue', 'start', 'end'));
+        $owed = $data->mapWithKeys(fn ($trx) => [$trx->id => $this->rental->outstanding($trx, $paid)]);
+
+        return view('bcl.transaksi.index', compact('data', 'owed', 'overdue', 'start', 'end'));
     }
 
     public function show(Request $request)
@@ -88,6 +90,7 @@ class tr_renterController extends Controller
                 $extras = tb_extra_rent::where('parent_trans', $transaksi->trans_id)->get();
 
                 $lines = Fin_jurnal::whereIn('doc_id', $extras->pluck('kode')->push($transaksi->trans_id))->get();
+                $this->rental->assertDepositReversible($lines);
                 $this->rental->revertDepositLines($lines);
                 Fin_jurnal::whereIn('id', $lines->pluck('id'))->delete();
 
@@ -127,21 +130,19 @@ class tr_renterController extends Controller
             return back()->with('error', 'Refund uang sewa hanya bisa dilakukan supervisor.');
         }
 
+        $keluar = Carbon::parse($request->tgl_keluar ?: $request->tgl_refund)->format('Y-m-d');
         try {
-            DB::transaction(function () use ($request) {
-                $transaksi = tr_renter::where('trans_id', $request->kode_trans)->lockForUpdate()->firstOrFail();
-                $paid = (float) ($this->rental->paidByDoc([$transaksi->trans_id])[$transaksi->trans_id] ?? 0);
+            $transaksi = DB::transaction(function () use ($request, $keluar) {
+                $transaksi = tr_renter::with('room')->where('trans_id', $request->kode_trans)->whereNull('cancelled_at')->lockForUpdate()->firstOrFail();
                 $nominal = (float) $request->nominal_refund;
-                if ($nominal > $paid) {
-                    throw new \RuntimeException('Nominal refund melebihi jumlah yang sudah dibayar (Rp ' . number_format($paid, 0, ',', '.') . ')');
-                }
+                $this->rental->assertRefundable($transaksi->trans_id, $nominal);
 
-                $keluar = Carbon::parse($request->tgl_keluar ?: $request->tgl_refund)->format('Y-m-d');
                 if ($keluar < $transaksi->tgl_selesai) {
                     $transaksi->update(['tgl_selesai' => max($keluar, $transaksi->tgl_mulai)]);
                 }
                 // Leaving was declared, so the room is free once the (new) end date passes.
                 $this->rental->markCheckedOut($transaksi);
+                $this->rental->releaseExtraBeds($transaksi, $keluar);
 
                 if ($nominal > 0) {
                     $renter = renter::findOrFail($transaksi->id_renter);
@@ -152,12 +153,17 @@ class tr_renterController extends Controller
                     $this->rental->audit('refund', $transaksi->trans_id, $catatan, ['nominal' => $nominal, 'doc' => $noExp]);
                     $this->rental->journal(['no_jurnal' => $noJurnal, 'tanggal' => $request->tgl_refund, 'kode_akun' => RentalService::ACCOUNT_REFUND, 'debet' => $nominal, 'catatan' => $catatan, 'doc_id' => $noExp, 'identity' => 'Refund', 'pos' => 'D']);
                 }
-            });
 
-            return back()->with('success', 'Refund berhasil dilakukan');
+                return $transaksi;
+            });
         } catch (\Throwable $th) {
             return back()->with('error', $th->getMessage());
         }
+
+        // Same as Proses Keluar: the tenant who left is cut off from the room's WiFi.
+        $wifiNote = app(\App\Services\Mikrotik\MikrotikService::class)->resetRoomAfterCheckout($transaksi, Carbon::parse($keluar));
+
+        return back()->with('success', 'Refund berhasil dilakukan' . ($wifiNote ? ' (' . $wifiNote . ')' : ''));
     }
 
     public function reschedule(Request $request)
@@ -172,6 +178,9 @@ class tr_renterController extends Controller
         $transaksi = tr_renter::where('trans_id', $request->trans_id)->firstOrFail();
         if ($transaksi->identity === 'Pindah Kamar') {
             return back()->with('error', 'Transaksi pindah kamar tidak bisa di-reschedule. Reschedule transaksi sewa awalnya.');
+        }
+        if ($transaksi->cancelled_at || $transaksi->checked_out_at) {
+            return back()->with('error', 'Sewa ini sudah dibatalkan, pindah kamar atau keluar, tanggalnya tidak bisa diubah.');
         }
 
         $start = Carbon::parse($request->tgl_rencana_masuk)->startOfDay();
@@ -268,18 +277,18 @@ class tr_renterController extends Controller
         $today = Carbon::today();
         $limit = $today->copy()->addDays($days)->format('Y-m-d');
 
-        $active = tr_renter::with(['room.category', 'renter'])
+        $active = tr_renter::with(['room.category', 'renter', 'tambahan'])
             ->whereNull('cancelled_at')
             ->whereDate('tgl_mulai', '<=', $today->format('Y-m-d'))
             ->whereDate('tgl_selesai', '>', $today->format('Y-m-d'))
             ->whereDate('tgl_selesai', '<=', $limit)
             ->get();
-        $candidates = $active->concat($this->rental->overstaysByRoom()->values()->load('room.category'))
+        $candidates = $active->concat($this->rental->overstaysByRoom()->values()->load(['room.category', 'tambahan']))
             ->unique('id')
             ->filter(fn ($trx) => !tr_renter::where('id_renter', $trx->id_renter)->where('tgl_mulai', $trx->tgl_selesai)->whereNull('cancelled_at')->exists());
         $prices = Pricelist::whereIn('room_category', $candidates->pluck('room.room_category')->filter()->unique())
             ->orderBy('price')->get()->groupBy('room_category');
-        $paid = $this->rental->paidByDoc($candidates->pluck('trans_id'));
+        $paid = $this->rental->paidByDoc($candidates->pluck('trans_id')->merge($candidates->flatMap(fn ($t) => $t->tambahan->pluck('kode'))));
 
         return response()->json(['items' => $candidates->sortBy('tgl_selesai')->values()->map(function ($trx) use ($prices, $paid, $today) {
             $options = ($prices[optional($trx->room)->room_category] ?? collect())->map(fn ($pl) => [
@@ -297,7 +306,7 @@ class tr_renterController extends Controller
                 'phone' => optional($trx->renter)->phone,
                 'tgl_selesai' => $trx->tgl_selesai,
                 'days_left' => (int) $today->diffInDays(Carbon::parse($trx->tgl_selesai), false),
-                'kurang' => $paid->has($trx->trans_id) ? max((float) $trx->harga - $paid[$trx->trans_id], 0) : 0,
+                'kurang' => $this->rental->outstanding($trx, $paid),
                 'options' => $options,
             ];
         })]);
@@ -662,10 +671,7 @@ class tr_renterController extends Controller
                     $notes[] = 'sewa diakhiri ' . $keluar->format('Y-m-d');
                     $refund = (float) $request->refund;
                     if ($refund > 0) {
-                        $paid = (float) ($this->rental->paidByDoc([$trx->trans_id])[$trx->trans_id] ?? 0);
-                        if ($refund > $paid) {
-                            throw new \RuntimeException('Refund melebihi yang sudah dibayar (Rp ' . number_format($paid, 0, ',', '.') . ').');
-                        }
+                        $this->rental->assertRefundable($trx->trans_id, $refund);
                         $base = ['no_jurnal' => $this->rental->nextNoJurnal(), 'tanggal' => date('Y-m-d'), 'doc_id' => $this->rental->nextNoExp(), 'identity' => 'Refund',
                             'catatan' => 'Refund sewa ' . $trx->trans_id . ' kepada ' . $renter->nama . ($request->alasan ? ', alasan: ' . $request->alasan : '')];
                         $this->rental->journal($base + ['kode_akun' => RentalService::ACCOUNT_CASH, 'kredit' => $refund, 'pos' => 'K', 'metode_bayar' => $method]);
@@ -688,6 +694,7 @@ class tr_renterController extends Controller
                     $notes[] = 'tagihan lewat masa sewa ' . $days . ' hari x Rp ' . number_format((float) $request->overstay_rate, 0, ',', '.');
                 }
                 $this->rental->markCheckedOut($trx);
+                $this->rental->releaseExtraBeds($trx, $keluar);
 
                 if ($request->filled('inspection_items') || $request->filled('catatan_kamar') || $request->hasFile('foto') || $request->filled('jumlah_kunci')) {
                     $photo = $this->storeInspectionPhoto($request->file('foto'), $trx->trans_id);

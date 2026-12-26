@@ -175,7 +175,8 @@
                         </div>
                         <div class="form-group col-md-4">
                             <label>Dibayar Tunai/Transfer (Rp)</label>
-                            <input type="text" inputmode="numeric" id="nominal" required name="nominal" class="form-control js-money" autocomplete="off">
+                            <div class="input-group"><input type="text" inputmode="numeric" id="nominal" name="nominal" class="form-control js-money" autocomplete="off"><div class="input-group-append"><button type="button" class="btn btn-outline-primary" id="btn_pay_full">Bayar penuh</button></div></div>
+                            <small class="text-muted">Kosongkan kalau belum dibayar (tercatat Belum Lunas).</small>
                             <div class="form-check mt-1" id="overpay_to_deposit_wrap" style="display:none;">
                                 <input class="form-check-input" type="checkbox" value="1" id="overpay_to_deposit" name="overpay_to_deposit">
                                 <label class="form-check-label" for="overpay_to_deposit">Simpan kelebihan ke deposit</label>

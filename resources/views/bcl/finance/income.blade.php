@@ -17,11 +17,9 @@ $data = $data;
                     <span>{{config('app.name')}}</span>
                 </div><!--end col-->
                 <div class="col-auto align-self-center">
-                    @can('Pemasukan')
                     <a href="#addBiaya" data-toggle="modal" data-target="#md_pay_biaya" class="btn btn-primary btn-sm btn-square btn-outline-dashed waves-effect waves-light">
                         <i data-feather="plus" class="align-self-center icon-xs"></i> Input Pemasukan
                     </a>
-                    @endcan
                 </div><!--end col-->
             </div><!--end row-->
         </div><!--end page-title-box-->
@@ -143,9 +141,10 @@ $data = $data;
                                             <td>{{$data->catatan}}</td>
                                             <td class="text-right">{{$data->debet}} </td>
                                             <td class="text-right">
-                                                @can('bcl-supervise')
-                                                <a class="btn btn-xs btn-square btn-danger" onclick="deletes(event)" href="{{route('bcl.income.delete',$data->no_jurnal)}}"><i class="fas fa-trash"></i></i></button>
-                                                    @endcan
+                                                {{-- Jaminan yang diterima bersama sewa diatur lewat menu Uang Jaminan, bukan dihapus dari sini --}}
+                                                @if(Gate::allows('bcl-supervise') && !($data->identity === 'Uang Jaminan' && !str_starts_with((string) $data->doc_id, 'JM')))
+                                                <a class="btn btn-xs btn-square btn-danger" onclick="deletes(event)" href="{{route('bcl.income.delete',$data->no_jurnal)}}"><i class="fas fa-trash"></i></a>
+                                                @endif
                                             </td>
 
                                         </tr>

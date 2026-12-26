@@ -323,7 +323,7 @@ class RentalService
         $others = tr_renter::where(function ($q) use ($ended) {
             $q->whereIn('id_renter', $ended->pluck('id_renter')->unique())
                 ->orWhereIn('room_id', $ended->pluck('room_id')->unique());
-        })->whereDate('tgl_mulai', '<=', $today)->get(['id', 'id_renter', 'room_id', 'tgl_mulai']);
+        })->whereNull('cancelled_at')->whereDate('tgl_mulai', '<=', $today)->get(['id', 'id_renter', 'room_id', 'tgl_mulai']);
 
         return $ended->filter(function ($trx) use ($others) {
             $nextDay = Carbon::parse($trx->tgl_selesai)->addDay()->format('Y-m-d');
@@ -342,7 +342,10 @@ class RentalService
 
     public function roomHasOverlap(int $roomId, $start, $end, ?string $exceptTransId = null): bool
     {
+        // Cancelled bookings and rentals ended on their first day have a zero-length period: they occupy nothing.
         return tr_renter::where('room_id', $roomId)
+            ->whereNull('cancelled_at')
+            ->whereColumn('tgl_selesai', '>', 'tgl_mulai')
             ->when($exceptTransId, fn ($q) => $q->where('trans_id', '!=', $exceptTransId))
             ->whereDate('tgl_mulai', '<', Carbon::parse($end)->format('Y-m-d'))
             ->whereDate('tgl_selesai', '>', Carbon::parse($start)->format('Y-m-d'))
@@ -374,8 +377,67 @@ class RentalService
     }
 
     /**
-     * Outstanding room and extra transactions. A room transaction without any
-     * revenue line is a legacy room-change record with nothing to collect.
+     * What is still owed on the rent itself (extras excluded). $paid comes from paidByDoc().
+     * A room change without any revenue line is a legacy record with nothing to collect.
+     */
+    public function rentOutstanding(tr_renter $trx, Collection $paid): float
+    {
+        if ($trx->cancelled_at || ($trx->identity === 'Pindah Kamar' && !$paid->has($trx->trans_id))) {
+            return 0;
+        }
+
+        return max((float) $trx->harga - (float) ($paid[$trx->trans_id] ?? 0), 0);
+    }
+
+    /** Rent + extras still owed; $trx->tambahan must be loaded and $paid must cover the extra codes too. */
+    public function outstanding(tr_renter $trx, Collection $paid): float
+    {
+        return $this->rentOutstanding($trx, $paid)
+            + (float) $trx->tambahan->sum(fn ($e) => max($this->extraTotal($e) - (float) ($paid[$e->kode] ?? 0), 0));
+    }
+
+    /** Rent already refunded on a transaction (the refund documents only name it in their note). */
+    public function refundedAmount(string $transId): float
+    {
+        return (float) Fin_jurnal::where('kode_akun', self::ACCOUNT_REFUND)
+            ->where('catatan', 'like', 'Refund sewa ' . $transId . ' %')
+            ->sum('debet');
+    }
+
+    /** Refuse a refund that, together with earlier refunds, exceeds what was paid on the rent. */
+    public function assertRefundable(string $transId, float $amount): void
+    {
+        $paid = (float) ($this->paidByDoc([$transId])[$transId] ?? 0);
+        $refunded = $this->refundedAmount($transId);
+        if ($amount > $paid - $refunded + 0.009) {
+            throw new \RuntimeException('Refund melebihi yang sudah dibayar (Rp ' . number_format($paid, 0, ',', '.')
+                . ($refunded > 0 ? ', sudah direfund Rp ' . number_format($refunded, 0, ',', '.') : '') . ').');
+        }
+    }
+
+    /**
+     * Release the extra beds of a tenant who leaves on $date. Beds of earlier rentals (before an extension or
+     * room change) are included, unless the tenant still has another running or upcoming rental.
+     */
+    public function releaseExtraBeds(tr_renter $trx, $date): void
+    {
+        $date = Carbon::parse($date)->format('Y-m-d');
+        $rentals = tr_renter::where('id_renter', $trx->id_renter)->whereNull('cancelled_at')->get(['trans_id', 'tgl_selesai', 'checked_out_at']);
+        $staysElsewhere = $rentals->contains(fn ($t) => $t->trans_id !== $trx->trans_id && !$t->checked_out_at && $t->tgl_selesai > $date);
+
+        tb_extra_rent::whereIn('parent_trans', $staysElsewhere ? [$trx->trans_id] : $rentals->pluck('trans_id'))
+            ->whereDate('tgl_selesai', '>', $date)
+            ->whereHas('assetAssignments')
+            ->get()
+            ->each(function ($extra) use ($date) {
+                $until = max($date, $extra->tgl_mulai);
+                $extra->update(['tgl_selesai' => $until]);
+                $extra->assetAssignments()->update(['assigned_until' => $until]);
+            });
+    }
+
+    /**
+     * Outstanding room and extra transactions. Same rules as rentOutstanding(), in SQL.
      */
     public function unpaidItems(): Collection
     {
@@ -391,10 +453,11 @@ class RentalService
             ->selectRaw('doc_id, SUM(kredit) as paid');
 
         $regular = DB::table('bcl_tr_renter as t')
-            ->joinSub($paidSub, 'p', 'p.doc_id', '=', 't.trans_id')
+            ->leftJoinSub($paidSub, 'p', 'p.doc_id', '=', 't.trans_id')
             ->leftJoin('bcl_renter as r', 'r.id', '=', 't.id_renter')
-            ->where('t.harga', '>', 0)
-            ->whereRaw('t.harga - p.paid > 0.009')
+            ->whereNull('t.cancelled_at')
+            ->where(fn ($q) => $q->whereNotNull('p.paid')->orWhere('t.identity', '!=', 'Pindah Kamar'))
+            ->whereRaw('t.harga - COALESCE(p.paid, 0) > 0.009')
             ->get(['t.trans_id', 't.tanggal', 't.identity', 't.harga', 't.id_renter', 'r.nama', 'r.deposit_balance', 'p.paid'])
             ->map(function ($row) {
                 $isUpgrade = $row->identity === 'Pindah Kamar';
@@ -567,6 +630,24 @@ class RentalService
             'user_id' => auth()->id(),
             'csrf' => time(),
         ], $attributes));
+    }
+
+    /** Refuse deleting lines that would push a renter's deposit or security deposit below zero. */
+    public function assertDepositReversible(Collection $lines): void
+    {
+        foreach ([self::ACCOUNT_DEPOSIT => 'Deposit', self::ACCOUNT_GUARANTEE => 'Uang jaminan'] as $account => $label) {
+            foreach ($lines->where('kode_akun', $account)->groupBy('kode_subledger') as $renterId => $rows) {
+                $net = (float) $rows->sum('kredit') - (float) $rows->sum('debet');
+                $renter = renter::find($renterId);
+                if (!$renter || $net <= 0) {
+                    continue;
+                }
+                $balance = $account === self::ACCOUNT_DEPOSIT ? (float) $renter->deposit_balance : $this->guaranteeBalance($renterId);
+                if ($balance < $net - 0.009) {
+                    throw new \RuntimeException($label . ' ' . $renter->nama . ' sudah terpakai / dikembalikan, data ini tidak dapat dihapus.');
+                }
+            }
+        }
     }
 
     /**

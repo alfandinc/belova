@@ -63,7 +63,7 @@
                         <tbody>
                             @foreach($data as $trx)
                             @php
-                                $kurang = $paid->has($trx->trans_id) ? max((float) $trx->harga - $paid[$trx->trans_id], 0) : 0;
+                                $kurang = $owed[$trx->id] ?? 0; // sewa + tambahan, sama dengan nota
                                 $isActive = $trx->tgl_selesai > now()->format('Y-m-d');
                             @endphp
                             <tr>
@@ -183,7 +183,7 @@
             <div class="modal-body">
                 <div class="form-group"><label>Tanggal</label><input type="date" name="tanggal" id="ep_tanggal" class="form-control" required></div>
                 <div class="form-group"><label>Nominal (Rp)</label><input type="number" min="1" name="nominal" id="ep_nominal" class="form-control" required></div>
-                <div class="form-group"><label>Metode</label><select name="metode_bayar" class="form-control">@foreach(\App\Services\BCL\RentalService::METHODS as $m)<option value="{{ $m }}">{{ $m }}</option>@endforeach</select></div>
+                <div class="form-group"><label>Metode</label><select name="metode_bayar" class="form-control"><option value="">Tidak diubah</option>@foreach(\App\Services\BCL\RentalService::METHODS as $m)<option value="{{ $m }}">{{ $m }}</option>@endforeach</select></div>
                 <div class="form-group mb-0"><label>Alasan koreksi <span class="text-danger">*</span></label><input type="text" name="alasan" class="form-control" required></div>
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-light btn-sm" data-dismiss="modal">Batal</button><button type="submit" class="btn btn-primary btn-sm">Simpan</button></div>
@@ -327,6 +327,7 @@
     }
 
     $(document).on('click', '.js-edit-payment', function() {
+        $('#form_edit_payment')[0].reset();
         $('#ep_no_jurnal').val($(this).data('jurnal'));
         $('#ep_tanggal').val($(this).data('tanggal'));
         $('#ep_nominal').val($(this).data('nominal'));
@@ -374,6 +375,7 @@
             var paid = 0;
             rows.push('<tr><td>' + esc(data.tanggal) + '</td><td>Sewa ' + esc(data.lama_sewa + ' ' + data.jangka_sewa) + ' - ' + esc((data.room || {}).room_name || '-') + '</td><td class="text-right">Rp ' + $.number(bill, 0) + '</td><td></td></tr>');
             (data.jurnal || []).forEach(function(line) {
+                if (!(parseFloat(line.kredit) > 0)) return; // Rp 0 = penanda sewa yang belum dibayar
                 paid += parseFloat(line.kredit) || 0;
                 rows.push('<tr><td>' + esc(line.tanggal) + '</td><td>' + esc(line.catatan) + (line.name ? ' <small class="text-muted">(' + esc(line.name) + ')</small>' : '') + '</td><td></td><td class="text-right">Rp ' + $.number(line.kredit, 0) + '</td><td class="text-right text-nowrap">' + paymentActions(line) + '</td></tr>');
             });

@@ -404,7 +404,7 @@ class InventoriesController extends Controller
             return;
         }
 
-        $catatan = 'Perawatan ' . $maint->inv_number . ': ' . $maint->description . ($maint->vendor_name ? ' (' . $maint->vendor_name . ')' : '');
+        $catatan = mb_substr('Perawatan ' . $maint->inv_number . ': ' . $maint->description . ($maint->vendor_name ? ' (' . $maint->vendor_name . ')' : ''), 0, 191);
         $method = $request->metode_bayar ?: 'Tunai';
         $proof = $this->rental->storeProof($request->file('bukti'), 'bukti-perawatan');
 

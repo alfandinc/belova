@@ -57,6 +57,7 @@ if (!$__signedUserQr) {
         color: #16a34a; font-size: 64px; font-weight: 800; letter-spacing: 8px; line-height: 1.1;
         opacity: .78; background: transparent;
     }
+    .nota-paid.is-unpaid { border-color: #dc2626; color: #dc2626; font-size: 40px; letter-spacing: 4px; white-space: nowrap; }
     @media print {
         @page { size: A4 landscape; margin: 8mm; }
         #print_this { max-width: none; }
@@ -294,6 +295,8 @@ if (!$__signedUserQr) {
                     <!--end card-body-->
                     @if(round($sisa, 2) <= 0)
                     <div class="nota-paid" aria-label="Lunas">PAID</div>
+                    @else
+                    <div class="nota-paid is-unpaid">BELUM LUNAS</div>
                     @endif
                 </div>
                 <!--end card-->

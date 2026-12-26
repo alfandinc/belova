@@ -5,7 +5,7 @@
       <li>Kunjungan yang <b>dibatalkan</b> tidak bisa lagi diisi asesmen / CPPT. Pulihkan dulu kunjungannya, baru isi</li>
       <li><b>Pulihkan</b> mengembalikan kunjungan ke status sebelumnya, tidak selalu ke "Belum datang"</li>
       <li>Kunjungan yang sudah dibayar: dokter, klinik dan tanggalnya tidak bisa diganti. Jam dan nomor antrian tetap bisa</li>
-      <li>Begitu dokter menyimpan <b>resep atau tindakan</b>, kunjungan langsung <b>Selesai</b> dan terlihat di Farmasi dan Kasir. Tanda <i class="fas fa-file-medical text-warning"></i> di depan nama pasien berarti rekam medis atau biaya konsultasi belum diisi dokter</li>
+      <li>Begitu dokter menyimpan <b>resep atau tindakan</b>, kunjungan langsung <b>Selesai</b> dan terlihat di Farmasi dan Kasir. Tanda <i class="fas fa-file-medical text-warning"></i> di depan nama pasien berarti rekam medis atau biaya konsultasi belum diisi dokter. Di <b>Billing</b> tandanya label merah di samping nomor invoice</li>
       <li>Kunjungan yang dibatalkan juga tidak bisa ditambah resep, tindakan, lab atau radiologi</li>
       <li><b>Pulihkan</b> memberi nomor antrian baru, dan ditolak kalau pasien sudah punya kunjungan yang sama hari itu</li>
       <li>Dokter tidak bisa diganti setelah dokter lama menyimpan asesmen / CPPT (hanya Admin). Ganti dokter atau tanggal sebelum itu mengosongkan jam masuk ruangan</li>
@@ -48,9 +48,38 @@
       <li>Sebelum menerima pembayaran, kasir diingatkan kalau pasien <b>belum punya resep</b>, resepnya belum disubmit, atau isian dokter belum lengkap. Tetap bisa dilanjutkan</li>
     </ul>
   </li>
+  <li><b>Sosmed &amp; Desain :</b>
+    <ul>
+      <li>Menu baru <b>Live</b>: catat hasil live TikTok, Shopee dan Instagram (isian sama dengan laporan TikTok), lihat laporan per bulan, per host dan per jam tayang, dan unduh ke Excel</li>
+      <li>Angka laporan TikTok bisa <b>terisi otomatis dari screenshot</b>: pilih gambarnya di form Live, cek angkanya, lalu simpan. Yang tidak terbaca dibiarkan kosong</li>
+      <li>Live bisa dimasukkan ke campaign, hasilnya tampil di halaman campaign</li>
+      <li>Tab <b>Analitik</b> di halaman Live: perbandingan per bulan (3, 6 atau 12 bulan), top live, top host, top campaign, platform, serta hari dan jam terbaik</li>
+    </ul>
+  </li>
+  <li><b>Daily Journal :</b>
+    <ul>
+      <li>Task lama yang <b>belum mulai</b> atau <b>dikerjakan</b> sekarang selalu tampil di <b>Hari ini</b> sampai selesai atau dilewati. Sebelumnya task tanpa deadline hilang dari daftar setelah 14 hari</li>
+      <li>Task berulang (mis. mingguan / bulanan) yang belum selesai tetap tampil sampai jadwal berikutnya</li>
+    </ul>
+  </li>
   <li><b>Timeline &amp; Program :</b>
     <ul>
       <li>Di tab <b>Timeline</b> hanya <b>Hari Penting</b> yang bisa ditambah. Program, campaign, event dan promo ditambah di tab masing-masing, konten di Content Plan</li>
+      <li>Menu <b>Hari Penting</b> pindah dari Sosmed &amp; Desain ke <b>Marketing</b></li>
+    </ul>
+  </li>
+  <li><b>Kos BCL :</b>
+    <ul>
+      <li>Sewa baru yang <b>belum dibayar</b>: kosongkan kolom <b>Dibayar Tunai/Transfer</b>, lalu simpan. Sewanya tercatat Belum Lunas</li>
+      <li>Nota yang masih ada sisa tagihan sekarang bertuliskan <b>BELUM LUNAS</b></li>
+      <li>Daftar Transaksi Sewa ikut menghitung <b>tambahan sewa</b> yang belum dibayar</li>
+      <li>Kolom pembayaran di form Sewa sekarang awalnya <b>kosong</b>. Klik <b>Bayar penuh</b> kalau langsung lunas, atau ketik nominal DP-nya</li>
+      <li><b>Hapus pembayaran</b> pertama: sewanya kembali Belum Lunas, uang jaminan tetap tersimpan</li>
+      <li>Daftar Kamar dan daftar perpanjangan ikut menghitung tambahan sewa yang belum dibayar</li>
+      <li>Booking yang dibatalkan tidak lagi menghalangi kamar disewakan di tanggal itu</li>
+      <li>Extra bed otomatis tersedia lagi saat penyewanya keluar lebih awal</li>
+      <li>Refund ditolak kalau totalnya melebihi yang sudah dibayar</li>
+      <li>Koreksi pembayaran tidak lagi mengubah metode bayar jadi Tunai</li>
     </ul>
   </li>
 </ul>

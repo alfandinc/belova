@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketing;
 use App\Http\Controllers\Controller;
 use App\Models\Marketing\Campaign;
 use App\Models\Marketing\ContentPlan;
+use App\Models\Marketing\LiveSession;
 use App\Models\Marketing\MarketingEvent;
 use App\Models\Marketing\Program;
 use App\Models\Marketing\ProgramKebutuhan;
@@ -14,6 +15,7 @@ use App\Models\Marketing\Promo;
 use App\Support\Marketing\CampaignHasil;
 use App\Support\Marketing\CampaignSalin;
 use App\Support\Marketing\Closing;
+use App\Support\Marketing\LiveMetrics;
 use App\Support\Marketing\MarketingAccess;
 use App\Support\Marketing\ProgramRealisasi;
 use App\Support\Marketing\RealisasiScope;
@@ -97,14 +99,14 @@ class CampaignController extends Controller
     // ── read ──────────────────────────────────────────────────────────────
 
     /**
-     * Name, period and link of event / promo / konten items.
+     * Name, period and link of event / promo / konten / live items.
      *
      * @param iterable $links objects with linkable_type + linkable_id
      * @return array<string, array{type:string, id:int, nama:string, periode:string, start:?string, end:?string, url:?string, info:?string}> keyed "type|id"
      */
     public static function itemInfo(iterable $links): array
     {
-        $ids = ['event' => [], 'promo' => [], 'konten' => []];
+        $ids = ['event' => [], 'promo' => [], 'konten' => [], 'live' => []];
         foreach ($links as $l) {
             $ids[$l->linkable_type][] = (int) $l->linkable_id;
         }
@@ -123,6 +125,13 @@ class CampaignController extends Controller
             $out['konten|' . $r->id] = ['type' => 'konten', 'id' => $r->id, 'nama' => $r->judul, 'periode' => self::date($r->tanggal_publish),
                 'start' => optional($r->tanggal_publish)->toDateString(), 'end' => optional($r->tanggal_publish)->toDateString(),
                 'url' => url('/marketing/content-plan') . '?open=' . $r->id, 'info' => $r->status];
+        }
+        foreach ($ids['live'] ? LiveSession::with('results')->whereIn('id', $ids['live'])->get() : [] as $r) {
+            $jumlah = LiveMetrics::ringkas($r->results->map(fn ($h) => ['session_id' => $r->id, 'menit' => $r->menit] + $h->only(['gmv', 'produk_terjual', 'penonton']))->all());
+            $out['live|' . $r->id] = ['type' => 'live', 'id' => $r->id, 'nama' => $r->topik, 'periode' => self::date($r->mulai),
+                'start' => $r->mulai->toDateString(), 'end' => $r->mulai->toDateString(),
+                'url' => route('marketing.live.index') . '?open=' . $r->id, 'info' => $r->results->pluck('platform')->implode(', '),
+                'live' => ['penonton' => $jumlah['penonton'], 'produk_terjual' => $jumlah['produk_terjual'], 'gmv' => $jumlah['gmv']]];
         }
 
         return $out;
@@ -214,7 +223,7 @@ class CampaignController extends Controller
                     'end' => $c->tanggal_selesai->toDateString(),
                     'status' => $c->status,
                     'item_count' => $c->links->count(),
-                    'item_counts' => ['event' => $isi['event'] ?? 0, 'promo' => $isi['promo'] ?? 0, 'konten' => $isi['konten'] ?? 0],
+                    'item_counts' => ['event' => $isi['event'] ?? 0, 'promo' => $isi['promo'] ?? 0, 'konten' => $isi['konten'] ?? 0, 'live' => $isi['live'] ?? 0],
                     'anggaran' => (float) $c->kebutuhan->sum('subtotal'),
                     'realisasi_biaya' => $spent->isEmpty() ? null : (float) $spent->sum('realisasi'),
                     'editable' => $manage && !in_array($c->status, $closed, true) && !in_array($c->program->status, $closed, true),
@@ -261,6 +270,7 @@ class CampaignController extends Controller
                 'event' => $c->links->where('linkable_type', 'event')->count(),
                 'promo' => $c->links->where('linkable_type', 'promo')->count(),
                 'konten' => $c->links->where('linkable_type', 'konten')->count(),
+                'live' => $c->links->where('linkable_type', 'live')->count(),
             ],
             'pic' => optional($c->pic)->name,
         ];

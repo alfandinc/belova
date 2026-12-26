@@ -192,6 +192,7 @@ class MainNavigation
                 ? ['match' => ['/marketing/program'], 'attention_url' => url('/marketing/program?perlu=1')]
                     + $this->item('Timeline & Program', 'map', url('/rencana-tahunan'), $this->badge('program_action', 'warning', 'Program perlu tindakan Anda'))
                 : $this->item('Timeline', 'map', url('/rencana-tahunan')),
+            $this->can('Marketing', 'Admin', 'Finance') ? $this->item('Hari Penting', 'star', url('/marketing/hari-penting'), $this->badge('hari_penting_today', 'danger', 'Hari penting hari ini / segera')) : null,
             $this->can(...\App\Models\Marketing\Program::VIEWER_ROLES) ? $this->item('Campaign', 'radio', url('/marketing/campaign')) : null,
             $this->item('Event', 'flag', url('/events')),
             $this->can(...\App\Support\Marketing\MarketingAccess::PROMO_VIEWERS) ? $this->item('Promo', 'percent', url('/marketing/promo')) : null,
@@ -230,9 +231,9 @@ class MainNavigation
         return $this->module('sosmed', 'Sosmed & Desain', 'instagram', [
             $marketing ? $this->item('Content Plan', 'layout', url('/marketing/content-plan'), $this->badge('content_scheduled', 'warning', 'Konten menunggu review')) : null,
             $marketing ? $this->item('Analisa Konten', 'bar-chart-2', url('/marketing/content-analytics')) : null,
+            $this->can(...\App\Support\Marketing\MarketingAccess::LIVE_VIEWERS) ? $this->item('Live', 'video', $this->route('marketing.live.index')) : null,
             $this->item('Request Desain', 'pen-tool', $this->route('design-request.index'), $this->badge('design_request_action', 'warning', 'Request desain perlu tindakan')),
             $marketing ? $this->item('Before After Gallery', 'image', $this->route('marketing.before_after_gallery.index')) : null,
-            $marketing ? $this->item('Hari Penting', 'star', url('/marketing/hari-penting'), $this->badge('hari_penting_today', 'danger', 'Hari penting hari ini / segera')) : null,
         ]);
     }
 

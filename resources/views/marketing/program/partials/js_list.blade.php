@@ -53,7 +53,7 @@ $(function () {
         },
         columns: [
             T.col('Program', function (r) { return '<a href="' + esc(detailUrl(r.program_id)) + '">' + esc(r.program) + '</a>'; }, function (r) { return r.program; }),
-            T.col('Isi', function (r) { return ['event', 'promo', 'konten'].filter(function (t) { return r.item_counts[t]; }).map(function (t) { return '<span class="text-nowrap">' + r.item_counts[t] + ' ' + t + '</span>'; }).join(', '); }, function (r) { return r.item_count; }, { className: 'pk-col-isi', searchable: false }),
+            T.col('Isi', function (r) { return ['event', 'promo', 'konten', 'live'].filter(function (t) { return r.item_counts[t]; }).map(function (t) { return '<span class="text-nowrap">' + r.item_counts[t] + ' ' + t + '</span>'; }).join(', '); }, function (r) { return r.item_count; }, { className: 'pk-col-isi', searchable: false }),
             uangCol(function (r) { return cgUrl(r.program_id, r.id) + '?tab=biaya'; })
         ],
         actions: function (r) {

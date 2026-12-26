@@ -23,6 +23,7 @@ use App\Http\Controllers\Marketing\HariPentingController;
 use App\Http\Controllers\Marketing\KodeTindakanController;
 use App\Http\Controllers\Marketing\KonsultasiMasterController;
 use App\Http\Controllers\Marketing\KunjunganMarketingController;
+use App\Http\Controllers\Marketing\LiveController;
 use App\Http\Controllers\Marketing\MarketingController;
 use App\Http\Controllers\Marketing\MasterMerchandiseController;
 use App\Http\Controllers\Marketing\MerchandisePembelianController;
@@ -33,6 +34,7 @@ use App\Http\Controllers\Marketing\RencanaTahunanController;
 use App\Http\Controllers\Marketing\TindakanController;
 use App\Http\Controllers\Marketing\WorkflowNotificationController;
 use App\Services\ERM\MerchandiseStockService;
+use App\Support\Marketing\MarketingAccess;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -180,6 +182,19 @@ Route::prefix('marketing/harga-tindakan')->middleware(['auth', 'role:' . implode
     Route::post('/pengajuan/{id}/batal', [$c, 'batal'])->name('marketing.harga-tindakan.batal');
     Route::post('/pengajuan/approve', [$c, 'approve'])->middleware('role:' . implode('|', HargaTindakanController::APPROVER_ROLES))->name('marketing.harga-tindakan.approve');
     Route::post('/pengajuan/{id}/reject', [$c, 'reject'])->middleware('role:' . implode('|', HargaTindakanController::APPROVER_ROLES))->name('marketing.harga-tindakan.reject');
+});
+
+// Live report (TikTok / Shopee / Instagram): LIVE_VIEWERS look, Marketing / Admin record (checked in the controller)
+Route::prefix('marketing/live')->middleware(['auth', 'role:' . implode('|', MarketingAccess::LIVE_VIEWERS)])->name('marketing.live.')->controller(LiveController::class)->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/data', 'data')->name('data');
+    Route::get('/analitik', 'analitik')->name('analitik');
+    Route::get('/excel', 'excel')->name('excel');
+    Route::post('/', 'store')->name('store');
+    Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+    Route::post('/{id}', 'update')->whereNumber('id')->name('update');
+    Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
+    Route::get('/hasil/{id}/screenshot', 'screenshot')->whereNumber('id')->name('screenshot');
 });
 
 // Promo & kode promo: these roles may look, changing is for Marketing / Admin (checked in the controllers)

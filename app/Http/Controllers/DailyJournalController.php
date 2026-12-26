@@ -31,9 +31,6 @@ class DailyJournalController extends Controller
 
     private const OPEN_STATUSES = ['todo', 'in_progress'];
 
-    /** Unfinished tasks without a deadline keep showing up for this many days. */
-    private const CARRY_DAYS = 14;
-
     /** Shown in the reminder card (left bottom). */
     private const NOTIFICATION_TYPES = [DailyJournalTaskAssigned::class];
 
@@ -347,13 +344,28 @@ class DailyJournalController extends Controller
         return response()->json(['data' => $items]);
     }
 
-    /** Stops a repetition; tasks already created stay. */
+    /**
+     * Stops a repetition; tasks already created stay. Unfinished copies that a newer copy replaced are
+     * marked skipped: deleting the template clears their recurrence_id, and they would all come back
+     * in the list as ordinary unfinished tasks.
+     */
     public function recurrenceDestroy(DailyJournalRecurrence $recurrence): JsonResponse
     {
         $userId = (int) Auth::id();
         abort_unless((int) $recurrence->user_id === $userId || (int) $recurrence->from_user_id === $userId, 404);
 
-        $recurrence->delete();
+        DB::transaction(function () use ($recurrence) {
+            $latest = $recurrence->tasks()->max('task_date');
+            if ($latest) {
+                $recurrence->tasks()
+                    ->whereIn('status', self::OPEN_STATUSES)
+                    ->whereNull('deadline_date')
+                    ->where('task_date', '<', min(Carbon::parse($latest)->toDateString(), now()->toDateString()))
+                    ->update(['status' => 'skipped']);
+            }
+
+            $recurrence->delete();
+        });
 
         return response()->json(['message' => 'Pengulangan dihentikan.']);
     }
@@ -485,9 +497,9 @@ class DailyJournalController extends Controller
     // ------------------------------------------------------------------ helpers
 
     /**
-     * Tasks dated in the period, plus unfinished ones carried over from earlier days (when the
-     * period reaches today): any with a deadline, and recent ones without (repeating copies excluded,
-     * today's copy replaces them).
+     * Tasks dated in the period, plus every unfinished one from earlier days, however old (when the
+     * period reaches today). Of a repeating task only the latest copy is carried over: a newer copy
+     * replaces the ones before it.
      */
     private function periodQuery(?array $userIds, Carbon $start, Carbon $end, Carbon $today): Builder
     {
@@ -495,18 +507,22 @@ class DailyJournalController extends Controller
 
         return DailyJournalTask::query()
             ->when($userIds !== null, fn ($q) => $q->whereIn('user_id', $userIds))
-            ->where(function ($query) use ($start, $end, $carry) {
+            ->where(function ($query) use ($start, $end, $carry, $today) {
                 $query->whereBetween('task_date', [$start->toDateString(), $end->toDateString()]);
 
                 if ($carry) {
-                    $query->orWhere(function ($carried) use ($start) {
+                    $query->orWhere(function ($carried) use ($start, $today) {
                         $carried->where('task_date', '<', $start->toDateString())
                             ->whereIn('status', self::OPEN_STATUSES)
-                            ->where(function ($which) use ($start) {
-                                $which->whereNotNull('deadline_date')
-                                    ->orWhere(function ($recent) use ($start) {
-                                        $recent->whereNull('recurrence_id')
-                                            ->where('task_date', '>=', $start->copy()->subDays(self::CARRY_DAYS)->toDateString());
+                            ->where(function ($which) use ($today) {
+                                $which->whereNull('recurrence_id')
+                                    ->orWhereNotNull('deadline_date')
+                                    ->orWhere(function ($copy) use ($today) {
+                                        $copy->where('task_date', '<', $today->toDateString())
+                                            ->whereNotExists(fn ($newer) => $newer->selectRaw('1')
+                                                ->from('daily_journal_tasks as newer')
+                                                ->whereColumn('newer.recurrence_id', 'daily_journal_tasks.recurrence_id')
+                                                ->whereColumn('newer.task_date', '>', 'daily_journal_tasks.task_date'));
                                     });
                             });
                     });

@@ -1,7 +1,7 @@
     // ================= campaign page =================
-    // built like the program page: header · figures · tabs Isi (event / promo / konten + evaluasi), Biaya (every cost line), Info
+    // built like the program page: header · figures · tabs Isi (event / promo / konten / live + evaluasi), Biaya (every cost line), Info
     var PROG = null, CAMP = null;
-    var CD_TABS = [['isi', 'Event, promo & konten', 'fas fa-list-ul'], ['biaya', 'Biaya', 'fas fa-wallet'], ['info', 'Info', 'fas fa-info-circle']];
+    var CD_TABS = [['isi', 'Event, promo, konten & live', 'fas fa-list-ul'], ['biaya', 'Biaya', 'fas fa-wallet'], ['info', 'Info', 'fas fa-info-circle']];
     var cdTab = ['isi', 'biaya', 'info'].indexOf(q.get('tab')) !== -1 ? q.get('tab') : 'isi', cdReview = false;
 
     function load() {
@@ -30,27 +30,33 @@
     var overCls = function (used, plan) { return used !== null && used > plan ? 'pk-over' : ''; };
     function usedCell(used, plan) { return '<td class="num" data-order="' + (used === null ? -1 : used) + '">' + (used === null ? DASH : '<span class="' + overCls(used, plan) + '">' + rp(used) + '</span>') + '</td>'; }
 
-    // ---------- Isi: one row per event / promo / konten; its costs are in the Biaya tab
+    // ---------- Isi: one row per event / promo / konten / live; its costs are in the Biaya tab. A live is recorded in the Live page
+    // what a live brought in, as recorded from the platform's report (GMV is not the clinic's omset)
+    function liveRows(l) {
+        return [['Penonton', num(l.penonton)]].concat(l.gmv === null ? [] : [['Produk terjual', num(l.produk_terjual)], ['GMV', rp(l.gmv)]]).map(function (r) {
+            return '<div class="pk-uk"><span>' + r[0] + '</span><span class="wf-muted">' + r[1] + '</span><b></b></div>';
+        }).join('');
+    }
     function paneIsi(c, canHasil) {
         var many = (c.items || []).length > 6, cap = HASIL_ST.indexOf(c.status) !== -1;
         var add = c.editable ? '<div class="pk-sec-actions">' + ['event', 'promo', 'konten'].map(function (t) {
             return '<button type="button" class="btn btn-sm btn-outline-secondary cd-it-add" data-type="' + t + '"><i class="fas fa-plus mr-1"></i>' + TYPE_LABEL[t] + '</button>';
-        }).join('') + '</div>' : '';
+        }).join('') + '<a class="btn btn-sm btn-outline-secondary" href="' + esc(@json(url('/marketing/live')) + '?new=1&campaign=' + c.id) + '"><i class="fas fa-plus mr-1"></i>Live</a></div>' : '';
         var eva = cap ? evaluasiBlock(c, canHasil, 'cd-eval', 'campaign') : '';
         var head = '<div class="pk-pane-head"><p>Kegiatan di campaign ini beserta ukuran hasilnya (opsional).</p>' + add + '</div>';
-        if (!(c.items || []).length) return head + '<div class="pk-empty"><p>Belum ada event, promo atau konten.' + (c.editable ? ' Tambahkan lewat tombol di kanan atas.' : '') + '</p></div>' + eva;
+        if (!(c.items || []).length) return head + '<div class="pk-empty"><p>Belum ada event, promo, konten atau live.' + (c.editable ? ' Tambahkan lewat tombol di kanan atas.' : '') + '</p></div>' + eva;
         var rows = c.items.map(function (it, i) { return [it, i]; }).sort(function (a, b) { var x = a[0].start || '9999', y = b[0].start || '9999'; return x < y ? -1 : x > y ? 1 : 0; }).map(function (r) {
             var it = r[0], i = r[1];
             return '<tr><td>' + (it.url ? '<a class="pk-cell-name" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.nama) + '</a>' : '<span class="pk-cell-name">' + esc(it.nama) + '</span>') + '</td>'
                 + '<td>' + esc(TYPE_LABEL[it.type]) + (it.info ? '<span class="wf-muted">, ' + esc(it.info) + '</span>' : '') + (it.tanpa_diskon ? '<a class="pk-warn-link" href="' + esc(it.url) + '" target="_blank" rel="noopener" title="Diskon belum berlaku di kasir sampai itemnya diisi">Isi item diskon</a>' : '') + '</td>'
                 + '<td data-order="' + esc(it.start || '') + '" class="text-nowrap">' + (it.start ? esc(rangeText(it.start, it.end || it.start)) : DASH) + '</td>'
-                + '<td>' + ((it.targets || []).map(function (t) {
+                + '<td>' + (it.live ? liveRows(it.live) : (it.targets || []).map(function (t) {
                     var u = t.satuan === 'Rp' || t.satuan === '%' ? t.satuan : '';
                     return '<div class="pk-uk"><span>' + esc(t.nama) + '</span><span class="wf-muted">' + (cap ? fmtVal(t.realisasi, u) + ' dari ' : 'target ') + fmtVal(t.target, t.satuan) + '</span><b>' + (cap && t.persen !== null && t.persen !== undefined ? t.persen + '%' : '') + '</b></div>';
                 }).join('') || DASH) + '</td>'
                 + '<td class="num" data-order="' + it.anggaran + '">' + (it.anggaran > 0 ? rp(it.anggaran) : DASH) + '</td>' + usedCell(it.realisasi_biaya, it.anggaran)
                 + (c.hasil ? '<td class="num" data-order="' + (it.hasil ? it.hasil.omset : -1) + '">' + (it.hasil ? omsetText(it.hasil) : DASH) + '</td>' : '')
-                + (c.editable ? '<td class="text-nowrap pk-col-aksi"><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary cd-it-edit" data-i="' + i + '">Ubah</button><button type="button" class="btn btn-outline-secondary cd-it-del" data-i="' + i + '">Lepas</button></div></td>' : '')
+                + (c.editable ? '<td class="text-nowrap pk-col-aksi">' + (it.type === 'live' ? '</td>' : '<div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary cd-it-edit" data-i="' + i + '">Ubah</button><button type="button" class="btn btn-outline-secondary cd-it-del" data-i="' + i + '">Lepas</button></div></td>') : '')
                 + '</tr>';
         }).join('');
         return head + '<div class="pk-dtwrap"><table class="pk-dt" id="pkItemTable" data-many="' + (many ? 1 : 0) + '"><thead><tr><th>Nama</th><th>Jenis</th><th>Periode</th><th>Ukuran kegiatan</th><th class="num">Anggaran</th><th class="num">Terpakai</th>' + (c.hasil ? '<th class="num" title="Event: invoice lunas pasien event. Promo: item invoice lunas yang memakai promo.">Omset</th>' : '') + (c.editable ? '<th class="pk-col-aksi">Aksi</th>' : '') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' + eva;

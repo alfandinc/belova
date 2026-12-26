@@ -774,7 +774,8 @@
                             if ($.trim(inv) === '-') inv = '';
                             var payLabel = badge ? $('<div>').html(badge).text() : '';
                             var html = '<div class="invoice-cell alur-cell">';
-                            html += '<div class="alur-cell-id">' + klinikLogo + (inv ? '<span>' + escapeHtml(inv) + '</span>' : '<span class="text-muted font-weight-normal">Belum ada invoice</span>') + '</div>';
+                            html += '<div class="alur-cell-id">' + klinikLogo + (inv ? '<span>' + escapeHtml(inv) + '</span>' : '<span class="text-muted font-weight-normal">Belum ada invoice</span>')
+                                + belovaPeringatanDokter(row.kurang_dokter) + '</div>';
                             // Tahap pelayanan (left) + status pembayaran (right) in one row; no separate Status column
                             html += '<div class="billing-status-row">' + AlurPelayanan.placeholder(row.id, { lab: false })
                                 + (payLabel ? '<div class="alur-cell-meta">' + AlurPelayanan.payHtml(payLabel) + '</div>' : '') + '</div>';
@@ -812,7 +813,7 @@
                                 : '';
 
                             var html = '<div class="patient-name-cell d-flex flex-column">';
-                            html += '<div class="d-inline-flex align-items-center font-weight-bold">' + belovaKurangDokter(row.kurang_dokter) + name + newVisitBadge + statusIcons + '</div>';
+                            html += '<div class="d-inline-flex align-items-center font-weight-bold">' + name + newVisitBadge + statusIcons + '</div>';
                             // sub line: "No RM - notes" (both already HTML-escaped by the server)
                             var noRm = $.trim(String(row.no_rm || ''));
                             if (noRm === '-') noRm = '';

@@ -12,6 +12,12 @@ class Fin_jurnal extends Model
     protected $table = 'bcl_fin_jurnal';
     protected $primaryKey = 'id';
 
+    /** The column holds 191 characters: a longer composed note is cut instead of failing the whole save. */
+    public function setCatatanAttribute($value): void
+    {
+        $this->attributes['catatan'] = $value === null ? null : mb_substr((string) $value, 0, 191);
+    }
+
     // Relation to User who created the journal entry
     public function user()
     {

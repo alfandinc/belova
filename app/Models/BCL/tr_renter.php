@@ -25,6 +25,12 @@ class tr_renter extends Model
     {
         return $this->belongsTo(Rooms::class, 'room_id')->withTrashed();
     }
+    /** The column holds 191 characters: a longer composed note is cut instead of failing the whole save. */
+    public function setCatatanAttribute($value): void
+    {
+        $this->attributes['catatan'] = $value === null ? null : mb_substr((string) $value, 0, 191);
+    }
+
     public function jurnal()
     {
         return $this->hasMany(Fin_jurnal::class, 'doc_id', 'trans_id')

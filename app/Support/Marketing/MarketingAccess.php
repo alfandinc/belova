@@ -16,6 +16,9 @@ class MarketingAccess
     /** Who has the Promo tab and menu; only ROLES may change promos and codes. */
     public const PROMO_VIEWERS = ['Marketing', 'Admin', 'Finance', 'Manager'];
 
+    /** Who may look at the Live report; only ROLES record lives. */
+    public const LIVE_VIEWERS = ['Marketing', 'Admin', 'Finance', 'Manager'];
+
     public static function isMarketing(?User $user): bool
     {
         return $user !== null && $user->hasAnyRole(self::ROLES);

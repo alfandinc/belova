@@ -3,7 +3,7 @@
     var BRANDS = @json($brands), STATUS = @json($status), METRIK = @json($metrik), ACTION_LABELS = @json($actionLabels);
     var BASE = @json(url('/marketing/program'));
     var LEVEL = @json($levelMetrik), PERSEN = @json($persenMetrik), TUJUAN = @json($tujuan), KATEGORI_KEB = @json($kategoriKebutuhan);
-    var TYPE_LABEL = { event: 'Event', promo: 'Promo', konten: 'Konten' }, TYPE_ICON = { event: 'fas fa-flag', promo: 'fas fa-percent', konten: 'fas fa-photo-video' };
+    var TYPE_LABEL = { event: 'Event', promo: 'Promo', konten: 'Konten', live: 'Live' }, TYPE_ICON = { event: 'fas fa-flag', promo: 'fas fa-percent', konten: 'fas fa-photo-video', live: 'fas fa-video' };
     function cgUrl(pid, cid) { return BASE + '/' + pid + '/campaign' + (cid ? '/' + cid : ''); }
     function isPersen(m) { return PERSEN.indexOf(m) !== -1; }
     var STATUS_COLOR = W.KERJA_COLOR, STATUS_ICON = W.KERJA_ICON;
@@ -197,8 +197,8 @@
 
     // "2 event · 1 promo" of a campaign or program
     function typeCounts(n) {
-        if (!n || !(n.event || n.promo || n.konten)) return '<span class="wf-muted">belum ada item</span>';
-        return '<span class="pk-types">' + ['event', 'promo', 'konten'].filter(function (t) { return n && n[t]; }).map(function (t) {
+        if (!n || !(n.event || n.promo || n.konten || n.live)) return '<span class="wf-muted">belum ada item</span>';
+        return '<span class="pk-types">' + ['event', 'promo', 'konten', 'live'].filter(function (t) { return n && n[t]; }).map(function (t) {
             return '<span title="' + TYPE_LABEL[t] + '"><i class="' + TYPE_ICON[t] + '" aria-hidden="true"></i><b>' + n[t] + '</b> ' + TYPE_LABEL[t].toLowerCase() + '</span>';
         }).join('') + '</span>';
     }
