@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Workdoc;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use App\Models\Workdoc\SuratKeluar;
 use App\Models\Workdoc\SuratJenis;
@@ -50,7 +51,7 @@ class SuratKeluarController extends Controller
                         $html .= '<div><strong>Kepada:</strong> '.e($kepada).'</div>';
                     }
                     if ($created) {
-                        $html .= '<div><strong>Dibuat:</strong> '.$created.'</div>';
+                        $html .= '<div><strong>Dibuat:</strong> '.e($created).'</div>';
                     }
                     // Badge moved to No Surat column; omit here
                     return $html ?: '';
@@ -60,9 +61,8 @@ class SuratKeluarController extends Controller
                     if ($row->lampiran) {
                         $group .= '<a class="btn btn-sm btn-secondary" href="'.route('workdoc.surat-keluar.download', $row->id).'" target="_blank" rel="noopener">Lampiran</a>';
                     }
-                    $currentUser = auth()->id();
                     $status = strtolower(trim($row->status ?? ''));
-                    if ($currentUser && $row->created_by && $currentUser == $row->created_by) {
+                    if ($this->bolehUbah($row)) {
                         if (in_array($status, ['draft'])) {
                             $group .= '<button class="btn btn-sm btn-success btn-done" data-id="'.$row->id.'">Selesai</button>';
                         }
@@ -78,24 +78,39 @@ class SuratKeluarController extends Controller
         return abort(404);
     }
 
-    public function store(Request $request)
+    /** The pembuat or an Admin may change, finish or delete a surat */
+    private function bolehUbah(SuratKeluar $surat): bool
     {
-        $data = $request->validate([
-            'no_surat' => 'nullable|string|max:255',
-            'instansi' => 'nullable|string|max:255',
-            'jenis_surat' => 'nullable|string|max:255',
-            'deskripsi' => 'nullable|string',
+        $user = auth()->user();
+
+        return $user && (($surat->created_by && (int) $surat->created_by === (int) $user->id) || $user->hasRole('Admin'));
+    }
+
+    /** Form fields of store and update; no_surat is not one of them, the server gives it */
+    private function validated(Request $request): array
+    {
+        return $request->validate([
+            'instansi' => 'required|string|max:255',
+            'jenis_surat' => 'required|string|max:255',
+            'deskripsi' => 'required|string',
             'status' => 'nullable|in:draft,done',
             'jenis_tujuan' => 'nullable|in:internal,external',
             'kepada' => 'nullable|string|max:255',
-            'created_by' => 'nullable|integer',
-            'tgl_dibuat' => 'nullable|date',
-            // legacy fields kept for compatibility
-            'tgl_diajukan' => 'nullable|date',
-            'tgl_disetujui' => 'nullable|date',
-            'disetujui_by' => 'nullable|integer',
+            'tgl_dibuat' => 'required|date',
             'lampiran' => 'nullable|file|mimes:pdf|max:5120',
+        ], [
+            'instansi.required' => 'Pilih instansi.',
+            'jenis_surat.required' => 'Pilih jenis surat.',
+            'deskripsi.required' => 'Perihal harus diisi.',
+            'tgl_dibuat.required' => 'Tanggal dibuat harus diisi.',
+            'lampiran.mimes' => 'Lampiran harus file PDF.',
+            'lampiran.max' => 'Lampiran maksimal 5 MB.',
         ]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validated($request);
 
         if ($request->hasFile('lampiran')) {
             $path = $request->file('lampiran')->store('workdoc/surat_keluar', 'public');
@@ -112,7 +127,12 @@ class SuratKeluarController extends Controller
             $data['created_by'] = $request->user()->id;
         }
 
-        $model = SuratKeluar::create($data);
+        // Number and insert together, so two people saving at once never get the same number
+        $model = DB::transaction(function () use ($data) {
+            $data['no_surat'] = $this->nomorBerikutnya($data['instansi'], $data['jenis_surat'], $data['tgl_dibuat'], true);
+
+            return SuratKeluar::create($data);
+        }, 3);
 
         return response()->json(['success' => true, 'data' => $model]);
     }
@@ -126,23 +146,9 @@ class SuratKeluarController extends Controller
     public function update(Request $request, $id)
     {
         $model = SuratKeluar::findOrFail($id);
+        abort_unless($this->bolehUbah($model), 403, 'Hanya pembuat surat atau Admin yang dapat mengubahnya.');
 
-        $data = $request->validate([
-            'no_surat' => 'nullable|string|max:255',
-            'instansi' => 'nullable|string|max:255',
-            'jenis_surat' => 'nullable|string|max:255',
-            'deskripsi' => 'nullable|string',
-            'status' => 'nullable|in:draft,done',
-            'jenis_tujuan' => 'nullable|in:internal,external',
-            'kepada' => 'nullable|string|max:255',
-            'created_by' => 'nullable|integer',
-            'tgl_dibuat' => 'nullable|date',
-            // legacy fields kept for compatibility
-            'tgl_diajukan' => 'nullable|date',
-            'tgl_disetujui' => 'nullable|date',
-            'disetujui_by' => 'nullable|integer',
-            'lampiran' => 'nullable|file|mimes:pdf|max:5120',
-        ]);
+        $data = $this->validated($request);
 
         if ($request->hasFile('lampiran')) {
             // delete old
@@ -153,12 +159,13 @@ class SuratKeluarController extends Controller
             $data['lampiran'] = $path;
         }
 
-        // Do not allow changing creator via update form - preserve original created_by
-        if (array_key_exists('created_by', $data)) {
-            unset($data['created_by']);
-        }
-
-        $model->update($data);
+        // The number stays; only a surat without one gets it now
+        DB::transaction(function () use ($model, $data) {
+            if (!$model->no_surat) {
+                $data['no_surat'] = $this->nomorBerikutnya($data['instansi'], $data['jenis_surat'], $data['tgl_dibuat'], true);
+            }
+            $model->update($data);
+        }, 3);
 
         return response()->json(['success' => true, 'data' => $model]);
     }
@@ -166,6 +173,7 @@ class SuratKeluarController extends Controller
     public function destroy($id)
     {
         $model = SuratKeluar::findOrFail($id);
+        abort_unless($this->bolehUbah($model), 403, 'Hanya pembuat surat atau Admin yang dapat menghapusnya.');
         if ($model->lampiran) {
             Storage::disk('public')->delete($model->lampiran);
         }
@@ -194,7 +202,7 @@ class SuratKeluarController extends Controller
         return Storage::disk('public')->download($model->lampiran);
     }
 
-    // Generate next no_surat based on singkatan, last number, instansi code, month(Roman) and year
+    // Preview of the next no_surat for the form; the real one is given when the surat is saved
     public function generateNumber(Request $request)
     {
         $data = $request->validate([
@@ -203,10 +211,15 @@ class SuratKeluarController extends Controller
             'tgl_dibuat' => 'required|date',
         ]);
 
-        $instansi = $data['instansi'];
-        $jenisNama = $data['jenis_surat'];
-        $tgl = $data['tgl_dibuat'];
+        return response()->json(['data' => ['no_surat' => $this->nomorBerikutnya($data['instansi'], $data['jenis_surat'], $data['tgl_dibuat'])]]);
+    }
 
+    /**
+     * Next no_surat based on singkatan, last number, instansi code, month (Roman) and year.
+     * $kunci locks the rows read until the surrounding transaction ends (saving).
+     */
+    private function nomorBerikutnya(string $instansi, string $jenisNama, string $tgl, bool $kunci = false): string
+    {
         $jenis = SuratJenis::where('nama', $jenisNama)->first();
         $singkatan = $jenis && $jenis->singkatan ? strtoupper($jenis->singkatan) : strtoupper(substr($jenisNama, 0, 3));
         // ensure first 3 chars
@@ -228,6 +241,7 @@ class SuratKeluarController extends Controller
         // Find max existing sequence for same year + same instansi (numbering grouped by instansi)
         $rows = SuratKeluar::whereYear('tgl_dibuat', $year)
             ->where('instansi', $instansi)
+            ->when($kunci, fn ($q) => $q->lockForUpdate())
             ->get(['no_surat']);
 
         $max = 0;
@@ -244,9 +258,7 @@ class SuratKeluarController extends Controller
         $next = $max + 1;
         $numFormatted = sprintf('%04d', $next);
 
-        $no = sprintf('%s.%s/%s/%s/%s', $singkatan, $numFormatted, $instCode, $roman, $year);
-
-        return response()->json(['data' => ['no_surat' => $no]]);
+        return sprintf('%s.%s/%s/%s/%s', $singkatan, $numFormatted, $instCode, $roman, $year);
     }
 
     // AJAX: list jenis surat for select options
@@ -264,12 +276,11 @@ class SuratKeluarController extends Controller
         return response()->json(['data' => $users]);
     }
 
-    // Mark surat as 'done' — only creator can mark done
+    // Mark surat as 'done' — only the creator or an Admin
     public function done(Request $request, $id)
     {
         $model = SuratKeluar::findOrFail($id);
-        $userId = $request->user() ? $request->user()->id : null;
-        if (!$userId || $model->created_by != $userId) {
+        if (!$this->bolehUbah($model)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 403);
         }
         $status = strtolower(trim($model->status ?? ''));

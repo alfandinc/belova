@@ -27,7 +27,7 @@
     <tr>
       <td style="width: 35%;">
         @if(!empty($kop['logo']))
-          <img src="{{ $kop['logo'] }}" alt="Logo" style="width: 180px;">
+          <img src="{{ $kop['logo'] }}" alt="Logo" style="width: {{ round(180 * ($kopPaper ?? 210) / 210) }}px;">
         @endif
       </td>
       <td style="width: 65%; text-align: right;">

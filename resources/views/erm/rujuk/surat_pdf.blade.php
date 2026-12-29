@@ -1,45 +1,64 @@
+{{-- Surat rujuk / permintaan konsultasi; data from RawatJalanController@printRujukSurat. $kopPaper: 148 = A5 --}}
+@php
+    $a5 = ($kopPaper ?? 210) < 210;
+    $rapat = $rapat ?? 0; // less spacing when that saves a page (PdfLetterhead::suratPdf)
+    $padat = $rapat > 1;
+    $judul = $rujuk->jenis_permintaan === 'Konsultasi' ? 'Surat Permintaan Konsultasi' : 'Surat Rujukan';
+    $baris = fn (string $bagian) => implode("\n", $catatan[$bagian] ?? []);
+    // What was typed at the rujuk goes first; a part that was not recorded is left out, except the diagnosa
+    $isi = array_filter([
+        'Anamnesis' => $baris('anamnesis'),
+        'Pemeriksaan' => $baris('pemeriksaan'),
+        'Penunjang' => trim((string) $rujuk->penunjang) ?: $baris('penunjang'),
+        'Diagnosa' => trim((string) $rujuk->keterangan) ?: ($baris('diagnosis') ?: '-'),
+        'Terapi' => $baris('terapi'),
+    ], fn ($teks) => $teks !== '');
+@endphp
 <!doctype html>
 <html lang="id">
 <head>
     <meta charset="utf-8" />
-    <title>Surat Permintaan Konsultasi - {{ optional($rujuk->pasien)->nama ?? '-' }}</title>
+    <title>{{ $judul }} - {{ optional($rujuk->pasien)->nama ?? '-' }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>
         @page { margin: 25mm 15mm; }
-    body { font-family: Arial, Helvetica, sans-serif; color:#111; font-size:13px }
+    body { font-family: Arial, Helvetica, sans-serif; color:#111; font-size:{{ $a5 ? 10 : 13 }}px }
     .header { display:flex; align-items:center; justify-content:space-between; }
     .logo { width:180px; }
     .clinic { text-align:right; }
     .clinic h4 { margin:0; font-size:15px; }
         .clinic .small { font-size:10px; color:#333 }
         hr.topline { border:0; border-top:2px solid #000; margin-top:6px; }
-    .title { text-align:center; margin-top:6px; margin-bottom:8px; font-weight:700; font-size:16px; }
-    .box { border:1px solid #000; padding:12px; margin-top:8px; }
+    .title { text-align:center; margin-top:6px; margin-bottom:8px; font-weight:700; font-size:{{ $a5 ? 13 : 16 }}px; }
+    /* Keeps the signature low on the page as before, and lets a long text push it further down */
+    .isi { min-height: {{ $rapat || mb_strlen(implode('', $isi)) > 700 ? 0 : ($a5 ? 82 : 145) }}mm; margin-bottom: 10px; }
+    .box { border:1px solid #000; padding:{{ $a5 ? 6 : ($padat ? 6 : 12) }}px; margin-top:8px; }
         .box .topcells { display:flex; }
         .topcells .cell { flex:1; border:1px solid #000; padding:6px; font-size:12px }
         .details { margin-top:8px; }
         table.details-table { width:100%; border-collapse:collapse; }
-    table.details-table td { vertical-align:top; padding:8px; font-size:13px }
-        td.label { width:18%; font-weight:700; }
+    table.details-table td { vertical-align:top; padding:{{ $a5 ? ($padat ? 1 : 4) : ($padat ? 2 : 8) }}px {{ $a5 ? 4 : 8 }}px; font-size:{{ $a5 ? ($padat ? 9 : 10) : ($padat ? 12 : 13) }}px }
+        td.label { width:18%; font-weight:700; white-space:nowrap; }
         td.colon { width:2%; }
         td.value { width:30%; }
         td.label-right { width:18%; font-weight:700; text-align:right; }
         .signature-block { margin-top:40px; }
-        .bottom-right { position: absolute; right: 25mm; bottom: 30mm; text-align:center; }
-        .qr { width:110px; height:110px; }
+        .bottom-right { margin-left: 35%; text-align:center; page-break-inside: avoid; }
+        .qr { width:{{ $a5 ? ($rapat ? 58 : 72) : ($rapat ? 85 : 110) }}px; height:{{ $a5 ? ($rapat ? 58 : 72) : ($rapat ? 85 : 110) }}px; }
     </style>
 </head>
 <body>
-    {{-- Letterhead of the klinik of the rujukan visit (App\Support\PdfLetterhead) --}}
+    {{-- Letterhead of the dokter pengirim's klinik --}}
     @include('erm.riwayatkunjungan.partials.kop')
 
-    <div class="title">SURAT PERMINTAAN KONSULTASI</div>
+    <div class="title">{{ mb_strtoupper($judul) }}</div>
 
+    <div class="isi">
     {{-- Top row table moved outside the main box so it appears above the bordered box --}}
     <table style="width:100%; border-collapse:collapse; margin-bottom:6px;">
         <tr>
-            <td style="width:50%; border:1px solid #000; padding:6px;">Tanggal: {{ optional($rujuk->created_at)->translatedFormat('j F Y') ?? '-' }}</td>
-            <td style="width:50%; border:1px solid #000; padding:6px;">Klinik: {{ optional($rujuk->visitation->klinik)->nama ?? 'Klinik Utama Premiere Belova' }}</td>
+            <td style="width:50%; border:1px solid #000; padding:6px;">Tanggal: {{ $tanggal_surat }}</td>
+            <td style="width:50%; border:1px solid #000; padding:6px;">Klinik: {{ $rujuk->visitation?->klinik?->nama ?? 'Klinik Utama Premiere Belova' }}</td>
         </tr>
     </table>
 
@@ -49,103 +68,55 @@
                 <tr>
                     <td class="label">Nama</td>
                     <td class="colon">:</td>
-                    <td class="value">{{ strtoupper(optional($rujuk->pasien)->nama ?? '-') }}</td>
+                    <td class="value">{{ $identitas['nama'] }}</td>
                     <td class="label-right">No RM</td>
                     <td class="colon">:</td>
-                    <td class="value">{{ str_pad(optional($rujuk->pasien)->id ?? '-', 6, '0', STR_PAD_LEFT) }}</td>
+                    <td class="value">{{ $identitas['no_rm'] }}</td>
                 </tr>
                 <tr>
-                    <td class="label">Umur</td>
+                    <td class="label">{{ $identitas['label_id'] }}</td>
                     <td class="colon">:</td>
-                    <td class="value">{{ $age ? $age.' Tahun' : '-' }}</td>
+                    <td class="value">{{ $identitas['no_id'] }}</td>
                     <td class="label-right">Jenis Kelamin</td>
                     <td class="colon">:</td>
-                    <td class="value">{{ optional($rujuk->pasien)->gender ?? '-' }}</td>
+                    <td class="value">{{ $identitas['gender'] }}</td>
                 </tr>
                 <tr>
-                    <td class="label">Diagnosa</td>
+                    <td class="label">Tgl Lahir / Umur</td>
                     <td class="colon">:</td>
-                    <td class="value" colspan="4">
-                        @if($rujuk->keterangan)
-                            {!! nl2br(e($rujuk->keterangan)) !!}
-                        @else
-                            -
-                        @endif
-                    </td>
+                    <td class="value" colspan="4">{{ $identitas['lahir_umur'] }}</td>
                 </tr>
                 <tr>
-                    <td class="label">Konsul Ke</td>
+                    <td class="label">Alamat</td>
                     <td class="colon">:</td>
-                    <td class="value" colspan="4">{{ optional($rujuk->dokterTujuan->user)->name ?? '-' }}</td>
+                    <td class="value" colspan="4">{{ $identitas['alamat'] }}</td>
+                </tr>
+                @foreach($isi as $label => $teks)
+                <tr>
+                    <td class="label">{{ $label }}</td>
+                    <td class="colon">:</td>
+                    <td class="value" colspan="4">{!! nl2br(e($teks)) !!}</td>
+                </tr>
+                @endforeach
+                <tr>
+                    <td class="label">{{ $rujuk->jenis_permintaan === 'Konsultasi' ? 'Konsul Ke' : 'Rujuk Ke' }}</td>
+                    <td class="colon">:</td>
+                    <td class="value" colspan="4">{{ $rujuk->dokterTujuan?->user?->name ?? '-' }}</td>
                 </tr>
             </table>
         </div>
     </div>
 
-    @php
-        $printedAt = now()->translatedFormat('j F Y');
-        $qrImage = null;
-        try {
-            // Generate QR based on sending doctor's name. Fallbacks: dokterPengirim -> Auth user -> dokterTujuan
-            $dokterName = optional($rujuk->dokterPengirim->user)->name
-                ?? (Auth::user()->name ?? optional($rujuk->dokterTujuan->user)->name ?? '');
-            $qrText = trim($dokterName);
-
-            // If empty, fallback to an identifier string
-            if (empty($qrText)) {
-                $qrText = 'Rujuk#' . ($rujuk->id ?? '');
-            }
-
-            // Try PNG writer first
-            try {
-                $renderer = new \BaconQrCode\Renderer\Image\Png();
-                $writer = new \BaconQrCode\Writer($renderer);
-                $png = $writer->writeString($qrText);
-                if (!empty($png)) {
-                    $qrImage = 'data:image/png;base64,' . base64_encode($png);
-                }
-            } catch (\Throwable $ex1) {
-                // PNG generation failed; attempt SVG fallback
-                try {
-                    $renderer = new \BaconQrCode\Renderer\ImageRenderer(
-                        new \BaconQrCode\Renderer\RendererStyle\RendererStyle(200),
-                        new \BaconQrCode\Renderer\Image\SvgImageBackEnd()
-                    );
-                    $writer = new \BaconQrCode\Writer($renderer);
-                    $svg = $writer->writeString($qrText);
-                    if (!empty($svg)) {
-                        $qrImage = 'data:image/svg+xml;base64,' . base64_encode($svg);
-                    }
-                } catch (\Throwable $ex2) {
-                    // both failed - log for debugging
-                    if (function_exists('logger')) {
-                        logger()->error('QR generation failed for rujuk id ' . ($rujuk->id ?? '-') . ': ' . $ex2->getMessage());
-                    } else {
-                        \Log::error('QR generation failed for rujuk id ' . ($rujuk->id ?? '-') . ': ' . $ex2->getMessage());
-                    }
-                    $qrImage = null;
-                }
-            }
-        } catch (\Throwable $ex) {
-            if (function_exists('logger')) {
-                logger()->error('QR generation outer failed for rujuk id ' . ($rujuk->id ?? '-') . ': ' . $ex->getMessage());
-            } else {
-                \Log::error('QR generation outer failed for rujuk id ' . ($rujuk->id ?? '-') . ': ' . $ex->getMessage());
-            }
-            $qrImage = null;
-        }
-    @endphp
-
-    <div class="bottom-right">
-        <div style="margin-bottom:8px;">Surakarta, {{ $printedAt }}</div>
-        @if($qrImage)
-            <div style="margin-bottom:8px;"><img src="{{ $qrImage }}" class="qr" /></div>
-        @else
-            <div style="height:110px; width:110px; border:1px solid #ccc; margin-bottom:8px;"></div>
-        @endif
-        <div style="font-weight:700;">{{ optional($rujuk->dokterPengirim->user)->name ?? (Auth::user()->name ?? '-') }}</div>
-        {{-- <div style="font-size:10px;">dr.</div> --}}
     </div>
 
+    <div class="bottom-right">
+        <div style="margin-bottom:8px;">Surakarta, {{ $tanggal_surat }}</div>
+        @if($ttd)
+            <div style="margin-bottom:8px;"><img src="{{ $ttd }}" class="qr" /></div>
+        @else
+            <div class="qr" style="margin:0 auto 8px;"></div>
+        @endif
+        <div style="font-weight:700;">{{ $nama_dokter }}</div>
+    </div>
 </body>
 </html>

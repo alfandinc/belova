@@ -138,7 +138,7 @@
         <section class="erm-section">
             <div class="erm-section-head">
                 <span class="erm-section-num">2</span>
-                <h4 class="erm-section-title">Diagnosis<span class="erm-section-sub">Diagnosa kerja ICD-10 (maks. 5) dan diagnosa non ICD-10</span></h4>
+                <h4 class="erm-section-title">Diagnosis<span class="erm-section-sub">Diagnosa kerja ICD-10 (maks. 5, yang utama lebih dulu) dan diagnosa non ICD-10</span></h4>
             </div>
             @php
                 $diagnosa_fields = ['diagnosakerja_1', 'diagnosakerja_2', 'diagnosakerja_3', 'diagnosakerja_4', 'diagnosakerja_5'];
@@ -149,7 +149,7 @@
                     @php $oldValue = old($field, $asesmenPenunjang->$field ?? ''); @endphp
                     <div class="col-md-6 col-xl-4">
                         <div class="form-group">
-                            <select class="form-control select2-icd10" name="{{ $field }}" aria-label="Diagnosa kerja {{ $index + 1 }}">
+                            <select class="form-control select2-icd10" name="{{ $field }}" aria-label="{{ $index ? 'Diagnosa sekunder ' . $index : 'Diagnosa utama' }}" data-placeholder="{{ $index ? 'Diagnosa sekunder ' . $index : 'Diagnosa utama' }} (cari ICD-10)">
                                 @if ($oldValue)
                                     <option value="{{ $oldValue }}" selected>{{ $oldValue }}</option>
                                 @endif

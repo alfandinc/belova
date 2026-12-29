@@ -113,7 +113,7 @@
     <li>
         <a href="{{ route('erm.suratistirahat.index', ['pasien_id' => $visitation->pasien_id, 'visitation_id' => $visitation->id]) }}" target="_blank">
             <i data-feather="file-text" class="align-self-center menu-icon"></i>
-            <span>Surat Istirahat & Mondok</span>
+            <span>Surat Keterangan</span>
         </a>
     </li>
 

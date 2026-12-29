@@ -281,10 +281,11 @@
                 processData: false,
                 contentType: false,
                 headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') },
-                success: function(){
+                success: function(res){
                     $('#suratKeluarModal').modal('hide');
                     table.ajax.reload(null, false);
-                    Swal.fire('Berhasil','Data tersimpan','success');
+                    // The number is given by the server when saving
+                    Swal.fire('Berhasil', 'Tersimpan dengan nomor ' + ((res.data && res.data.no_surat) || '-'), 'success');
                 },
                 error: function(xhr){
                     var msg = 'Terjadi kesalahan';

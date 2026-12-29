@@ -561,11 +561,7 @@ class VisitationController extends Controller
 
             $rujukan = new \App\Notifications\RujukanNotification($title, $message, $pengirim, $rujuk->id, $rujuk->visitation_id);
             $notif::send($rujukan);
-            // The dokter tujuan too (send() already covers one who is also Perawat / Pendaftaran / Farmasi)
-            $tujuan = optional($rujuk->dokterTujuan)->user_id ? \App\Models\User::find($rujuk->dokterTujuan->user_id) : null;
-            if ($tujuan && $tujuan->id !== Auth::id() && !$tujuan->hasAnyRole($notif::ROLES)) {
-                $tujuan->notify($rujukan);
-            }
+            $notif::sendDokter($rujukan, $rujuk->dokterTujuan);
         } catch (\Throwable $e) {
             Log::error('Rujukan notification failed: ' . $e->getMessage(), ['rujuk_id' => $rujuk->id]);
         }
@@ -652,13 +648,16 @@ class VisitationController extends Controller
             }
         }
 
+        // The surat rujuk is signed by the dokter pengirim
+        if (empty($dokterPengirimId)) {
+            return response()->json(['success' => false, 'message' => 'Pilih dokter pengirim.'], 422);
+        }
+
         // Rujuk / konsultasi: the visit is referred by the dokter pengirim.
-        $rujukReferral = $dokterPengirimId
-            ? Pasien::resolveReferralInput([
-                'referral_type' => Pasien::REFERRAL_TYPE_DOKTER,
-                'referral_dokter_id' => $dokterPengirimId,
-            ])
-            : [];
+        $rujukReferral = Pasien::resolveReferralInput([
+            'referral_type' => Pasien::REFERRAL_TYPE_DOKTER,
+            'referral_dokter_id' => $dokterPengirimId,
+        ]);
 
         // Wrap creation in a transaction to ensure DB integrity and return clear errors
         try {

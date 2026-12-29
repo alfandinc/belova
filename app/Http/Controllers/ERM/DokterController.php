@@ -30,6 +30,7 @@ class DokterController extends Controller
         'erm_slimming' => 'slimming',
         'erm_suratistirahat' => 'surat istirahat',
         'erm_suratmondok' => 'surat mondok',
+        'erm_suratsehat' => 'surat sehat',
         'erm_lab_configs' => 'konfigurasi lab',
         'hrd_dokter_schedules' => 'jadwal dokter',
         'hrd_shifts_dokter' => 'shift dokter',

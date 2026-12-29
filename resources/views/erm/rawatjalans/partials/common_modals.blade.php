@@ -192,6 +192,7 @@ Terima kasih.
                 </button>
             </div>
             <div class="modal-body">
+                <div class="text-right mb-2">@include('erm.partials.surat-kertas')</div>
                 <div id="rujuk-list-content">
                     <div class="text-center"><span class="spinner-border"></span> Memuat data...</div>
                 </div>

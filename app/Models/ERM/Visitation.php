@@ -680,6 +680,36 @@ class Visitation extends Model
         return $this->hasOne(Cppt::class, 'visitation_id');
     }
 
+    /** Every CPPT of the visit, oldest first */
+    public function cppts()
+    {
+        return $this->hasMany(Cppt::class, 'visitation_id')->orderBy('id');
+    }
+
+    /** The CPPT written by a dokter (a perawat's assessment is a nursing one, not a diagnosis) */
+    public function cpptDokter(): \Illuminate\Support\Collection
+    {
+        $akunDokter = once(fn () => Dokter::whereNotNull('user_id')->pluck('user_id')->flip());
+
+        return $this->cppts->filter(fn ($c) => $c->user_id && ($akunDokter->has($c->user_id)
+            || ($c->user?->hasRole('Dokter') && !$c->user->hasRole('Perawat'))))->values();
+    }
+
+    /**
+     * Diagnosa of the visit, as printed on the resume and the letters: diagnosa kerja 1-5 (ICD-10) and 6 (not ICD-10) of the
+     * asesmen, plus the ICD-10 of the dokter's CPPT. A visit with only a CPPT: its ICD-10, else each line of its assessment.
+     */
+    public function diagnosaList(): array
+    {
+        $rapi = fn ($isi) => collect($isi)->map(fn ($d) => trim((string) $d))
+            ->reject(fn ($d) => in_array(strtolower($d), ['', '-', '0', '1'], true))->unique(fn ($d) => mb_strtolower($d))->values();
+
+        $cppt = $this->cpptDokter();
+        $diagnosa = $rapi(collect(range(1, 6))->map(fn ($i) => $this->asesmenPenunjang?->{'diagnosakerja_' . $i})->concat($cppt->pluck('icd_10')));
+
+        return ($diagnosa->isNotEmpty() ? $diagnosa : $rapi($cppt->flatMap(fn ($c) => preg_split('/\R/', (string) $c->a))))->all();
+    }
+
     public function labPermintaan()
     {
         return $this->hasMany(LabPermintaan::class, 'visitation_id');

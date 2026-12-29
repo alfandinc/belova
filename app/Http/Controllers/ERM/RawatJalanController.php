@@ -19,7 +19,6 @@ use App\Models\ERM\SuratMondok;
 use App\Models\HRD\Employee;
 use App\Models\Marketing\MarketingEvent;
 use Illuminate\Support\Facades\Log;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
@@ -376,8 +375,8 @@ class RawatJalanController extends Controller
         }
 
         if ($user->hasRole('Dokter')) {
-            // Rujukan only to the dokter tujuan (VisitationController@notifyRujukan)
-            return [PerawatToDokterNotification::class, RujukanNotification::class];
+            // Rujukan only to the dokter tujuan (VisitationController@notifyRujukan), surat only to the dokter it is made for
+            return [PerawatToDokterNotification::class, RujukanNotification::class, SuratNotification::class];
         }
 
         if ($user->hasRole('Pendaftaran')) {
@@ -935,6 +934,7 @@ class RawatJalanController extends Controller
                         FROM finance_invoices fi WHERE fi.visitation_id = erm_visitations.id) as invoice_state")
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_rujuks rj WHERE rj.visitation_id = erm_visitations.id) as has_rujuk')
                     ->selectRaw('EXISTS(SELECT 1 FROM erm_suratdiagnosa sd WHERE sd.visitation_id = erm_visitations.id) as has_surat_diagnosa')
+                    ->selectRaw('EXISTS(SELECT 1 FROM erm_suratsehat ss WHERE ss.visitation_id = erm_visitations.id) as has_surat_sehat')
                     ->selectRaw("CASE WHEN EXISTS (
                         SELECT 1
                         FROM erm_visitations ev_prev
@@ -1278,6 +1278,9 @@ class RawatJalanController extends Controller
                     if (!empty($v->has_surat_diagnosa)) {
                         $suratLabels[] = 'Diagnosa';
                     }
+                    if (!empty($v->has_surat_sehat)) {
+                        $suratLabels[] = 'Sehat';
+                    }
                     if ($suratLabels) {
                         $isiItems[] = ['fas fa-envelope-open-text', 'Surat ' . implode(', ', $suratLabels), 0, 'surat'];
                     }
@@ -1304,7 +1307,7 @@ class RawatJalanController extends Controller
                             $html .= '<button type="button" class="' . $cls . ' rj-isi-click lab-icon" data-visitation-id="' . e($v->id) . '" title="' . e($tooltip) . '" aria-label="' . e($tooltip) . '">' . $inner . '</button>';
                         } elseif ($kind === 'surat' && $suratMondokUrl) {
                             $tooltip .= '. Klik untuk buka Surat Mondok.';
-                            $html .= '<a href="' . $suratMondokUrl . '" target="_blank" class="' . $cls . ' rj-isi-click" title="' . e($tooltip) . '" aria-label="' . e($tooltip) . '">' . $inner . '</a>';
+                            $html .= '<a href="' . $suratMondokUrl . '" target="_blank" class="' . $cls . ' rj-isi-click js-surat-kertas" title="' . e($tooltip) . '" aria-label="' . e($tooltip) . '">' . $inner . '</a>';
                         } else {
                             $html .= '<span class="' . $cls . '" title="' . e($tooltip) . '" aria-label="' . e($tooltip) . '">' . $inner . '</span>';
                         }
@@ -1333,6 +1336,7 @@ class RawatJalanController extends Controller
                 ->removeColumn('has_resep')
                 ->removeColumn('has_rujuk')
                 ->removeColumn('has_surat_diagnosa')
+                ->removeColumn('has_surat_sehat')
                 ->removeColumn('asesmen_penunjang_created_at')
                 ->removeColumn('cppt_created_at')
                 ->rawColumns(['antrian', 'nama_pasien', 'referral_display', 'isi_kunjungan', 'dokumen'])
@@ -1602,37 +1606,61 @@ class RawatJalanController extends Controller
     }
 
     /**
-     * Print / render surat rujuk (consultation letter) view for given rujuk id.
-     * Opens a printable HTML page which user can print to PDF via browser.
+     * Surat rujukan / permintaan konsultasi as a PDF (?kertas=a4|a5), dated the day the rujuk was made and with the
+     * letterhead of the dokter pengirim's klinik.
      */
-    public function printRujukSurat($id)
+    public function printRujukSurat(Request $request, $id)
     {
-        try {
-            $rujuk = Rujuk::with(['pasien', 'dokterPengirim.user', 'dokterTujuan.user', 'visitation.klinik'])->findOrFail($id);
-            $kop = \App\Support\PdfLetterhead::forVisitation($rujuk->visitation ?? new Visitation());
+        $rujuk = Rujuk::with([
+            'pasien', 'dokterPengirim.user', 'dokterPengirim.kliniks', 'dokterPengirim.klinik', 'dokterPengirim.spesialisasi',
+            'dokterTujuan.user', 'visitation.klinik',
+        ])->findOrFail($id);
+        abort_if(!$rujuk->pasien, 404, 'Data pasien surat rujuk ini tidak ditemukan.');
 
-            // Calculate age string if tanggal_lahir available
-            $age = null;
-            if ($rujuk->pasien && $rujuk->pasien->tanggal_lahir) {
-                $birth = \Carbon\Carbon::parse($rujuk->pasien->tanggal_lahir);
-                $age = $birth->age;
-            }
-
-            // Generate PDF and stream to browser
-            try {
-                $pdf = Pdf::loadView('erm.rujuk.surat_pdf', compact('rujuk', 'age', 'kop'))
-                    ->setPaper('a4', 'portrait');
-                // Stream the PDF (opens in browser). Use download() to force download.
-                return $pdf->stream('surat_rujuk_' . $rujuk->id . '.pdf');
-            } catch (\Exception $e) {
-                Log::error('PDF generation failed: ' . $e->getMessage(), ['id' => $id]);
-                // Fallback to HTML view if PDF generation fails
-                return view('erm.rujuk.surat', compact('rujuk', 'age'));
-            }
-        } catch (\Exception $e) {
-            Log::error('printRujukSurat error: ' . $e->getMessage(), ['id' => $id]);
-            abort(404, 'Surat rujuk tidak ditemukan');
+        $tanggal = \Carbon\Carbon::parse($rujuk->created_at ?? optional($rujuk->visitation)->tanggal_visitation ?? now());
+        $asal = $this->kunjunganAsalRujuk($rujuk, $tanggal);
+        $pengirim = $rujuk->dokterPengirim;
+        $klinikPengirim = $asal?->klinik ?? $pengirim?->kliniks->first() ?? $pengirim?->klinik ?? $rujuk->visitation?->klinik;
+        // What the dokter pengirim recorded that same day (an older visit is not the reason of this rujuk)
+        $catatan = null;
+        if ($asal && \Carbon\Carbon::parse($asal->tanggal_visitation)->isSameDay($tanggal)) {
+            $asal->load(\App\Support\ResumeMedis::relations());
+            $catatan = \App\Support\ResumeMedis::alasanBelumBisa($asal) ? null : (new \App\Support\ResumeMedis($asal))->data();
         }
+        [$kertas, $lebar] = \App\Support\PdfLetterhead::kertas($request->query('kertas'));
+        $ttdFile = basename((string) optional($rujuk->dokterPengirim)->ttd);
+
+        try {
+            return \App\Support\PdfLetterhead::suratPdf('erm.rujuk.surat_pdf', [
+                'rujuk' => $rujuk,
+                'catatan' => $catatan,
+                'identitas' => \App\Support\IdentitasPasien::untuk($rujuk->pasien, $tanggal),
+                'kop' => \App\Support\PdfLetterhead::forKlinik($klinikPengirim),
+                'kopPaper' => $lebar,
+                'tanggal_surat' => $tanggal->copy()->locale('id')->translatedFormat('j F Y'),
+                'nama_dokter' => $rujuk->dokterPengirim->user->name ?? '-',
+                'ttd' => $ttdFile !== '' ? \App\Support\PdfLetterhead::logo('img/qr/' . $ttdFile, 300) : null,
+            ], $kertas)->stream('surat_rujuk_' . $rujuk->id . '.pdf');
+        } catch (\Throwable $e) {
+            Log::error('Surat rujuk PDF gagal dibuat: ' . $e->getMessage(), ['id' => $id]);
+            abort(500, 'PDF surat rujuk gagal dibuat.');
+        }
+    }
+
+    /**
+     * The visit the patient was referred from: their last one to the dokter pengirim (a rujuk only stores the new
+     * visit, at the dokter tujuan).
+     */
+    private function kunjunganAsalRujuk(Rujuk $rujuk, \Carbon\Carbon $tanggal): ?Visitation
+    {
+        $pengirim = $rujuk->dokterPengirim;
+
+        return $pengirim ? Visitation::with('klinik')
+            ->where('pasien_id', $rujuk->pasien_id)->where('dokter_id', $pengirim->id)
+            ->when($rujuk->visitation_id, fn ($q) => $q->where('id', '!=', $rujuk->visitation_id))
+            ->where('status_kunjungan', '!=', Visitation::STATUS_DIBATALKAN)
+            ->whereDate('tanggal_visitation', '<=', $tanggal->toDateString())
+            ->latest('tanggal_visitation')->latest('id')->first() : null;
     }
 
     /**

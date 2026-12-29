@@ -15,7 +15,13 @@ class SuratIstirahat extends Model
         'tanggal_mulai',
         'tanggal_selesai',
         'jumlah_hari',
+        'created_by',
     ];
+
+    public function pembuat()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
 
     public function pasien()
     {

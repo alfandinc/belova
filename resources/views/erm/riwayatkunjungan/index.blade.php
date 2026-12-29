@@ -122,6 +122,9 @@
                 <input type="date" id="filter_date_to" class="form-control form-control-sm" aria-label="Sampai tanggal" title="Sampai tanggal">
                 <button type="button" class="rk-chip rk-bayar-chip" id="filterBayar" title="Hanya kunjungan yang tagihannya belum lunas"><i class="fas fa-file-invoice-dollar mr-1"></i>Belum lunas</button>
                 <button type="button" class="btn btn-sm btn-link rk-reset" id="btnResetFilter">Reset filter</button>
+                @if(\App\Http\Controllers\ERM\RiwayatKunjunganController::bolehResume())
+                    @include('erm.partials.surat-kertas', ['class' => 'ml-auto', 'label' => 'Kertas resume'])
+                @endif
             </div>
             <div class="rk-hidden-note" id="rkHiddenNote"></div>
 
@@ -157,6 +160,7 @@
         'diagnosisPrintEn' => url('/erm/riwayatkunjungan/__ID__/print-surat-diagnosis-en'),
     ],
 ], 15) !!};</script>
+<script src="{{ asset('js/erm-surat-kertas.js') }}?v={{ filemtime(public_path('js/erm-surat-kertas.js')) }}"></script>
 <script src="{{ asset('js/erm-pdf-preview.js') }}?v={{ filemtime(public_path('js/erm-pdf-preview.js')) }}"></script>
 <script src="{{ asset('js/erm-riwayat-kunjungan.js') }}?v={{ filemtime(public_path('js/erm-riwayat-kunjungan.js')) }}"></script>
 @endsection

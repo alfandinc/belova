@@ -11,18 +11,15 @@
 
 <div class="surat-title">SURAT KETERANGAN ISTIRAHAT</div>
 
-<p>Yang bertanda tangan di bawah ini menerangkan bahwa:</p>
+<p>Yang bertanda tangan di bawah ini, dokter {{ \Illuminate\Support\Str::title($kop['nama']) }}, menerangkan bahwa:</p>
 
 <table class="data-table">
-  <tr><td class="lbl">Nama</td><td class="sep">:</td><td>{{ $nama }}</td></tr>
-  <tr><td class="lbl">Umur</td><td class="sep">:</td><td>{{ $umur }}</td></tr>
-  <tr><td class="lbl">Pekerjaan</td><td class="sep">:</td><td>{{ $pekerjaan }}</td></tr>
-  <tr><td class="lbl">Alamat</td><td class="sep">:</td><td>{{ $alamat }}</td></tr>
+  @include('erm.suratistirahat.partials.surat-identitas')
 </table>
 
 <p class="justify">
   @php($terbilang = [1 => 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh'][(int) $jumlah_hari] ?? null)
-  Perlu diberikan istirahat sakit selama <strong>{{ $jumlah_hari }}{{ $terbilang ? ' (' . $terbilang . ')' : '' }} hari</strong>,
+  Berdasarkan hasil pemeriksaan, yang bersangkutan perlu diberikan istirahat karena sakit selama <strong>{{ $jumlah_hari }}{{ $terbilang ? ' (' . $terbilang . ')' : '' }} hari</strong>,
   terhitung mulai tanggal <strong>{{ \Carbon\Carbon::parse($tanggal_mulai)->locale('id')->translatedFormat('j F Y') }}</strong>
   sampai dengan <strong>{{ \Carbon\Carbon::parse($tanggal_selesai)->locale('id')->translatedFormat('j F Y') }}</strong>.
 </p>

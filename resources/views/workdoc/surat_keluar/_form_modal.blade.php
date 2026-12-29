@@ -11,17 +11,17 @@
                     <div class="form-row">
                         <div class="form-group col-md-4">
                             <label>Tanggal Dibuat</label>
-                            <input type="date" name="tgl_dibuat" id="tgl_dibuat" class="form-control" value="<?php echo date('Y-m-d'); ?>">
+                            <input type="date" name="tgl_dibuat" id="tgl_dibuat" class="form-control" required value="<?php echo date('Y-m-d'); ?>">
                         </div>
                         <div class="form-group col-md-4">
                             <label>Jenis Surat</label>
-                            <select name="jenis_surat" id="jenis_surat" class="form-control">
+                            <select name="jenis_surat" id="jenis_surat" class="form-control" required>
                                 <option value="">-- Pilih Jenis --</option>
                             </select>
                         </div>
                         <div class="form-group col-md-4">
                             <label>Instansi</label>
-                            <select name="instansi" id="instansi" class="form-control">
+                            <select name="instansi" id="instansi" class="form-control" required>
                                 <option value="">-- Pilih Instansi --</option>
                                 <option value="Premiere Belova">Premiere Belova</option>
                                 <option value="Belova Skincare">Belova Skincare</option>
@@ -37,7 +37,7 @@
                     </div>
                     <div class="form-group">
                         <label>Perihal</label>
-                        <textarea name="deskripsi" id="deskripsi" class="form-control" rows="4"></textarea>
+                        <textarea name="deskripsi" id="deskripsi" class="form-control" required rows="4"></textarea>
                     </div>
                     <div class="form-row">
                         <div class="form-group col-md-4">

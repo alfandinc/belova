@@ -5,7 +5,7 @@ namespace App\Notifications;
 use Illuminate\Notifications\Notification;
 
 /**
- * Sent to Perawat, Pendaftaran and Farmasi when a dokter makes a surat istirahat or surat mondok
+ * Sent to Perawat, Pendaftaran and Farmasi and the dokter of the surat for a new surat istirahat, mondok or sehat
  * (SuratIstirahatController) or a surat diagnosa (RiwayatKunjunganController).
  * The message is multi-line; see App\Support\ErmStaffNotifications.
  */

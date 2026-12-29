@@ -48,23 +48,27 @@
       width: 70%;
     }
   </style>
+  @include('erm.riwayatkunjungan.partials.surat-spasi')
 </head>
 <body>
 
 @include('erm.riwayatkunjungan.partials.kop')
 
 <table class="identity-table no-border">
-  <tr>   
-    <td style="width: 12%; line-height: 1.25;"><strong>Nama</strong> </td> <td style="width: 48%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->nama }}</td>
-    <td style="width: 12%; line-height: 1.25;"><strong>No RM</strong> </td> <td style="width: 28%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->id }}</td>
+  <tr>
+    <td style="width: 15%; line-height: 1.25;"><strong>Nama</strong></td><td class="sep"><strong>:</strong></td><td style="width: 38%; line-height: 1.25;">{{ $identitas['nama'] }}</td>
+    <td style="width: 12%; line-height: 1.25;"><strong>No RM</strong></td><td class="sep"><strong>:</strong></td><td style="width: 31%; line-height: 1.25;">{{ $identitas['no_rm'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 12%; line-height: 1.25;"><strong>{{ $pasien->identity_label ?? 'Identitas' }}</strong> </td> <td style="width: 48%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->identity_number ?: '-' }}</td>
-    <td style="width: 12%; line-height: 1.25;"><strong>Tgl Lahir</strong> </td> <td style="width: 28%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->tanggal_lahir ? \Carbon\Carbon::parse($pasien->tanggal_lahir)->translatedFormat('d F Y') : '-' }}</td>
+  <tr>
+    <td style="width: 15%; line-height: 1.25;"><strong>{{ $identitas['label_id'] }}</strong></td><td class="sep"><strong>:</strong></td><td style="width: 38%; line-height: 1.25;">{{ $identitas['no_id'] }}</td>
+    <td style="width: 12%; line-height: 1.25;"><strong>Tgl Lahir</strong></td><td class="sep"><strong>:</strong></td><td style="width: 31%; line-height: 1.25;">{{ $identitas['lahir_umur'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 12%; line-height: 1.25;"><strong>Alamat</strong> </td> <td style="width: 48%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->alamat ?: '-' }}</td>
-    <td style="width: 12%; line-height: 1.25;"><strong>No Telp.</strong> </td> <td style="width: 28%; line-height: 1.25;" ><strong>:</strong> {{ $pasien->no_hp ?: '-' }}</td>
+  <tr>
+    <td style="width: 15%; line-height: 1.25;"><strong>Jenis Kelamin</strong></td><td class="sep"><strong>:</strong></td><td style="width: 38%; line-height: 1.25;">{{ $identitas['gender'] }}</td>
+    <td style="width: 12%; line-height: 1.25;"><strong>No Telp.</strong></td><td class="sep"><strong>:</strong></td><td style="width: 31%; line-height: 1.25;">{{ $identitas['telp'] }}</td>
+  </tr>
+  <tr>
+    <td style="line-height: 1.25;"><strong>Alamat</strong></td><td class="sep"><strong>:</strong></td><td colspan="4" style="line-height: 1.25;">{{ $identitas['alamat'] }}</td>
   </tr>
 </table>
 
@@ -83,18 +87,14 @@
   <tr>
     <td class="bold">Anamnesis :</td>
   </tr>
-  <tr>
-    <td>{{ $keluhan_utama }}</td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $anamnesis])
 
 
 
   <tr>
     <td class="bold">Pemeriksaan Fisik :</td>
   </tr>
-  <tr>
-    <td>Keadaan Umum : {{ $keadaan_umum }}, TD : {{ $td }}mmHg, N : {{ $n }} x/Menit, S : {{ $s }}°C, R : {{ $r }} x/Menit</td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $pemeriksaan])
 
   @if (!empty($odontogram))
   <tr>
@@ -110,43 +110,31 @@
   <tr>
     <td class="bold">Penunjang :</td>
   </tr>
-  <tr>
-    <td>{{ $penunjang }}</td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $penunjang])
 
 
 
   <tr>
     <td class="bold">Diagnosis :</td>
   </tr>
-  <tr>
-    <td>
-      {{ $diagnosis }}
-    </td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $diagnosis])
 
 
 
   <tr>
     <td class="bold">Terapi :</td>
   </tr>
-  <tr>
-    <td>
-      {{ $nama_obat }}
-    </td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $terapi])
 
 
 
   <tr>
     <td class="bold">Instruksi Tindak Lanjut :</td>
   </tr>
-  <tr>
-    <td>{{ $tindak_lanjut }}</td>
-  </tr>
+  @include('erm.riwayatkunjungan.partials.resume-isi', ['baris' => $tindak_lanjut])
 </table>
 
-<table style="width: 100%; margin-top: 20px;" class="no-border">
+<table style="width: 100%; margin-top: 20px;" class="no-border ttd">
   <tr>
     <td style="width: 50%;"></td>
     <td style="width: 50%; text-align: center;">

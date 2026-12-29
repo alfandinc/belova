@@ -59,6 +59,7 @@
                             <h6 class="mb-0">Diagnosis</h6>
                         </div>
                         <div class="card-body">
+                            <div class="alert alert-info py-2 small d-none" id="diagnosis_berubah">Diagnosis di asesmen sudah berubah sejak surat ini dibuat. Klik <b>Simpan</b> untuk memakai diagnosis di bawah ini.</div>
                             <div id="diagnosis_list">
                                 <!-- Diagnoses will be populated here -->
                             </div>
@@ -67,13 +68,19 @@
                     
                     <!-- Keterangan -->
                     <div class="form-group">
-                        <label for="keterangan">Keterangan</label>
-                        <textarea class="form-control" id="keterangan" name="keterangan" rows="4" maxlength="191"></textarea>
-                        <small class="form-text text-muted">Maksimal 191 karakter.</small>
+                        <label for="diagnosis_keterangan">Keterangan</label>
+                        <textarea class="form-control" id="diagnosis_keterangan" name="keterangan" rows="4" maxlength="191"></textarea>
+                        <small class="form-text text-muted">Maksimal 191 karakter. Wajib diisi kalau belum ada diagnosis di atas.</small>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label for="diagnosis_keterangan_en">Keterangan bahasa Inggris</label>
+                        <input type="text" class="form-control" id="diagnosis_keterangan_en" maxlength="191">
+                        <small class="form-text text-muted">Hanya untuk Cetak (EN), tidak disimpan. Kosong = surat bahasa Inggris tanpa keterangan.</small>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
+                @include('erm.partials.surat-kertas', ['class' => 'mr-auto'])
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
                 <button type="button" class="btn btn-primary" id="saveDiagnosis">Simpan</button>
                 <button type="button" class="btn btn-success" id="printDiagnosis"><i class="fas fa-print mr-1"></i>Cetak</button>

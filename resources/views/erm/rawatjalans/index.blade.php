@@ -244,6 +244,7 @@
 @include('erm.partials.alur-pelayanan')
 <script src="{{ asset('js/moment-locale-id.js') }}?v={{ filemtime(public_path('js/moment-locale-id.js')) }}"></script>
 {{-- v = hash of everything the script is rendered with (per user), so the browser can cache it --}}
+<script src="{{ asset('js/erm-surat-kertas.js') }}?v={{ filemtime(public_path('js/erm-surat-kertas.js')) }}"></script>
 <script src="{{ route('erm.rawatjalans.assets.js') }}?v={{ $assetsJsVersion }}"></script>
 @endsection
 

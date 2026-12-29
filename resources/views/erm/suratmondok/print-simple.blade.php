@@ -19,9 +19,7 @@
 <p>Dengan hormat,<br>Bersama ini kami mohon diberikan perawatan rawat inap untuk pasien:</p>
 
 <table class="data-table">
-  <tr><td class="lbl">Nama</td><td class="sep">:</td><td>{{ mb_strtoupper($nama) }}</td></tr>
-  <tr><td class="lbl">Umur</td><td class="sep">:</td><td>{{ $umur }}</td></tr>
-  <tr><td class="lbl">Alamat</td><td class="sep">:</td><td>{{ $alamat }}</td></tr>
+  @include('erm.suratistirahat.partials.surat-identitas', ['pekerjaan' => false])
   <tr><td class="lbl">Diagnosa</td><td class="sep">:</td><td>{!! nl2br(e($diagnosa)) !!}</td></tr>
 </table>
 

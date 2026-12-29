@@ -42,6 +42,29 @@
                             </div>
                         </div>
                         <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="riwayat_penyakit_sekarang">Riwayat Penyakit Sekarang</label>
+                                    <input type="text" class="form-control" id="riwayat_penyakit_sekarang" name="riwayat_penyakit_sekarang" value="{{ old('riwayat_penyakit_sekarang', $asesmen->riwayat_penyakit_sekarang ?? '') }}">
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="riwayat_penyakit_dahulu">Riwayat Penyakit Dahulu</label>
+                                    <input type="text" class="form-control" id="riwayat_penyakit_dahulu" name="riwayat_penyakit_dahulu" value="{{ old('riwayat_penyakit_dahulu', $asesmen->riwayat_penyakit_dahulu ?? '') }}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="keadaan_umum">Keadaan Umum</label>
+                                    {{-- 'Baik' only for a new asesmen, as on the other forms; an older one without it stays empty --}}
+                                    <input type="text" class="form-control" id="keadaan_umum" name="keadaan_umum" value="{{ old('keadaan_umum', $asesmen ? $asesmen->keadaan_umum : 'Baik') }}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
                             <div class="col-md-3">
                                 <div class="form-group d-flex align-items-center">
                                     <label for="td" class="me-2 mb-0 mr-2" style="width: 40px;">TD</label>
@@ -163,7 +186,7 @@
     </div>
     <div class="col-md-6">
         <div class="form-group">
-            <label for="kelembaban">Kelembaban Kulit</label>
+            <label for="kelembaban">Kelembapan Kulit</label>
             <input type="range" class="form-range w-100" id="kelembaban" name="kelembaban" min="0" max="100" step="50" value="{{ old('kelembaban', $asesmen->kelembaban ?? 100) }}">
             <div class="d-flex justify-content-between align-items-center mt-2">
                 <span class="text-muted">Kurang</span>
@@ -237,7 +260,7 @@
 
                         
                        <div class="form-group">
-                        <label class="form-label">Tanda Penuaaan</label>
+                        <label class="form-label">Status Lokalis / Tanda Penuaan</label>
                             <!-- Gambar (Canvas + Img) centered -->
                             <div class="col-12 mb-2 d-flex justify-content-center">
                                 <div>
@@ -253,7 +276,7 @@
 
                             <!-- Textarea -->
                             <div class="col-12 mb-3">
-                                <textarea id="ket_status_lokalis" name="ket_status_lokalis" class="form-control" rows="4" placeholder="Tuliskan deskripsi tanda...">{{ old('ket_status_lokalis', $asesmen->ket_status_lokalis ?? '') }}</textarea>
+                                <textarea id="ket_status_lokalis" name="ket_status_lokalis" class="form-control" rows="4" placeholder="Lokasi, bentuk, ukuran, dan warna kelainan kulit, serta tanda penuaan">{{ old('ket_status_lokalis', $asesmen->ket_status_lokalis ?? '') }}</textarea>
                             </div>
 
                             <!-- Hidden field for image -->

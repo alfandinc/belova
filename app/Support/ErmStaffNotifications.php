@@ -36,6 +36,15 @@ class ErmStaffNotifications
             ->pluck('id')->all();
     }
 
+    /** The dokter's own user, unless that is the sender or send() already covers them (also Perawat / Pendaftaran / Farmasi). */
+    public static function sendDokter(Notification $notification, $dokter): void
+    {
+        $user = optional($dokter)->user_id ? User::find($dokter->user_id) : null;
+        if ($user && $user->id !== Auth::id() && !$user->hasAnyRole(self::ROLES)) {
+            $user->notify($notification);
+        }
+    }
+
     /** "NAMA (RM)" */
     public static function pasienLabel($pasien): string
     {

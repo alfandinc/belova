@@ -109,6 +109,7 @@ $(document).ready(function () {
     });
 
     // ---- Surat diagnosis ----
+    let keteranganTersimpan = null; // of the saved surat; null = no surat yet
     $(document).on('click', '.diagnosis-btn', function () {
         const visitationId = $(this).data('id');
         $('#visitation_id').val(visitationId);
@@ -124,7 +125,11 @@ $(document).ready(function () {
             $('#diagnosis_list').html(diagnoses.length
                 ? '<ul class="list-group">' + diagnoses.map(function (d) { return '<li class="list-group-item">' + escapeHtml(d) + '</li>'; }).join('') + '</ul>'
                 : '<p class="text-muted mb-0">Tidak ada diagnosis yang ditemukan.</p>');
-            $('#keterangan').val(response.suratDiagnosa ? response.suratDiagnosa.keterangan : '');
+            const surat = response.suratDiagnosa;
+            keteranganTersimpan = surat ? (surat.keterangan || '') : null;
+            $('#diagnosis_berubah').toggleClass('d-none', !(surat && surat.diagnosa && JSON.stringify(surat.diagnosa) !== JSON.stringify(diagnoses)));
+            $('#diagnosis_keterangan').val(response.suratDiagnosa ? response.suratDiagnosa.keterangan : '');
+            $('#diagnosis_keterangan_en').val('');
             $('#diagnosisModal').modal('show');
         }).fail(function () {
             Swal.fire('Gagal', 'Data surat diagnosis gagal dimuat.', 'error');
@@ -132,11 +137,15 @@ $(document).ready(function () {
     });
 
     function saveDiagnosis() {
+        const keterangan = $('#diagnosis_keterangan').val();
         return $.ajax({
             url: cfg.routes.diagnosisStore,
             type: 'POST',
             dataType: 'json',
-            data: { _token: csrf(), visitation_id: $('#visitation_id').val(), keterangan: $('#keterangan').val() }
+            data: { _token: csrf(), visitation_id: $('#visitation_id').val(), keterangan: keterangan }
+        }).done(function () {
+            keteranganTersimpan = keterangan;
+            $('#diagnosis_berubah').addClass('d-none');
         });
     }
 
@@ -150,16 +159,19 @@ $(document).ready(function () {
         }).fail(saveFailed);
     });
 
-    // Cetak: save first so the keterangan is in the PDF, then preview it on the page
-    function printDiagnosis(routeName, title) {
+    // Cetak: save first when there is something new, then preview it on the page. A saved surat printed again is not
+    // saved again: that would replace its diagnosis by the asesmen's present one
+    function printDiagnosis(routeName, title, remarks) {
         const visitationId = $('#visitation_id').val();
-        saveDiagnosis().done(function () {
+        const tersimpan = keteranganTersimpan !== null && keteranganTersimpan === $('#diagnosis_keterangan').val();
+        (tersimpan ? $.Deferred().resolve() : saveDiagnosis()).done(function () {
             const pdfUrl = url(routeName, visitationId);
+            // Every paper size of it: the keterangan may have changed
             window.ErmPdfPreview.drop(pdfUrl);
-            window.ErmPdfPreview.open(pdfUrl, title);
+            window.ErmPdfPreview.open(window.SuratKertas.url(pdfUrl + (remarks ? '?remarks=' + encodeURIComponent(remarks) : '')), title);
         }).fail(saveFailed);
     }
 
     $('#printDiagnosis').on('click', function () { printDiagnosis('diagnosisPrint', 'Surat Keterangan Diagnosis'); });
-    $('#printDiagnosisEn').on('click', function () { printDiagnosis('diagnosisPrintEn', 'Medical Diagnosis Certificate'); });
+    $('#printDiagnosisEn').on('click', function () { printDiagnosis('diagnosisPrintEn', 'Medical Diagnosis Certificate', $('#diagnosis_keterangan_en').val().trim()); });
 });

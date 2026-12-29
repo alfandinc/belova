@@ -47,6 +47,7 @@
       width: 70%;
     }
   </style>
+  @include('erm.riwayatkunjungan.partials.surat-spasi')
 </head>
 <body>
 
@@ -57,67 +58,67 @@
 <p>The undersigned, physician of {{ \Illuminate\Support\Str::title($kop['nama']) }}, hereby certifies that:</p>
 
 <table class="identity-table no-border">
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Medical Record Number</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->id }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Medical Record Number</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['no_rm'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Name</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->nama }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Name</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['nama'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Gender</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ ['Laki-laki' => 'Male', 'Perempuan' => 'Female'][$gender] ?? '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>{{ $identitas['label_id'] }}</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['no_id'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Age</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $umur !== null ? $umur . ' years' : '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Date of Birth / Age</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['lahir_umur'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Address</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->alamat ?: '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Gender</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['gender'] }}</td>
+  </tr>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Address</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['alamat'] }}</td>
   </tr>
 </table>
 
 <p>Has undergone medical examination on:</p>
 
 <table class="identity-table no-border">
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Date</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ \Carbon\Carbon::parse($tanggal_visit)->locale('en')->translatedFormat('F d, Y') }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Date</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ \Carbon\Carbon::parse($tanggal_visit)->locale('en')->translatedFormat('F j, Y') }}</td>
   </tr>
   <tr>
     <td style="width: 30%; line-height: 1.2;"><strong>With the following diagnoses</strong></td>
-    <td style="width: 70%; line-height: 1.2;">
-      <strong>:</strong>
-      @php
-        $filteredDiagnosis = collect($diagnosis_list)->filter(function($d) {
-          $val = trim(strtolower($d));
-          return !empty($val) && !in_array($val, ['1', '0', '-']);
-        })->values();
-      @endphp
-      @if($filteredDiagnosis->isEmpty())
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">
+      @forelse($diagnosis_list as $diagnosis)
+        <div class="diagnosis">{{ $loop->iteration }}. {{ $diagnosis }}</div>
+      @empty
         -
-      @else
-        <table style="width:100%; border:none;">
-        @foreach($filteredDiagnosis as $index => $diagnosis)
-          <tr>
-            <td style="border:none; padding:0;">{{ $index + 1 }}. {{ $diagnosis }}</td>
-          </tr>
-        @endforeach
-        </table>
-      @endif
+      @endforelse
     </td>
   </tr>
   <tr>
     <td style="width: 30%; line-height: 1.2;"><strong>Remarks</strong></td>
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $keterangan }}</td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{!! nl2br(e($keterangan)) !!}</td>
   </tr>
 </table>
 
 <p style="margin-top: 20px;">This certificate is hereby issued for reference as necessary.</p>
 
-<table style="width: 100%; margin-top: 20px;" class="no-border">
+<table style="width: 100%; margin-top: 20px;" class="no-border ttd">
   <tr>
     <td style="width: 50%;"></td>
     <td style="width: 50%; text-align: center;">

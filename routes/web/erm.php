@@ -344,10 +344,11 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
     // Riwayat Kunjungan
     Route::get('/riwayat-kunjungan/{pasien}', [RiwayatKunjunganController::class, 'index'])->name('erm.riwayatkunjungan.index');
 
-    Route::get('/resume-medis/{visitation}', [RiwayatKunjunganController::class, 'resumeMedis'])->name('resume.medis');
+    Route::get('/resume-medis/{visitation}', [RiwayatKunjunganController::class, 'resumeMedis'])->middleware('role:' . RiwayatKunjunganController::ROLE_RESUME)->name('resume.medis');
     Route::get('/riwayatkunjungan/{visitation}/get-data-diagnosis', [RiwayatKunjunganController::class, 'getDataDiagnosis']);
-    Route::post('/riwayatkunjungan/store-surat-diagnosis', [RiwayatKunjunganController::class, 'storeSuratDiagnosis']);
+    Route::post('/riwayatkunjungan/store-surat-diagnosis', [RiwayatKunjunganController::class, 'storeSuratDiagnosis'])->middleware('role:' . SuratIstirahatController::ROLE_PEMBUAT);
     Route::get('/riwayatkunjungan/{visitation}/print-surat-diagnosis', [RiwayatKunjunganController::class, 'printSuratDiagnosis'])->name('riwayatkunjungan.print-surat-diagnosis');
+    Route::delete('/riwayatkunjungan/{visitation}/surat-diagnosis', [RiwayatKunjunganController::class, 'hapusSuratDiagnosis'])->name('riwayatkunjungan.hapus-surat-diagnosis');
     Route::get('/riwayatkunjungan/{pasien}/get-data-diagnosis-table', [RiwayatKunjunganController::class, 'getDataDiagnosisTable'])->name('riwayatkunjungan.get-data-diagnosis-table');
     Route::get('/riwayatkunjungan/{visitation}/print-surat-diagnosis-en', [RiwayatKunjunganController::class, 'printSuratDiagnosisEn'])->name('riwayatkunjungan.print-surat-diagnosis-en');
 
@@ -356,13 +357,19 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
 
     // Surat Istirahat & Surat Mondok (Combined)
     Route::get('/surat/{pasien_id}', [SuratIstirahatController::class, 'index'])->name('erm.suratistirahat.index');
-    Route::post('/surat', [SuratIstirahatController::class, 'store'])->name('erm.suratistirahat.store');
+    Route::post('/surat', [SuratIstirahatController::class, 'store'])->middleware('role:' . SuratIstirahatController::ROLE_PEMBUAT)->name('erm.suratistirahat.store');
     Route::get('/surat-istirahat/{id}', [SuratIstirahatController::class, 'suratIstirahat'])->name('surat.istirahat');
     Route::delete('/surat-istirahat/{id}', [SuratIstirahatController::class, 'destroy'])->name('erm.suratistirahat.destroy');
 
+    // Surat Sehat routes
+    Route::get('/suratsehat-data/{pasien_id}', [SuratIstirahatController::class, 'getSehatData'])->name('erm.suratsehat.data');
+    Route::post('/suratsehat', [SuratIstirahatController::class, 'storeSehat'])->middleware('role:' . SuratIstirahatController::ROLE_PEMBUAT)->name('erm.suratsehat.store');
+    Route::get('/surat-sehat/{id}', [SuratIstirahatController::class, 'suratSehat'])->name('surat.sehat');
+    Route::delete('/surat-sehat/{id}', [SuratIstirahatController::class, 'destroySehat'])->name('erm.suratsehat.destroy');
+
     // Surat Mondok routes
     Route::get('/suratmondok-data/{pasien_id}', [SuratIstirahatController::class, 'getMondokData'])->name('erm.suratmondok.data');
-    Route::post('/suratmondok', [SuratIstirahatController::class, 'storeMondok'])->name('erm.suratmondok.store');
+    Route::post('/suratmondok', [SuratIstirahatController::class, 'storeMondok'])->middleware('role:' . SuratIstirahatController::ROLE_PEMBUAT)->name('erm.suratmondok.store');
     Route::get('/surat-mondok/{id}', [SuratIstirahatController::class, 'suratMondok'])->name('surat.mondok');
     Route::delete('/surat-mondok/{id}', [SuratIstirahatController::class, 'destroyMondok'])->name('erm.suratmondok.destroy');
     Route::get('/suratmondok/asesmen-data/{visitation_id}', [SuratIstirahatController::class, 'getAsesmenData'])->name('erm.suratmondok.asesmen-data');

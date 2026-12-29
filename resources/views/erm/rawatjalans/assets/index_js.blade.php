@@ -1609,7 +1609,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                                     + '<td class="text-nowrap">' + dari + ' &rarr; ' + ke + '</td>'
                                     + '<td>' + rjModal.esc(item.jenis_permintaan || '-') + '</td>'
                                     + '<td class="rj-muted">' + ket + '</td>'
-                                    + '<td class="text-right"><a href="' + suratUrl + '" target="_blank" class="btn btn-sm btn-outline-secondary" title="Cetak surat"><i class="fas fa-file-pdf mr-1"></i>Surat</a></td></tr>';
+                                    + '<td class="text-right"><a href="' + suratUrl + '" target="_blank" class="btn btn-sm btn-outline-secondary js-surat-kertas" title="Cetak surat"><i class="fas fa-file-pdf mr-1"></i>Surat</a></td></tr>';
                             });
                             html += '</tbody></table></div>';
                             $('#rujuk-list-content').html(html);

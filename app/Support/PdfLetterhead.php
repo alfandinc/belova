@@ -42,6 +42,39 @@ class PdfLetterhead
     private const LAB_HEADER = 'img/lab_header.png';
     private const LAB_FOOTER = 'img/lab_footer.png';
 
+    /**
+     * Paper of a patient letter from its ?kertas= choice (a4 / a5, anything else is A4).
+     * @return array{0: string, 1: int} DomPDF paper name, width in mm ($kopPaper of the kop partial)
+     */
+    public static function kertas($pilihan): array
+    {
+        return is_string($pilihan) && strtolower($pilihan) === 'a5' ? ['a5', 148] : ['a4', 210];
+    }
+
+    /**
+     * A patient letter on as few pages as its spacing allows. When it takes more than one page (often with only the
+     * signature on the last) the view is tried again with $rapat = 1 (less space around the signature), then 2 (in the
+     * whole letter); the first that saves a page is used.
+     */
+    public static function suratPdf(string $view, array $data, string $kertas): \Barryvdh\DomPDF\PDF
+    {
+        $cetak = function (int $rapat) use ($view, $data, $kertas) {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView($view, $data + ['rapat' => $rapat])->setPaper($kertas, 'portrait');
+            $pdf->render();
+
+            return [$pdf, $pdf->getDomPDF()->getCanvas()->get_page_count()];
+        };
+        [$pdf, $halaman] = $cetak(0);
+        for ($rapat = 1; $halaman > 1 && $rapat <= 2; $rapat++) {
+            [$coba, $jumlah] = $cetak($rapat);
+            if ($jumlah < $halaman) {
+                return $coba;
+            }
+        }
+
+        return $pdf;
+    }
+
     /** @return array{nama: string, header: ?array, footer: ?array, logo: ?string, icon: ?string, lines: string[]} */
     public static function forVisitation(Visitation $visitation): array
     {

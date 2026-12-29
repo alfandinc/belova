@@ -21,9 +21,15 @@ class SuratMondok extends Model
         'tujuan_igd',
         'diagnosa',
         'instruksi_terapi',
+        'created_by',
         'created_at',
         'updated_at',
     ];
+
+    public function pembuat()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
 
     public function pasien()
     {

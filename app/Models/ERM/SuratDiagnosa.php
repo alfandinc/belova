@@ -11,9 +11,21 @@ class SuratDiagnosa extends Model
 
     protected $fillable = [
         'visitation_id',
+        'diagnosa',
         'keterangan',
+        'created_by',
+    ];
+
+    protected $casts = [
+        // Diagnosa kerja when the surat was saved (null = made before this was kept)
+        'diagnosa' => 'array',
     ];
     
+    public function pembuat()
+    {
+        return $this->belongsTo(\App\Models\User::class, 'created_by');
+    }
+
     public function visitation()
     {
         return $this->belongsTo(Visitation::class, 'visitation_id', 'id');

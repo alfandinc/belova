@@ -61,7 +61,7 @@
             <div class="col-md-6">
               <div class="form-group">
                 <label>Dokter Pengirim</label>
-                <select id="dokter_pengirim_id" name="dokter_pengirim_id" class="form-control select2">
+                <select id="dokter_pengirim_id" name="dokter_pengirim_id" class="form-control select2" required>
                   <option value="" selected disabled>Pilih Dokter Pengirim</option>
                     @foreach($dokters as $dokter)
                       <option value="{{ $dokter->id }}" @if(isset($visitation) && $visitation->dokter_id == $dokter->id) selected @endif>{{ $dokter->user->name ?? 'Dokter' }}@if($dokter->spesialisasi) ({{ $dokter->spesialisasi->nama }})@endif</option>

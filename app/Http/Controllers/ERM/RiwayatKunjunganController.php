@@ -9,17 +9,20 @@ use Illuminate\Http\Request;
 use Yajra\DataTables\Facades\DataTables;
 use App\Models\ERM\Visitation;
 use App\Models\ERM\SuratDiagnosa;
+use App\Support\ResumeMedis;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class RiwayatKunjunganController extends Controller
 {
+    /** Who can open a resume medis: medical content, so not Kasir and Finance */
+    public const ROLE_RESUME = 'Dokter|Perawat|Pendaftaran|Admin|Farmasi|Beautician|Lab|Manager';
+
     public function getDataDiagnosisTable($pasienId)
     {
         $diagnosas = SuratDiagnosa::whereHas('visitation', function($q) use ($pasienId) {
             $q->where('pasien_id', $pasienId);
-        })->with(['visitation.dokter.user', 'visitation.dokter.spesialisasi', 'visitation.spesialisasi'])
+        })->with(['visitation.dokter.user', 'visitation.dokter.spesialisasi', 'visitation.spesialisasi', 'pembuat:id,name'])
             ->orderByDesc('updated_at')->get();
 
         return \Yajra\DataTables\DataTables::of($diagnosas)
@@ -33,15 +36,24 @@ class RiwayatKunjunganController extends Controller
             ->addColumn('tanggal', function($row) {
                 return $row->created_at ? $row->created_at->format('d/m/Y') : '-';
             })
-            ->editColumn('keterangan', fn ($row) => e($row->keterangan ?? '-'))
+            ->addColumn('pembuat', fn ($row) => $row->pembuat->name ?? null)
+            // Escaped by DataTables (not in rawColumns)
+            ->editColumn('keterangan', fn ($row) => $row->keterangan ?? '-')
             ->addColumn('aksi', function($row) {
                 // Printed straight away (.btn-pdf-print, public/js/erm-pdf-preview.js); Ubah fills the form again
                 $printUrl = route('riwayatkunjungan.print-surat-diagnosis', $row->visitation_id);
                 $printUrlEn = route('riwayatkunjungan.print-surat-diagnosis-en', $row->visitation_id);
+                $bolehBuat = SuratIstirahatController::bolehBuat();
+                // The keterangan is in Indonesian: whoever can make the letter is asked for its English version first
+                $tanyaEn = $bolehBuat && trim((string) $row->keterangan) !== '';
                 return '<div class="text-nowrap">'
-                    . '<a href="' . $printUrl . '" class="btn btn-sm btn-outline-primary btn-pdf-print mr-1" data-title="Surat Keterangan Diagnosis"><i class="fas fa-print mr-1"></i>Cetak</a>'
-                    . '<a href="' . $printUrlEn . '" class="btn btn-sm btn-outline-info btn-pdf-print mr-1" data-title="Medical Diagnosis Certificate"><i class="fas fa-print mr-1"></i>EN</a>'
-                    . '<button type="button" class="btn btn-sm btn-outline-secondary btn-ubah-diagnosa" data-visit="' . (int) $row->visitation_id . '"><i class="fas fa-pen mr-1"></i>Ubah</button>'
+                    . '<a href="' . $printUrl . '" class="btn btn-sm btn-outline-primary btn-pdf-print js-surat-kertas mr-1" data-title="Surat Keterangan Diagnosis"><i class="fas fa-print mr-1"></i>Cetak</a>'
+                    . '<a href="' . $printUrlEn . '" class="btn btn-sm btn-outline-info ' . ($tanyaEn ? 'btn-diagnosa-en' : 'btn-pdf-print js-surat-kertas') . ' mr-1" data-title="Medical Diagnosis Certificate"><i class="fas fa-print mr-1"></i>EN</a>'
+                    // Visit ids are 21 digits: never cast them to int
+                    . ($bolehBuat
+                        ? '<button type="button" class="btn btn-sm btn-outline-secondary btn-ubah-diagnosa" data-visit="' . e($row->visitation_id) . '"><i class="fas fa-pen mr-1"></i>Ubah</button>' : '')
+                    . ($this->bolehHapusDiagnosa($row)
+                        ? '<button type="button" class="btn btn-sm btn-outline-danger btn-hapus-surat ml-1" data-url="' . e(route('riwayatkunjungan.hapus-surat-diagnosis', $row->visitation_id)) . '" data-visit="' . e($row->visitation_id) . '" data-title="Surat Diagnosa"><i class="fas fa-trash mr-1"></i>Hapus</button>' : '')
                     . '</div>';
             })
             ->rawColumns(['aksi'])
@@ -115,7 +127,8 @@ class RiwayatKunjunganController extends Controller
 
         $kunjungan = Visitation::with([
                 'metodeBayar:id,nama', 'dokter.user:id,name', 'dokter.spesialisasi:id,nama', 'spesialisasi:id,nama',
-                'asesmenPenunjang:id,visitation_id,diagnosakerja_1,diagnosakerja_2,diagnosakerja_3,diagnosakerja_4,diagnosakerja_5',
+                'asesmenPenunjang:id,visitation_id,diagnosakerja_1,diagnosakerja_2,diagnosakerja_3,diagnosakerja_4,diagnosakerja_5,diagnosakerja_6',
+                'cppts:id,visitation_id,user_id,icd_10,a',
                 'invoice:id,visitation_id,total_amount,amount_paid,status',
             ])
             ->select('erm_visitations.*') // ini penting!
@@ -160,10 +173,7 @@ class RiwayatKunjunganController extends Controller
                     . ($spesialisasi ? '<div class="rk-sub">' . e($spesialisasi) . '</div>' : '');
             })
             ->addColumn('ringkasan', function ($row) {
-                $dx = $row->asesmenPenunjang
-                    ? collect(range(1, 5))->map(fn ($i) => trim((string) $row->asesmenPenunjang->{'diagnosakerja_' . $i}))
-                        ->reject(fn ($d) => $d === '' || in_array(strtolower($d), ['-', '0', '1'], true))->values()
-                    : collect();
+                $dx = collect($row->diagnosaList());
                 $html = $dx->isNotEmpty()
                     ? '<div class="rk-dx" title="' . e($dx->implode(' · ')) . '">' . e($dx->first()) . ($dx->count() > 1 ? ' <span class="rk-sub">+' . ($dx->count() - 1) . '</span>' : '') . '</div>'
                     : '';
@@ -212,8 +222,10 @@ class RiwayatKunjunganController extends Controller
                     return '<div class="rk-actions">' . $btn(route('erm.elab.create', $row->id), 'Lab', 'fa-flask', 'btn-outline-warning') . '</div>';
                 }
 
-                // Resume: PDF preview in the page's modal (erm-pdf-preview.js)
-                $buttons = '<a href="' . e(route('resume.medis', $row->id)) . '" class="btn btn-sm btn-outline-primary btn-pdf-preview" data-title="Resume Medis '
+                // Resume: PDF preview in the page's modal (erm-pdf-preview.js). Not for a visit that did not take place (yet)
+                $dibatalkan = (int) $row->status_kunjungan === Visitation::STATUS_DIBATALKAN;
+                $belumTiba = \Carbon\Carbon::parse($row->tanggal_visitation)->toDateString() > now()->toDateString();
+                $buttons = $dibatalkan || $belumTiba || !self::bolehResume() ? '' : '<a href="' . e(route('resume.medis', $row->id)) . '" class="btn btn-sm btn-outline-primary btn-pdf-preview js-surat-kertas" data-title="Resume Medis '
                     . e(\Carbon\Carbon::parse($row->tanggal_visitation)->translatedFormat('d M Y')) . '"><i class="fas fa-file-medical mr-1"></i>Resume</a>';
                 // Dokumen: the asesmen or CPPT the doctor filled (none: the Resume above is all there is)
                 $dokumen = match (strtolower((string) $row->status_dokumen)) {
@@ -224,7 +236,9 @@ class RiwayatKunjunganController extends Controller
                 if ($dokumen) {
                     $buttons .= $btn($dokumen[0], $dokumen[1], 'fa-notes-medical', 'btn-outline-secondary');
                 }
-                $buttons .= '<button type="button" class="btn btn-sm btn-outline-success diagnosis-btn" data-id="' . e($row->id) . '"><i class="fas fa-file-signature mr-1"></i>Surat Diagnosis</button>';
+                if (SuratIstirahatController::bolehBuat() && !$dibatalkan) {
+                    $buttons .= '<button type="button" class="btn btn-sm btn-outline-success diagnosis-btn" data-id="' . e($row->id) . '"><i class="fas fa-file-signature mr-1"></i>Surat Diagnosis</button>';
+                }
                 // Slimming / Vaksin / MCU: also their own page
                 $servicePage = Visitation::servicePage($jenis, (string) $row->id);
                 if ($servicePage) {
@@ -240,28 +254,14 @@ class RiwayatKunjunganController extends Controller
     // ---- Patient PDFs: resume medis + surat diagnosis (ID / EN) ----
 
     /** The visit with what the PDFs need; the patient comes from the relation (no full getDataPasien). */
-    private function loadVisitForPdf($visitationId): Visitation
+    private function loadVisitForPdf($visitationId, array $relations = ['asesmenPenunjang', 'cppts']): Visitation
     {
-        return Visitation::with([
-            'pasien', 'klinik', 'dokter.user', 'dokter.spesialisasi', 'asesmenPenunjang',
-            'asesmenDalam', 'asesmenTht', 'asesmenAnak', 'asesmenEstetika', 'asesmenSaraf',
-            'asesmenGigi', 'asesmenUmum', 'asesmenPerawat', 'resepDokter.obat',
-        ])->findOrFail($visitationId);
+        return Visitation::with(['pasien.village.district.regency.province', 'klinik', 'dokter.user', 'dokter.spesialisasi', ...$relations])->findOrFail($visitationId);
     }
 
-    /** Diagnosa kerja 1-5, renumbered and without filler values ('-', '0', '1'). */
-    private function diagnosisList(Visitation $visitation): array
+    public static function bolehResume(): bool
     {
-        $penunjang = $visitation->asesmenPenunjang;
-        if (!$penunjang) {
-            return [];
-        }
-
-        return collect(range(1, 5))
-            ->map(fn ($i) => trim((string) $penunjang->{'diagnosakerja_' . $i}))
-            ->reject(fn ($d) => $d === '' || in_array(strtolower($d), ['-', '0', '1'], true))
-            ->values()
-            ->all();
+        return (bool) Auth::user()?->hasAnyRole(explode('|', self::ROLE_RESUME));
     }
 
     /** Doctor's QR signature ('' when there is none), as a small JPEG: DomPDF needs ~0.4 s for the 500px PNG. */
@@ -272,8 +272,8 @@ class RiwayatKunjunganController extends Controller
         return $file !== '' ? (\App\Support\PdfLetterhead::logo('img/qr/' . $file, 300) ?? '') : '';
     }
 
-    /** Fields shared by every patient PDF. */
-    private function pdfCommon(Visitation $visitation): array
+    /** Fields shared by every patient PDF; the age is the age on the visit's date (the date on these PDFs), not today's. */
+    private function pdfCommon(Visitation $visitation, bool $en = false): array
     {
         $pasien = $visitation->pasien;
         abort_if(!$pasien, 404, 'Data pasien kunjungan ini tidak ditemukan.');
@@ -284,10 +284,7 @@ class RiwayatKunjunganController extends Controller
             'tanggal_visit' => $visitation->tanggal_visitation,
             'nama_dokter' => $visitation->dokter->user->name ?? 'Dokter',
             'spesialisasi' => $visitation->resolvedSpesialisasi()?->nama ?? '-',
-            'pasien' => $pasien,
-            // erm_pasiens.gender holds 'Laki-laki' / 'Perempuan' (or nothing)
-            'gender' => in_array($pasien->gender, ['Laki-laki', 'Perempuan'], true) ? $pasien->gender : null,
-            'umur' => $pasien->tanggal_lahir ? \Carbon\Carbon::parse($pasien->tanggal_lahir)->age : null,
+            'identitas' => \App\Support\IdentitasPasien::untuk($pasien, \Carbon\Carbon::parse($visitation->tanggal_visitation ?? now()), $en),
             'ttd_image_path' => $this->ttdImage($visitation),
         ];
     }
@@ -299,76 +296,33 @@ class RiwayatKunjunganController extends Controller
             . \Carbon\Carbon::parse($visitation->tanggal_visitation)->format('Ymd') . '.pdf';
     }
 
-    private function streamPdf(string $view, array $data, string $fileName, string $errorMessage)
+    private function streamPdf(string $view, array $data, string $fileName, string $errorMessage, string $kertas = 'a4')
     {
         try {
-            return Pdf::loadView($view, $data)->stream($fileName);
+            return \App\Support\PdfLetterhead::suratPdf($view, $data, $kertas)->stream($fileName);
         } catch (\Exception $e) {
             Log::error($errorMessage . ': ' . $e->getMessage());
             return response()->view('errors.custom', ['message' => $errorMessage . '. Silakan coba lagi atau hubungi admin.', 'exception' => $e], 500);
         }
     }
 
+    /** Resume medis rawat jalan (?kertas=a4|a5); what it says comes from App\Support\ResumeMedis */
     public function resumeMedis($visitationId)
     {
-        $visitation = $this->loadVisitForPdf($visitationId);
-
-        // The doctor's asesmen of this visit; the perawat's for what the doctor left empty
-        $asesmen = collect(['asesmenDalam', 'asesmenTht', 'asesmenAnak', 'asesmenEstetika', 'asesmenSaraf', 'asesmenGigi', 'asesmenUmum'])
-            ->map(fn ($relation) => $visitation->$relation)->filter()->first();
-        $perawat = $visitation->asesmenPerawat;
-        $pick = function (array $sources) {
-            foreach ($sources as [$model, $field]) {
-                $value = $model ? trim((string) $model->$field) : '';
-                if ($value !== '' && $value !== '-') {
-                    return $value;
-                }
-            }
-            return '-';
-        };
-
-        // Penunjang: lab / radiologi requested in this visit
-        $lab = $visitation->labPermintaan()->with('labTest:id,nama')->get()->pluck('labTest.nama')->filter()->unique();
-        $radiologi = \App\Models\ERM\RadiologiPermintaan::with('radiologiTest:id,nama')->where('visitation_id', $visitation->id)
-            ->get()->pluck('radiologiTest.nama')->filter()->unique();
-        $penunjang = collect([
-            $lab->isNotEmpty() ? 'Lab: ' . $lab->implode(', ') : null,
-            $radiologi->isNotEmpty() ? 'Radiologi: ' . $radiologi->implode(', ') : null,
-        ])->filter()->implode('; ');
-
-        $diagnosis = $this->diagnosisList($visitation);
-        if (!$diagnosis && $asesmen) {
-            $fallback = $pick([[$asesmen, 'diagnosa'], [$asesmen, 'diagnosis'], [$asesmen, 'diagnosa_kerja'], [$asesmen, 'assessment']]);
-            $diagnosis = $fallback !== '-' ? [$fallback] : [];
+        $visitation = $this->loadVisitForPdf($visitationId, ResumeMedis::relations());
+        if ($alasan = ResumeMedis::alasanBelumBisa($visitation)) {
+            return response()->json(['message' => $alasan], 422);
         }
+        [$kertas, $lebar] = \App\Support\PdfLetterhead::kertas(request()->query('kertas'));
 
-        $obat = $visitation->resepDokter->map(fn ($resep) => $resep->obat->nama ?? null)->filter()->unique()->values();
-        $keadaanUmum = $pick([[$asesmen, 'keadaan_umum']]);
-
-        $data = array_merge($this->pdfCommon($visitation), [
-            'keluhan_utama' => $pick([[$asesmen, 'keluhan_utama'], [$perawat, 'keluhan_utama']]),
-            'keadaan_umum' => $keadaanUmum === '-' ? 'Baik' : $keadaanUmum,
-            'td' => $pick([[$asesmen, 'td'], [$perawat, 'td']]),
-            'n' => $pick([[$asesmen, 'n'], [$perawat, 'nadi']]),
-            's' => $pick([[$asesmen, 's'], [$perawat, 'suhu']]),
-            // asesmen perawat: respirasi is 'rr' ('r' there is the pain location of PQRST)
-            'r' => $pick([[$asesmen, 'r'], [$perawat, 'rr']]),
-            'penunjang' => $penunjang !== '' ? $penunjang : '-',
-            'nama_obat' => $obat->isNotEmpty() ? $obat->implode(', ') : '-',
-            'diagnosis' => $diagnosis ? implode(', ', $diagnosis) : '-',
-            'tindak_lanjut' => $pick([[$visitation->asesmenPenunjang, 'standing_order']]),
-            // Gigi: odontogram + status intra oral (only when the dentist filled them in)
-            'odontogram' => ($gigi = $visitation->asesmenGigi) && ($gigi->odontogram !== null || $gigi->intra_oral)
-                ? ['data' => \App\Support\Odontogram::clean($gigi->odontogram) ?? [], 'intra_oral' => $gigi->intra_oral ?? []]
-                : null,
-        ]);
-
-        return $this->streamPdf('erm.riwayatkunjungan.resume-medis', $data, $this->pdfFileName('Resume_Medis', $visitation), 'Gagal membuat resume medis');
+        return $this->streamPdf('erm.riwayatkunjungan.resume-medis', array_merge($this->pdfCommon($visitation), (new ResumeMedis($visitation))->data(), [
+            'kopPaper' => $lebar,
+        ]), $this->pdfFileName('Resume_Medis', $visitation), 'Gagal membuat resume medis', $kertas);
     }
 
     public function getDataDiagnosis($visitationId)
     {
-        $visitation = Visitation::with(['pasien', 'asesmenPenunjang'])->findOrFail($visitationId);
+        $visitation = Visitation::with(['pasien', 'asesmenPenunjang', 'cppts'])->findOrFail($visitationId);
         $pasien = $visitation->pasien;
 
         return response()->json([
@@ -377,10 +331,10 @@ class RiwayatKunjunganController extends Controller
                 'nama' => $pasien->nama,
                 'tanggal_lahir' => $pasien->tanggal_lahir,
                 'gender' => in_array($pasien->gender, ['Laki-laki', 'Perempuan'], true) ? $pasien->gender : null,
-                'alamat' => $pasien->alamat,
+                'alamat' => $pasien->full_alamat,
             ] : null,
-            'diagnoses' => $this->diagnosisList($visitation),
-            'suratDiagnosa' => SuratDiagnosa::where('visitation_id', $visitationId)->first(['keterangan']),
+            'diagnoses' => $visitation->diagnosaList(),
+            'suratDiagnosa' => SuratDiagnosa::where('visitation_id', $visitationId)->first(['keterangan', 'diagnosa']),
         ]);
     }
 
@@ -391,21 +345,24 @@ class RiwayatKunjunganController extends Controller
     {
         try {
             $notif = \App\Support\ErmStaffNotifications::class;
-            $visitation = Visitation::with(['pasien:id,nama', 'dokter.user:id,name', 'dokter.spesialisasi:id,nama', 'asesmenPenunjang'])
+            $visitation = Visitation::with(['pasien:id,nama', 'dokter.user:id,name', 'dokter.spesialisasi:id,nama', 'asesmenPenunjang', 'cppts'])
                 ->find($surat->visitation_id);
             $sender = optional(Auth::user())->name;
-            $diagnosa = $visitation ? implode(', ', $this->diagnosisList($visitation)) : '';
+            $diagnosa = $visitation ? implode(', ', $visitation->diagnosaList()) : '';
 
             $message = implode("\n", [
                 'Pasien: ' . $notif::pasienLabel(optional($visitation)->pasien),
                 'Dokter: ' . $notif::dokterLabel(optional($visitation)->dokter, optional($visitation)->klinik_id, $sender),
                 'Diagnosa: ' . \Illuminate\Support\Str::limit($diagnosa !== '' ? $diagnosa : '-', 120),
                 'Tanggal kunjungan: ' . $notif::tanggal(optional($visitation)->tanggal_visitation),
+                'Dibuat oleh: ' . ($sender ?: '-'),
             ]);
 
-            $notif::send(new \App\Notifications\SuratNotification(
+            $notifikasi = new \App\Notifications\SuratNotification(
                 'Surat Diagnosa Baru', $message, $sender, route('riwayatkunjungan.print-surat-diagnosis', $surat->visitation_id)
-            ));
+            );
+            $notif::send($notifikasi);
+            $notif::sendDokter($notifikasi, optional($visitation)->dokter);
         } catch (\Throwable $e) {
             Log::error('Surat diagnosa notification failed: ' . $e->getMessage(), ['visitation_id' => $surat->visitation_id]);
         }
@@ -421,11 +378,21 @@ class RiwayatKunjunganController extends Controller
             'keterangan.max' => 'Keterangan maksimal 191 karakter.',
         ]);
 
-        // One surat diagnosa per visit: saving again updates its keterangan
-        $surat = SuratDiagnosa::updateOrCreate(
-            ['visitation_id' => $request->visitation_id],
-            ['keterangan' => $request->keterangan]
-        );
+        $visitation = Visitation::with(['asesmenPenunjang', 'cppts'])->findOrFail($request->visitation_id);
+        if ((int) $visitation->status_kunjungan === Visitation::STATUS_DIBATALKAN) {
+            return response()->json(['message' => 'Kunjungan ini sudah dibatalkan, suratnya tidak bisa dibuat.'], 422);
+        }
+        // No diagnosa recorded by the dokter: then the keterangan has to say it
+        if (!$visitation->diagnosaList() && trim((string) $request->keterangan) === '') {
+            return response()->json(['message' => self::SURAT_DIAGNOSA_KOSONG], 422);
+        }
+
+        // One surat diagnosa per visit: saving again updates its keterangan and takes the asesmen's diagnosa of now.
+        // The diagnosa is kept with the surat, so editing the asesmen later does not change what was issued
+        $surat = SuratDiagnosa::firstOrNew(['visitation_id' => $request->visitation_id], ['created_by' => Auth::id()]);
+        $surat->fill(['keterangan' => $request->keterangan, 'diagnosa' => $visitation->diagnosaList()])->save();
+
+        Log::info('Surat diagnosa ' . ($surat->wasRecentlyCreated ? 'dibuat' : 'diperbarui'), ['id' => $surat->id, 'visitation_id' => $surat->visitation_id, 'user_id' => Auth::id()]);
 
         // Only a new surat notifies; editing the keterangan later does not
         if ($surat->wasRecentlyCreated) {
@@ -439,29 +406,68 @@ class RiwayatKunjunganController extends Controller
         ]);
     }
 
-    /** Data of the surat diagnosis (ID and EN share it). */
-    private function suratDiagnosisData($visitationId): array
-    {
-        $visitation = $this->loadVisitForPdf($visitationId);
-        $keterangan = trim((string) SuratDiagnosa::where('visitation_id', $visitationId)->value('keterangan'));
+    private const SURAT_DIAGNOSA_KOSONG = 'Kunjungan ini belum punya diagnosa dari dokter. Isi diagnosanya di asesmen atau CPPT, atau tulis di keterangan surat.';
 
-        return [$visitation, array_merge($this->pdfCommon($visitation), [
-            'diagnosis_list' => $this->diagnosisList($visitation),
+    /** The surat diagnosis of a visit in Indonesian or English (?kertas=a4|a5); only when it was made and says something. */
+    private function cetakSuratDiagnosis($visitationId, bool $en, string $namaFile)
+    {
+        $surat = SuratDiagnosa::where('visitation_id', $visitationId)->first();
+        if (!$surat) {
+            return response()->json(['message' => 'Surat diagnosa kunjungan ini belum dibuat.'], 404);
+        }
+        $visitation = $this->loadVisitForPdf($visitationId);
+        $diagnosa = $surat->diagnosa ?? $visitation->diagnosaList();
+        // The saved keterangan is in Indonesian. The English one is typed when printing (?remarks=), and only by who can make the letter
+        $keterangan = $en
+            ? (SuratIstirahatController::bolehBuat() ? mb_substr(trim((string) request()->query('remarks')), 0, 191) : '')
+            : trim((string) $surat->keterangan);
+        if (!$diagnosa && $keterangan === '') {
+            return response()->json(['message' => $en
+                ? 'Surat ini hanya berisi keterangan. Isi keterangan bahasa Inggrisnya dulu sebelum mencetak versi Inggris.' : self::SURAT_DIAGNOSA_KOSONG], 422);
+        }
+        [$kertas, $lebar] = \App\Support\PdfLetterhead::kertas(request()->query('kertas'));
+        $data = $this->pdfCommon($visitation, $en);
+        if ($en) {
+            $data['spesialisasi'] = self::SPESIALISASI_EN[$data['spesialisasi']] ?? $data['spesialisasi'];
+        }
+
+        return $this->streamPdf('erm.riwayatkunjungan.surat-diagnosis' . ($en ? '-en' : ''), array_merge($data, [
+            'diagnosis_list' => $diagnosa,
             'keterangan' => $keterangan !== '' ? $keterangan : '-',
-        ])];
+            'kopPaper' => $lebar,
+        ]), $this->pdfFileName($namaFile, $visitation), 'Gagal membuat surat diagnosis', $kertas);
     }
+
+    private const SPESIALISASI_EN = [
+        'Umum' => 'General Practitioner', 'Penyakit Dalam' => 'Internal Medicine', 'Anak' => 'Pediatrics', 'Gigi' => 'Dentistry',
+        'Saraf' => 'Neurology', 'Estetika' => 'Aesthetic Medicine', 'Laboratorium' => 'Laboratory Medicine',
+    ];
 
     public function printSuratDiagnosis($visitationId)
     {
-        [$visitation, $data] = $this->suratDiagnosisData($visitationId);
-
-        return $this->streamPdf('erm.riwayatkunjungan.surat-diagnosis', $data, $this->pdfFileName('Surat_Diagnosis', $visitation), 'Gagal membuat surat diagnosis');
+        return $this->cetakSuratDiagnosis($visitationId, false, 'Surat_Diagnosis');
     }
 
     public function printSuratDiagnosisEn($visitationId)
     {
-        [$visitation, $data] = $this->suratDiagnosisData($visitationId);
+        return $this->cetakSuratDiagnosis($visitationId, true, 'Diagnosis_Certificate');
+    }
 
-        return $this->streamPdf('erm.riwayatkunjungan.surat-diagnosis-en', $data, $this->pdfFileName('Diagnosis_Certificate', $visitation), 'Gagal membuat surat diagnosis (EN)');
+    /** Admin or the visit's dokter, as for the other letters */
+    private function bolehHapusDiagnosa(SuratDiagnosa $surat): bool
+    {
+        $user = Auth::user();
+
+        return $user && ($user->hasRole('Admin') || $surat->visitation?->dokter?->user_id === $user->id);
+    }
+
+    public function hapusSuratDiagnosis($visitationId)
+    {
+        $surat = SuratDiagnosa::with('visitation.dokter')->where('visitation_id', $visitationId)->firstOrFail();
+        abort_unless($this->bolehHapusDiagnosa($surat), 403, 'Hanya Admin atau dokter kunjungan ini yang dapat menghapusnya.');
+        $surat->delete();
+        Log::info('Surat diagnosa dihapus', $surat->only('id', 'visitation_id', 'diagnosa', 'keterangan') + ['user_id' => Auth::id()]);
+
+        return response()->json(['success' => true, 'message' => 'Surat diagnosa dihapus.']);
     }
 }

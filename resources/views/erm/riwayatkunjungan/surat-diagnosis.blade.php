@@ -47,6 +47,7 @@
       width: 70%;
     }
   </style>
+  @include('erm.riwayatkunjungan.partials.surat-spasi')
 </head>
 <body>
 
@@ -54,67 +55,70 @@
 
 <h3 class="center">SURAT KETERANGAN DIAGNOSIS</h3>
 
-<p>Yang bertanda tangan di bawah ini dokter {{ \Illuminate\Support\Str::title($kop['nama']) }}:</p>
+<p>Yang bertanda tangan di bawah ini, dokter {{ \Illuminate\Support\Str::title($kop['nama']) }}, menerangkan bahwa:</p>
 
 <table class="identity-table no-border">
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>No RM</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->id }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>No RM</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['no_rm'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Nama</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->nama }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Nama</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['nama'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Jenis Kelamin</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $gender ?? '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>{{ $identitas['label_id'] }}</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['no_id'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Umur</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $umur !== null ? $umur . ' tahun' : '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Tgl Lahir / Umur</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['lahir_umur'] }}</td>
   </tr>
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Alamat</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $pasien->alamat ?: '-' }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Jenis Kelamin</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['gender'] }}</td>
+  </tr>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Alamat</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ $identitas['alamat'] }}</td>
   </tr>
 </table>
 
 <p>Telah dilakukan pemeriksaan pada:</p>
 
 <table class="identity-table no-border">
-  <tr>   
-    <td style="width: 30%; line-height: 1.2;"><strong>Tanggal</strong></td> 
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ \Carbon\Carbon::parse($tanggal_visit)->translatedFormat('d F Y') }}</td>
+  <tr>
+    <td style="width: 30%; line-height: 1.2;"><strong>Tanggal</strong></td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{{ \Carbon\Carbon::parse($tanggal_visit)->translatedFormat('d F Y') }}</td>
   </tr>
   <tr>
     <td style="width: 30%; line-height: 1.2;"><strong>Dengan diagnosis</strong></td>
-    <td style="width: 70%; line-height: 1.2;">
-      <strong>:</strong>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">
+      @forelse($diagnosis_list as $diagnosis)
+        <div class="diagnosis">{{ $loop->iteration }}. {{ $diagnosis }}</div>
+      @empty
+        -
+      @endforelse
     </td>
   </tr>
-  @if(empty($diagnosis_list))
-  <tr>
-    <td style="width: 30%; line-height: 1.2;"></td>
-    <td style="width: 70%; line-height: 1.2;">-</td>
-  </tr>
-  @endif
-  @foreach($diagnosis_list as $index => $diagnosis)
-  <tr>
-    <td style="width: 30%; line-height: 1.2;"></td>
-    <td style="width: 70%; line-height: 1.2;">
-      {{ $index + 1 }}. {{ $diagnosis }}
-    </td>
-  </tr>
-  @endforeach
   <tr>
     <td style="width: 30%; line-height: 1.2;"><strong>Keterangan</strong></td>
-    <td style="width: 70%; line-height: 1.2;"><strong>:</strong> {{ $keterangan }}</td>
+    <td class="sep"><strong>:</strong></td>
+    <td style="line-height: 1.2;">{!! nl2br(e($keterangan)) !!}</td>
   </tr>
 </table>
 
-<p style="margin-top: 20px;">Demikian harap dijadikan periksa.</p>
+<p style="margin-top: 20px;">Demikian surat keterangan ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>
 
-<table style="width: 100%; margin-top: 20px;" class="no-border">
+<table style="width: 100%; margin-top: 20px;" class="no-border ttd">
   <tr>
     <td style="width: 50%;"></td>
     <td style="width: 50%; text-align: center;">
