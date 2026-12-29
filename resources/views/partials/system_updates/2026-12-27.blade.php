@@ -41,7 +41,7 @@
 <ul>
   <li>Saat meminta lab, dokter memilih <b>Ditunggu</b> (setelah hasil keluar pasien konsultasi langsung ke dokter) atau <b>Tidak ditunggu</b> (konsultasi lewat telemedicine). Pilihan masih bisa diubah</li>
   <li>Pilihannya ikut tertulis di notifikasi untuk <b>Lab, Perawat, Farmasi dan Pendaftaran</b>. <b>Kasir</b> juga diberi tahu kalau hasilnya ditunggu</li>
-  <li>Rawat Jalan: di daftar permintaan lab, pasien yang menunggu tampil <b>paling atas</b></li>
+  <li>Rawat Jalan: di daftar permintaan lab, pasien yang menunggu tampil <b>paling atas</b>. Di kolom status, ikon lab didampingi ikon <b>jam</b> (ditunggu) atau <b>HP</b> (telemedicine)</li>
   <li>Tahap Pelayanan pasien yang menunggu menjadi <b>Menunggu Hasil Lab</b> sampai hasilnya selesai, sebelum ke farmasi dan kasir</li>
   <li>Billing menampilkan peringatan kalau pasien masih akan kembali ke dokter. Setelah pembayaran diproses, resep tidak bisa ditambah lagi</li>
 </ul>

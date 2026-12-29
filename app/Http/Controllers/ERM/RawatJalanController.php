@@ -1247,7 +1247,7 @@ class RawatJalanController extends Controller
                     if ($labCount > 0) {
                         $allLabCompleted = intval($v->lab_permintaan_completed_count ?? 0) === $labCount;
                         $isiItems[] = ['fas fa-flask', ($allLabCompleted ? 'Lab selesai' : 'Lab')
-                            . ($v->hasil_lab_ditunggu === null ? '' : ($v->hasil_lab_ditunggu ? ' (hasil ditunggu)' : ' (hasil tidak ditunggu)')), $labCount, $allLabCompleted ? 'lab-done' : 'lab'];
+                            . ($v->hasil_lab_ditunggu === null ? '' : ($v->hasil_lab_ditunggu ? ' (hasil ditunggu)' : ' (hasil lewat telemedicine)')), $labCount, $allLabCompleted ? 'lab-done' : 'lab'];
                     }
                     if (!empty($v->resep_done)) {
                         $isiItems[] = ['fas fa-pills', 'Resep sudah disubmit farmasi', 0, 'ok'];
@@ -1293,7 +1293,10 @@ class RawatJalanController extends Controller
                     $html = '<div class="rj-isi-kunjungan">';
                     foreach ($isiItems as [$icon, $label, $count, $kind]) {
                         $tooltip = $label . ($count > 0 ? ': ' . $count : '') . ($kind === 'lab' ? ' (belum selesai)' : '');
-                        $inner = '<i class="' . $icon . '"></i>' . ($count > 1 ? '<b>' . $count . '</b>' : '');
+                        // Lab: a second icon beside the flask tells how the hasil is discussed (jam = ditunggu, HP = telemedicine)
+                        $iconHasil = in_array($kind, ['lab', 'lab-done'], true) && $v->hasil_lab_ditunggu !== null
+                            ? '<i class="fas ' . ($v->hasil_lab_ditunggu ? 'fa-clock' : 'fa-mobile-alt') . '"></i>' : '';
+                        $inner = '<i class="' . $icon . '"></i>' . $iconHasil . ($count > 1 ? '<b>' . $count . '</b>' : '');
                         // Colour: green = done (surat made, lab / tindakan / resep finished), yellow = running, grey = not yet
                         $cls = 'rj-isi-chip rj-isi-' . $kind . ($kind === 'surat' ? ' rj-isi-ok' : '');
                         if ($kind === 'lab' || $kind === 'lab-done') {

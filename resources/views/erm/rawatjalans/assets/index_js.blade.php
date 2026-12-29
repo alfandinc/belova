@@ -75,7 +75,7 @@ function rjLabDitunggu(ditunggu) {
     if (ditunggu === null || ditunggu === undefined) return '';
     return '<div class="mt-1"><span class="rj-st ' + (ditunggu ? 'rj-st-wait' : 'rj-st-off') + '" title="'
         + (ditunggu ? 'Pasien menunggu, lalu kembali ke dokter' : 'Konsultasi hasil lewat telemedicine') + '">'
-        + (ditunggu ? 'Ditunggu' : 'Tidak ditunggu') + '</span></div>';
+        + '<i class="fas ' + (ditunggu ? 'fa-clock' : 'fa-mobile-alt') + ' mr-1"></i>' + (ditunggu ? 'Ditunggu' : 'Tidak ditunggu') + '</span></div>';
 }
 function rjRenderLabList(groups) {
     var showPasien = groups.some(function (g) { return g.pasien; });
