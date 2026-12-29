@@ -232,14 +232,15 @@
                 if (count <= 1) {
                     Swal.fire({
                         title: data.sender ? data.sender : 'Notifikasi',
-                        text: data.message || 'Ada notifikasi baru.',
+                        // pre-line: a permintaan lab message has one "Label: value" per line
+                        html: '<div style="white-space:pre-line">' + kasirEscape(data.message || 'Ada notifikasi baru.') + '</div>',
                         icon: 'info',
                         confirmButtonText: 'OK'
                     });
                 } else {
                     var items = (data.items || []).map(function(n) {
                         var when = n.created_at && window.moment ? ' <small class="text-muted">(' + moment(n.created_at).fromNow() + ')</small>' : '';
-                        return '<li class="mb-1"><strong>' + kasirEscape(n.sender || 'Notifikasi') + ':</strong> ' + kasirEscape(n.message) + when + '</li>';
+                        return '<li class="mb-1"><strong>' + kasirEscape(n.sender || 'Notifikasi') + ':</strong> <span style="white-space:pre-line">' + kasirEscape(n.message) + '</span>' + when + '</li>';
                     }).join('');
                     var more = count > (data.items || []).length
                         ? '<div class="small text-muted mt-2">dan ' + (count - data.items.length) + ' lainnya. Lihat semua di Notifikasi Lama.</div>'

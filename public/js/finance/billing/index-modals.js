@@ -311,8 +311,8 @@
                 var time = n.created_at || '';
                 var $li = $("<li class='list-group-item d-flex justify-content-between align-items-start'></li>");
                 var left = '<div class="notif-content">';
-                if (n.read) left += '<div class="text-muted">' + escapeHtml(message) + '</div>';
-                else left += '<div class="font-weight-bold">' + escapeHtml(message) + '</div>';
+                if (n.read) left += '<div class="text-muted" style="white-space:pre-line">' + escapeHtml(message) + '</div>';
+                else left += '<div class="font-weight-bold" style="white-space:pre-line">' + escapeHtml(message) + '</div>';
                 if (time) left += '<small class="text-muted">' + escapeHtml(time) + '</small>';
                 left += '</div>';
 

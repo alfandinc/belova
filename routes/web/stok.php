@@ -168,7 +168,7 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
 
     // Inline update stok fisik for hasil stok opname
     Route::post('stokopname-item/{id}/update-stok-fisik', [StokOpnameController::class, 'updateStokFisik'])->middleware('role:Admin|Farmasi|Beautician|Lab')->name('erm.stokopnameitem.update-stok-fisik');
-    Route::get('stokopname-item/{id}/temuan-history', [StokOpnameController::class, 'getTemuanHistory'])->name('erm.stokopnameitem.temuan-history');
+    Route::get('stokopname-item/{id}/temuan-history', [StokOpnameController::class, 'getTemuanHistory'])->middleware('role:Admin|Farmasi|Beautician|Lab')->name('erm.stokopnameitem.temuan-history');
 
     // Record-only temuan entries (added from modal)
     Route::post('stokopname-item/{id}/add-temuan-record', [StokOpnameController::class, 'addTemuanRecord'])->middleware('role:Admin|Farmasi|Beautician|Lab')->name('erm.stokopnameitem.add-temuan-record');
@@ -319,6 +319,7 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
         Route::get('/', [StokOpnameController::class, 'index'])->name('erm.stokopname.index');
         Route::post('/', [StokOpnameController::class, 'store'])->name('erm.stokopname.store');
         Route::get('/{id}/create', [StokOpnameController::class, 'create'])->name('erm.stokopname.create');
+        // Lembar hitung (list of obat with an empty Stok Fisik)
         Route::get('/{id}/download-excel', [StokOpnameController::class, 'downloadExcel'])->name('erm.stokopname.downloadExcel');
         // Export stok opname results (items) to Excel
         Route::get('/{id}/export-results', [StokOpnameController::class, 'exportResultsExcel'])->name('erm.stokopname.exportResults');
@@ -328,19 +329,18 @@ Route::prefix('erm')->middleware('role:Dokter|Perawat|Pendaftaran|Admin|Farmasi|
         Route::get('/{id}/temuan-data', [StokOpnameController::class, 'temuanData'])->name('erm.stokopname.temuanData');
         Route::post('/{id}/upload-excel/preview', [StokOpnameController::class, 'previewExcel'])->name('erm.stokopname.previewExcel');
         Route::post('/{id}/upload-excel/simpan', [StokOpnameController::class, 'simpanExcel'])->name('erm.stokopname.simpanExcel');
-        // Stok Opname Items DataTable AJAX
+        // Every obat of the opname, to refresh the counting page
         Route::get('/{id}/items-data', [StokOpnameController::class, 'itemsData'])->name('erm.stokopname.itemsData');
+        // Only what changed since a moment: people counting together see each other's numbers
+        Route::get('/{id}/perubahan', [StokOpnameController::class, 'perubahan'])->name('erm.stokopname.perubahan');
         // Update catatan/notes for stok opname item
         Route::post('/item/{itemId}/update-notes', [StokOpnameController::class, 'updateItemNotes'])->name('erm.stokopname.item.updateNotes');
         // Update status for stok opname (AJAX)
         Route::post('/{id}/update-status', [StokOpnameController::class, 'updateStatus'])->name('erm.stokopname.updateStatus');
-        // AJAX sync totals
-        Route::get('/{id}/sync-totals', [StokOpnameController::class, 'getStokTotals'])->name('erm.stokopname.syncTotals');
 
         // New multi-gudang stock opname routes
         Route::post('/{id}/generate-items', [StokOpnameController::class, 'generateStokOpnameItems'])->name('erm.stokopname.generateItems');
         Route::post('/{id}/add-item', [StokOpnameController::class, 'addItem'])->name('erm.stokopname.addItem');
-        Route::get('/{id}/available-obats', [StokOpnameController::class, 'getAvailableObats'])->name('erm.stokopname.availableObats');
         Route::get('/{id}/isi-nol-stok-sistem-nol', [StokOpnameController::class, 'isiNolStokSistemNolPreview'])->name('erm.stokopname.isiNolStokSistemNolPreview');
         Route::post('/{id}/isi-nol-stok-sistem-nol',[StokOpnameController::class, 'isiNolStokSistemNol'])->name('erm.stokopname.isiNolStokSistemNol');
         Route::get('/{id}/submit-check', [StokOpnameController::class, 'submitCheck'])->name('erm.stokopname.submitCheck');

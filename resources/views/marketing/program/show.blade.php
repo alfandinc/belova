@@ -23,8 +23,8 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/id.js"></script>
+<script src="{{ asset('vendor/sweetalert2-11/sweetalert2.all.min.js') }}"></script>
+<script src="{{ asset('vendor/flatpickr-4.6.13/l10n/id.js') }}"></script>
 @include('marketing.partials.workflow_scripts')
 <script>
 $(function () {

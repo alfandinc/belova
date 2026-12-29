@@ -195,8 +195,8 @@
 <script>
     // load barcode & html2canvas libs for modal preview + download
 </script>
-<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="{{ asset('vendor/jsbarcode-3.11.5/JsBarcode.all.min.js') }}"></script>
+<script src="{{ asset('vendor/html2canvas-1.4.1/html2canvas.min.js') }}"></script>
 <script>
     $(function(){
         // autofocus verify code input on page load so keyboard input goes there

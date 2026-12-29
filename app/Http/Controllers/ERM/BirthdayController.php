@@ -15,6 +15,7 @@ use Yajra\DataTables\Facades\DataTables;
 
 use App\Services\BirthdayImageService;
 use Illuminate\Support\Facades\Storage;
+use App\Support\Marketing\PublicFile;
 
 class BirthdayController extends Controller
 {
@@ -203,7 +204,7 @@ public function generateImage(Request $request)
     
     return response()->json([
         'success' => true,
-        'image_url' => Storage::url($imagePath),
+        'image_url' => PublicFile::url($imagePath),
         'image_path' => $imagePath
     ]);
 }

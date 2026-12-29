@@ -7,16 +7,7 @@ $transaksi = $transaksi ?? null;
 $refund = $refund ?? null; // object with amount, tanggal, alasan, no_exp maybe
 $journal_lines = $journal_lines ?? null; // optional Fin_jurnal lines
 $__signedUserName = Auth::user()->name ?? '';
-$__signedUserQrRemote = 'https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=' . urlencode($__signedUserName);
-$__signedUserQr = $__signedUserQrRemote;
-try {
-    $qr_contents = @file_get_contents($__signedUserQrRemote, false, stream_context_create(['http' => ['timeout' => 3]]));
-    if ($qr_contents !== false) {
-        $mime = 'image/png';
-        $__signedUserQr = 'data:' . $mime . ';base64,' . base64_encode($qr_contents);
-    }
-} catch (\Exception $e) {
-}
+$__signedUserQr = \App\Support\QrPng::dataUri($__signedUserName);
 ?>
 @section('page_css')
 <link href="{{asset('plugins/datatables/responsive.bootstrap4.min.css')}}" rel="stylesheet" type="text/css" />

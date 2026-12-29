@@ -83,6 +83,13 @@
       <li>Menu <b>Hari Penting</b> pindah dari Sosmed &amp; Desain ke <b>Marketing</b></li>
     </ul>
   </li>
+  <li><b>Saat internet mati :</b>
+    <ul>
+      <li>Halaman login dan <b>tema terang</b> tetap langsung tampil lewat jaringan klinik. Sebelumnya bisa kosong lama karena menunggu font dari internet</li>
+      <li><b>Tanda tangan</b> inform consent, QR tanda tangan di CPPT dan nota kos, grafik Kartu Stok, editor surat / notulen, dan halaman Marketing tidak lagi butuh internet</li>
+      <li>Yang tetap butuh internet: kirim WhatsApp, SatuSehat, serta insight dan pratinjau Instagram / TikTok / YouTube</li>
+    </ul>
+  </li>
   <li><b>Kos BCL :</b>
     <ul>
       <li>Sewa baru yang <b>belum dibayar</b>: kosongkan kolom <b>Dibayar Tunai/Transfer</b>, lalu simpan. Sewanya tercatat Belum Lunas</li>

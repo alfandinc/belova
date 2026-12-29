@@ -305,6 +305,7 @@ class Visitation extends Model
     protected $casts = [
         'masuk_ruangan_at' => 'datetime',
         'mulai_dilayani_at' => 'datetime',
+        'hasil_lab_ditunggu' => 'boolean', // null = not chosen
     ];
 
     protected static function booted(): void
@@ -489,6 +490,14 @@ class Visitation extends Model
         static $exists = null;
 
         return $exists ??= \Illuminate\Support\Facades\Schema::hasColumn('erm_visitations', 'mulai_dilayani_at');
+    }
+
+    /** hasil_lab_ditunggu exists once its migration ran (prod schema may lag behind the code). */
+    public static function tracksHasilLabDitunggu(): bool
+    {
+        static $exists = null;
+
+        return $exists ??= \Illuminate\Support\Facades\Schema::hasColumn('erm_visitations', 'hasil_lab_ditunggu');
     }
 
     /**

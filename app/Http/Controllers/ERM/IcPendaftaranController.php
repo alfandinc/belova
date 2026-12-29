@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ERM;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use App\Support\Marketing\PublicFile;
 use Illuminate\Support\Str;
 use App\Models\ERM\IcPendaftaran;
 use App\Models\ERM\Pasien;
@@ -38,7 +39,6 @@ class IcPendaftaranController extends Controller
         $now = now();
         $sigName = 'consents/signatures/' . Str::random(16) . '_' . $now->format('YmdHis') . '.png';
         Storage::disk('public')->put($sigName, $data);
-        $signatureUrl = Storage::disk('public')->url($sigName);
 
         // We only store the signature image (no PDF generation)
         $record = IcPendaftaran::create([
@@ -51,7 +51,7 @@ class IcPendaftaranController extends Controller
 
         return response()->json([
             'success' => true,
-            'signature_url' => Storage::disk('public')->url($sigName),
+            'signature_url' => PublicFile::url($sigName),
             'record_id' => $record->id,
         ]);
     }

@@ -70,6 +70,13 @@ function rjLabDurasi(processedAt, completedAt) {
     var sec = c.diff(p, 'seconds'), h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
     return h ? (h + ' j ' + m + ' m') : (m ? m + ' m' : (sec % 60) + ' d');
 }
+// Dokter's choice in Permintaan Lab: true = pasien waits and goes back to the dokter, false = telemedicine, null = not chosen
+function rjLabDitunggu(ditunggu) {
+    if (ditunggu === null || ditunggu === undefined) return '';
+    return '<div class="mt-1"><span class="rj-st ' + (ditunggu ? 'rj-st-wait' : 'rj-st-off') + '" title="'
+        + (ditunggu ? 'Pasien menunggu, lalu kembali ke dokter' : 'Konsultasi hasil lewat telemedicine') + '">'
+        + (ditunggu ? 'Ditunggu' : 'Tidak ditunggu') + '</span></div>';
+}
 function rjRenderLabList(groups) {
     var showPasien = groups.some(function (g) { return g.pasien; });
     var showProses = groups.some(function (g) { return g.tests.some(function (t) { return t.processed_at || t.completed_at; }); });
@@ -82,7 +89,7 @@ function rjRenderLabList(groups) {
             html += '<tr' + (i === 0 ? ' class="rj-group-start"' : '') + '>';
             if (i === 0) {
                 if (showPasien) html += '<td rowspan="' + n + '" class="rj-strong">' + rjModal.esc(g.pasien || '-') + '</td>';
-                html += '<td rowspan="' + n + '" class="text-nowrap">' + rjModal.waktu(g.diminta) + '</td>';
+                html += '<td rowspan="' + n + '" class="text-nowrap">' + rjModal.waktu(g.diminta) + rjLabDitunggu(g.ditunggu) + '</td>';
             }
             html += '<td>' + rjModal.esc(t.name || '-') + '</td><td>' + rjModal.labStatus(t.status) + '</td>';
             if (showProses) {
@@ -1635,7 +1642,7 @@ var isDokter = {!! json_encode(!empty($isDokter)) !!};
                         if (res3.data && res3.data.length) {
                             $('#modalLabPermintaanList-sub').text(res3.data.length + ' permintaan pada filter tanggal ini');
                             $('#lab-permintaan-list-content').html(rjRenderLabList((res3.data || []).map(function (g) {
-                                return { pasien: g.pasien, diminta: g.created_at, tests: (g.lab_tests || []).map(function (t) {
+                                return { pasien: g.pasien, diminta: g.created_at, ditunggu: g.ditunggu, tests: (g.lab_tests || []).map(function (t) {
                                     return { name: t.name, status: t.status, processed_at: t.processed_at, completed_at: t.completed_at, durasi: rjLabDurasi(t.processed_at, t.completed_at) };
                                 }) };
                             })));
@@ -1823,7 +1830,7 @@ $(document).on('click','.lab-icon', function(e){
         const labVisitationUrl = labVisitationUrlTemplate.replace('__VID__', visitationId);
         $.get(labVisitationUrl, function(res){
             if(res.data && res.data.length){
-                $('#lab-permintaan-list-content').html(rjRenderLabList([{ pasien: null, diminta: (res.data[0] || {}).requested_at, tests: res.data.map(function (t) {
+                $('#lab-permintaan-list-content').html(rjRenderLabList([{ pasien: null, diminta: (res.data[0] || {}).requested_at, ditunggu: (res.meta || {}).ditunggu, tests: res.data.map(function (t) {
                     return { name: t.lab_test, status: t.status, processed_at: t.processed_at, completed_at: t.completed_at, durasi: t.process_time_human };
                 }) }]));
             } else {

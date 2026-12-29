@@ -185,6 +185,7 @@ class ElabController extends Controller
             'hasilLabCount' => $hasilLabCount,
             'lisVisitCount' => $lisVisitCount,
             'riwayatLabCount' => $riwayatLabCount,
+            'pilihHasilLab' => Visitation::tracksHasilLabDitunggu(),
             'canEditLabStatus' => Auth::user() && Auth::user()->hasAnyRole(['Lab', 'Admin']),
             'lastAsesmen' => $lastAsesmen
         ], $pasienData, $createKunjunganData));
@@ -542,14 +543,25 @@ class ElabController extends Controller
         $request->validate([
             'visitation_id' => 'required|exists:erm_visitations,id',
             // allow requests to be nullable so client can send an empty payload to trigger deletions
-            'requests' => 'nullable|array'
+            'requests' => 'nullable|array',
+            'hasil_lab_ditunggu' => 'nullable|boolean',
+            'hasil_lab_semula' => 'nullable|boolean', // the choice when the page was opened
         ]);
         \App\Models\ERM\Visitation::pastikanTidakDibatalkan($request->visitation_id, 'permintaan lab');
+        // null = not sent / not chosen: what is saved stays
+        $pilihan = $request->filled('hasil_lab_ditunggu') ? $request->boolean('hasil_lab_ditunggu') : null;
+        // Not touched on this page: a page opened earlier (e.g. by the lab) must not undo a choice changed since
+        if ($pilihan !== null && $request->filled('hasil_lab_semula') && $request->boolean('hasil_lab_semula') === $pilihan
+            && Visitation::tracksHasilLabDitunggu() && Visitation::findOrFail($request->visitation_id)->hasil_lab_ditunggu !== null) {
+            $pilihan = null;
+        }
 
         if (\App\Models\Finance\Invoice::isLockedForVisitation($request->visitation_id)) {
             // Paid: the list of tests stays as billed, but the lab still moves the status forward
-            return $this->updateStatusesOnly($request->visitation_id, $request->requests ?? []);
+            return $this->updateStatusesOnly($request->visitation_id, $request->requests ?? [], $pilihan);
         }
+
+        $this->pastikanHasilLabDipilih($request->visitation_id, $request->requests ?? [], $pilihan);
 
         try {
             $visitationId = $request->visitation_id;
@@ -658,12 +670,20 @@ class ElabController extends Controller
                 }
             }
 
+            // Nothing requested any more: no choice left either
+            $sebelum = $labTestIds
+                ? $this->simpanHasilLabDitunggu($visitationId, $pilihan)
+                : $this->simpanHasilLabDitunggu($visitationId, null, true);
+
             if ($addedTests) {
-                $this->notifyLabPermintaan($visitationId, $addedTests);
+                $this->notifyLabPermintaan($visitationId, $addedTests, $sebelum);
+            } elseif ($pilihan !== null && $labTestIds) {
+                $this->notifyHasilLabBerubah($visitationId, $pilihan, $sebelum);
             }
 
             return response()->json([
-                'message' => 'Permintaan lab berhasil disimpan'
+                'message' => 'Permintaan lab berhasil disimpan',
+                'hasil_lab_ditunggu' => $this->hasilLabDitunggu($visitationId),
             ]);
         } catch (\Exception $e) {
             return response()->json([
@@ -675,8 +695,9 @@ class ElabController extends Controller
     /**
      * Save after the invoice is paid: only the status of the tests already requested may change.
      * Adding, removing or moving a test between paket would change the bill, so it stays blocked.
+     * Hasil lab ditunggu / tidak is not on the bill, so it may still change.
      */
-    private function updateStatusesOnly($visitationId, array $requestsData)
+    private function updateStatusesOnly($visitationId, array $requestsData, ?bool $pilihan = null)
     {
         $existing = LabPermintaan::where('visitation_id', $visitationId)->get()->keyBy('lab_test_id');
 
@@ -691,8 +712,12 @@ class ElabController extends Controller
             throw new \App\Exceptions\InvoiceLockedException();
         }
 
+        if ($pilihan !== null && $existing->isNotEmpty()) {
+            $this->notifyHasilLabBerubah($visitationId, $pilihan, $this->simpanHasilLabDitunggu($visitationId, $pilihan));
+        }
+
         if (!(Auth::user() && Auth::user()->hasAnyRole(['Lab', 'Admin']))) {
-            return response()->json(['message' => 'Permintaan lab berhasil disimpan']);
+            return response()->json(['message' => 'Permintaan lab berhasil disimpan', 'hasil_lab_ditunggu' => $this->hasilLabDitunggu($visitationId)]);
         }
 
         DB::transaction(function () use ($existing, $requestsData) {
@@ -707,14 +732,15 @@ class ElabController extends Controller
             }
         });
 
-        return response()->json(['message' => 'Status permintaan lab berhasil disimpan']);
+        return response()->json(['message' => 'Status permintaan lab berhasil disimpan', 'hasil_lab_ditunggu' => $this->hasilLabDitunggu($visitationId)]);
     }
 
     /**
      * Tell Perawat, Pendaftaran, Farmasi and Lab which lab tests the dokter added. Never fails the save.
-     * Tests from a paket are listed once as "Paket <nama>".
+     * Tests from a paket are listed once as "Paket <nama>". Kasir too when the hasil is ditunggu, or was until now
+     * ($sebelum = the choice before this save).
      */
-    private function notifyLabPermintaan($visitationId, array $addedTests): void
+    private function notifyLabPermintaan($visitationId, array $addedTests, ?bool $sebelum = null, string $title = 'Permintaan Lab Baru'): void
     {
         try {
             $notif = \App\Support\ErmStaffNotifications::class;
@@ -727,11 +753,86 @@ class ElabController extends Controller
                     : ($test['nama'] ?: '-');
             }
 
-            $notif::send(new \App\Notifications\LabPermintaanNotification(
-                $notif::permintaanMessage($visitationId, $items), optional(Auth::user())->name, $visitationId
-            ), ['Lab']);
+            $ditunggu = $this->hasilLabDitunggu($visitationId);
+            $message = $notif::permintaanMessage($visitationId, $items);
+            $kirim = fn (string $baris) => new \App\Notifications\LabPermintaanNotification(
+                $message . $baris, optional(Auth::user())->name, $visitationId, $title
+            );
+
+            // Kasir gets its own message; once paid there is nothing left to wait for
+            $kasirIds = [];
+            if (($ditunggu || ($sebelum && $ditunggu === false)) && !\App\Services\ERM\AlurPelayanan::isTransacted((string) $visitationId)) {
+                $kasirIds = $notif::sendKasir($kirim($ditunggu
+                    ? "\nHasil lab: DITUNGGU, pasien kembali ke dokter setelah hasil keluar. Tunggu konsultasi selesai sebelum memproses pembayaran"
+                    : "\nHasil lab: TIDAK JADI DITUNGGU, pembayaran bisa diproses seperti biasa"));
+            }
+
+            $notif::send($kirim(match ($ditunggu) {
+                true => "\nHasil lab: DITUNGGU, pasien kembali ke dokter setelah hasil keluar",
+                false => "\nHasil lab: TIDAK DITUNGGU, konsultasi hasil lewat telemedicine",
+                null => '',
+            }), ['Lab'], $kasirIds);
         } catch (\Throwable $e) {
             Log::error('Lab permintaan notification failed: ' . $e->getMessage(), ['visitation_id' => $visitationId]);
+        }
+    }
+
+    /** The saved choice: true = ditunggu, false = tidak ditunggu, null = not chosen. */
+    private function hasilLabDitunggu($visitationId): ?bool
+    {
+        return Visitation::tracksHasilLabDitunggu() ? Visitation::find($visitationId)?->hasil_lab_ditunggu : null;
+    }
+
+    /** New tests need the choice "hasil lab ditunggu / tidak". Not for a Lab visit, where a konsultasi may not follow. */
+    private function pastikanHasilLabDipilih($visitationId, array $requestsData, ?bool $pilihan): void
+    {
+        if ($pilihan !== null || !Visitation::tracksHasilLabDitunggu()) {
+            return;
+        }
+        $visitation = Visitation::findOrFail($visitationId);
+        if ($visitation->hasil_lab_ditunggu !== null || (int) $visitation->jenis_kunjungan === Visitation::TYPE_LAB) {
+            return;
+        }
+
+        $sudahAda = LabPermintaan::where('visitation_id', $visitationId)->pluck('lab_test_id')->map(fn ($id) => (int) $id)->all();
+        $baru = array_diff(array_map('intval', array_filter(array_keys($requestsData), 'is_numeric')), $sudahAda);
+        if ($baru) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'hasil_lab_ditunggu' => 'Pilih dulu apakah hasil lab ditunggu atau tidak ditunggu. Kalau pilihannya tidak terlihat, muat ulang halaman ini.',
+            ]);
+        }
+    }
+
+    /**
+     * Save the choice and return the one before it. null changes nothing, unless $kosongkan.
+     * Plain query so updated_at is not touched.
+     */
+    private function simpanHasilLabDitunggu($visitationId, ?bool $pilihan, bool $kosongkan = false): ?bool
+    {
+        if (!Visitation::tracksHasilLabDitunggu()) {
+            return null;
+        }
+
+        $sebelum = Visitation::findOrFail($visitationId)->hasil_lab_ditunggu;
+        if ($sebelum !== $pilihan && ($pilihan !== null || $kosongkan)) {
+            DB::table('erm_visitations')->where('id', $visitationId)->update(['hasil_lab_ditunggu' => $pilihan]);
+        }
+
+        return $sebelum;
+    }
+
+    /** The choice changed without new tests: tell everyone again, while the lab still works on something. */
+    private function notifyHasilLabBerubah($visitationId, bool $pilihan, ?bool $sebelum): void
+    {
+        if ($pilihan === $sebelum || !Visitation::tracksHasilLabDitunggu()) {
+            return;
+        }
+
+        $terbuka = LabPermintaan::with('labTest:id,nama')->where('visitation_id', $visitationId)
+            ->whereNotIn('status', ['completed', 'cancelled'])->whereNull('cancelled_at')->get()
+            ->map(fn ($p) => ['nama' => optional($p->labTest)->nama, 'lab_paket_id' => $p->lab_paket_id])->all();
+        if ($terbuka) {
+            $this->notifyLabPermintaan($visitationId, $terbuka, $sebelum, 'Perubahan Permintaan Lab');
         }
     }
 

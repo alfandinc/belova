@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
+use App\Support\Marketing\PublicFile;
 use App\Models\User;
 use Carbon\Carbon;
 
@@ -93,7 +93,7 @@ class AuthController extends Controller
             }
 
             if ($employee && !empty($employee->photo)) {
-                return Storage::url($employee->photo);
+                return PublicFile::url($employee->photo);
             }
 
             if ($user->relationLoaded('dokter')) {
@@ -103,7 +103,7 @@ class AuthController extends Controller
             }
 
             if ($dokter && !empty($dokter->photo)) {
-                return Storage::url($dokter->photo);
+                return PublicFile::url($dokter->photo);
             }
         } catch (\Throwable $e) {
             return null;

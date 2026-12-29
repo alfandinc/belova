@@ -3,6 +3,7 @@
 namespace App\Support\Marketing;
 
 use App\Models\Marketing\SocialAccount;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -44,6 +45,9 @@ class ReferencePreview
         if ($disk->exists($path) || $disk->exists($path . '.none')) {
             return;
         }
+        if (!self::online()) {
+            return; // try again later: a failed fetch would be stored as "no picture" for good
+        }
         try {
             $image = self::imageUrl($url);
             $body = $image ? self::download($image) : null;
@@ -52,6 +56,19 @@ class ReferencePreview
             report($e);
             $disk->put($path . '.none', '');
         }
+    }
+
+    /** Does the server have internet? Asked at most once per 5 minutes, so an outage does not slow every board load. */
+    private static function online(): bool
+    {
+        return Cache::remember('reference-preview:online', now()->addMinutes(5), function () {
+            $socket = @fsockopen('www.google.com', 443, $errno, $error, 3);
+            if ($socket) {
+                fclose($socket);
+            }
+
+            return $socket ? 1 : 0;
+        }) === 1;
     }
 
     private static function normalize(?string $url): ?string

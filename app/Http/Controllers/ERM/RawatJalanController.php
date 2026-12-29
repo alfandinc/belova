@@ -913,6 +913,7 @@ class RawatJalanController extends Controller
                         'ar.name as regency_name',
                         'ap2.name as province_name',
                     ])
+                    ->when(Visitation::tracksHasilLabDitunggu(), fn ($q) => $q->addSelect('erm_visitations.hasil_lab_ditunggu'))
                     // include merchandise count per pasien using subquery
                     ->selectRaw('(SELECT COUNT(1) FROM erm_pasien_merchandises WHERE erm_pasien_merchandises.pasien_id = erm_pasiens.id AND erm_pasien_merchandises.cancelled_at IS NULL) as merchandise_count')
                     // avoid eager-load queries by using cheap correlated subqueries
@@ -1245,7 +1246,8 @@ class RawatJalanController extends Controller
                     $labCount = intval($v->lab_permintaan_count ?? 0);
                     if ($labCount > 0) {
                         $allLabCompleted = intval($v->lab_permintaan_completed_count ?? 0) === $labCount;
-                        $isiItems[] = ['fas fa-flask', $allLabCompleted ? 'Lab selesai' : 'Lab', $labCount, $allLabCompleted ? 'lab-done' : 'lab'];
+                        $isiItems[] = ['fas fa-flask', ($allLabCompleted ? 'Lab selesai' : 'Lab')
+                            . ($v->hasil_lab_ditunggu === null ? '' : ($v->hasil_lab_ditunggu ? ' (hasil ditunggu)' : ' (hasil tidak ditunggu)')), $labCount, $allLabCompleted ? 'lab-done' : 'lab'];
                     }
                     if (!empty($v->resep_done)) {
                         $isiItems[] = ['fas fa-pills', 'Resep sudah disubmit farmasi', 0, 'ok'];
@@ -1647,7 +1649,7 @@ class RawatJalanController extends Controller
                 $this->rawatJalanDokterFilter($request),
                 $this->normalizeOptionalFilterValue($request->input('klinik_id'))
             )->with([
-                'visitation:id,pasien_id,dokter_id,klinik_id,tanggal_visitation,no_antrian',
+                'visitation:id,pasien_id,dokter_id,klinik_id,tanggal_visitation,no_antrian' . (Visitation::tracksHasilLabDitunggu() ? ',hasil_lab_ditunggu' : ''),
                 'visitation.pasien:id,nama',
                 'labTest:id,nama',
                 'dokter.user:id,name'
@@ -1703,6 +1705,7 @@ class RawatJalanController extends Controller
                     'visitation_id' => $first->visitation_id,
                     'pasien' => $first->visitation?->pasien?->nama ?? '-',
                     'lab_tests' => $tests,
+                    'ditunggu' => $first->visitation?->hasil_lab_ditunggu,
                     'statuses' => $statuses, // legacy aggregate
                     'dokter' => $first->dokter?->user?->name ?? '-',
                     'tanggal' => optional($first->visitation)->tanggal_visitation,
@@ -1717,7 +1720,10 @@ class RawatJalanController extends Controller
                     'aggregate_process_time_seconds' => $aggregateProcessSeconds,
                     'aggregate_process_time_human' => $aggregateProcessHuman,
                 ];
-            })->values();
+            })
+                // The pasien who wait for an open hasil first; the rest stays newest first
+                ->sortBy(fn ($g) => $g['ditunggu'] && $g['statuses']->diff(['completed', 'cancelled'])->isNotEmpty() ? 0 : 1)
+                ->values();
 
             return response()->json(['data' => $grouped]);
         } catch(\Exception $e) {
@@ -2632,7 +2638,8 @@ class RawatJalanController extends Controller
                 'data' => $data,
                 'meta' => [
                     'visitation_id' => $vid,
-                    'count' => $data->count()
+                    'count' => $data->count(),
+                    'ditunggu' => Visitation::tracksHasilLabDitunggu() ? Visitation::find($vid)?->hasil_lab_ditunggu : null,
                 ]
             ]);
         } catch(\Exception $e) {

@@ -3,69 +3,41 @@
 namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 
-class StokOpnameTemplateExport implements FromArray, WithHeadings
+/**
+ * Lembar hitung stok opname: one row per obat with an empty Stok Fisik to fill in. The headings are the ones
+ * StokOpnameExcelMatcher recognises, so the filled file can be uploaded back as is.
+ */
+class StokOpnameTemplateExport implements FromArray, WithHeadings, WithColumnWidths
 {
     protected $obats;
-    protected $gudangId;
 
     /**
-     * $obats should be a collection of Obat models with stokGudang relation
-     * $gudangId is the gudang id used for filtering
+     * @param iterable $obats rows with id, nama, satuan
      */
-    public function __construct($obats, $gudangId = null)
+    public function __construct($obats)
     {
         $this->obats = $obats;
-        $this->gudangId = $gudangId;
     }
 
     public function headings(): array
     {
-        return [
-            'obat_id',
-            'nama_obat',
-            'batch',
-            'expiration_date',
-            'stok_sistem',
-            'stok_fisik',
-            'notes'
-        ];
+        return ['No', 'obat_id', 'Nama Obat', 'Satuan', 'Stok Fisik'];
+    }
+
+    /** Fixed: measuring every cell (auto size) took longer than writing the file. */
+    public function columnWidths(): array
+    {
+        return ['A' => 6, 'B' => 9, 'C' => 55, 'D' => 12, 'E' => 14];
     }
 
     public function array(): array
     {
         $rows = [];
-
         foreach ($this->obats as $obat) {
-            // stokGudang relation is eager-loaded and already filtered to the gudang in controller
-            $stokGudangs = $obat->stokGudang ?? [];
-
-            // If there are multiple batches, export each as its own row
-            if (count($stokGudangs) > 0) {
-                foreach ($stokGudangs as $stok) {
-                    $rows[] = [
-                        $obat->id,
-                        $obat->nama,
-                        $stok->batch,
-                        optional($stok->expiration_date)->format('Y-m-d'),
-                        (string) $stok->stok,
-                        '', // stok_fisik - to be filled by user
-                        ''  // notes
-                    ];
-                }
-            } else {
-                // fallback: export obat row without batch
-                $rows[] = [
-                    $obat->id,
-                    $obat->nama,
-                    null,
-                    null,
-                    '',
-                    '',
-                    ''
-                ];
-            }
+            $rows[] = [count($rows) + 1, $obat->id, $obat->nama, $obat->satuan, ''];
         }
 
         return $rows;

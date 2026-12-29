@@ -220,9 +220,9 @@
 @endsection
 @section('scripts')
 <script src="{{ asset('js/erm-pdf-preview.js') }}?v={{ filemtime(public_path('js/erm-pdf-preview.js')) }}"></script>
-<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+<script src="{{ asset('vendor/signature_pad-4.0.0/signature_pad.umd.min.js') }}"></script>
 {{-- Loaded up front so the QR of dokter / perawat is ready when the inform consent is saved --}}
-<script src="https://cdn.jsdelivr.net/npm/qrious@4.0.2/dist/qrious.min.js"></script>
+<script src="{{ asset('vendor/qrious-4.0.2/qrious.min.js') }}"></script>
 
 <script>
     // QR data URI in the browser (empty when the library failed to load: the server then makes it)

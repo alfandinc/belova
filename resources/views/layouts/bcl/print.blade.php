@@ -8,9 +8,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Cetak') - {{ config('app.name') }}</title>
-    <link href="{{ asset('dastone/default/assets/css/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('dastone/default/assets/css/bootstrap.min.css') }}?v={{ filemtime(public_path('dastone/default/assets/css/bootstrap.min.css')) }}" rel="stylesheet">
     <link href="{{ asset('dastone/default/assets/css/icons.min.css') }}" rel="stylesheet">
-    <link href="{{ asset('dastone/default/assets/css/app.min.css') }}" rel="stylesheet">
+    <link href="{{ asset('dastone/default/assets/css/app.min.css') }}?v={{ filemtime(public_path('dastone/default/assets/css/app.min.css')) }}" rel="stylesheet">
     <style>
         body { background: #fff; padding: 16px; }
         .card { box-shadow: none; border: 0; margin-bottom: 0; }

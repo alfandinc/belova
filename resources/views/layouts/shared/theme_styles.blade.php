@@ -6,6 +6,9 @@
     The inactive theme is media="not all" (not disabled): it still downloads (low priority, non-blocking) and stays
     parsed, so switching is just a media flip. Toggling `disabled` made the browser drop and re-apply the sheet,
     leaving the page unstyled for a moment (sidebar blown up full-width) on every switch.
+
+    The light sheets carry ?v= because /dastone is cached for 30 days: browsers must drop the old copies, which
+    imported Google Fonts and left the page blank without internet. Fonts are in public/fonts/web now.
 --}}
 @php
     $belovaTheme = request()->cookie('theme') === 'light' ? 'light' : 'dark';
@@ -14,8 +17,8 @@
 @endphp
 <link id="bootstrap-dark" href="{{ asset('dastone/default/assets/css/bootstrap-dark.min.css') }}" rel="stylesheet" media="{{ $belovaDarkMedia }}" />
 <link id="app-dark" href="{{ asset('dastone/default/assets/css/app-dark.min.css') }}" rel="stylesheet" media="{{ $belovaDarkMedia }}" />
-<link id="bootstrap-light" href="{{ asset('dastone/default/assets/css/bootstrap.min.css') }}" rel="stylesheet" media="{{ $belovaLightMedia }}" />
-<link id="app-light" href="{{ asset('dastone/default/assets/css/app.min.css') }}" rel="stylesheet" media="{{ $belovaLightMedia }}" />
+<link id="bootstrap-light" href="{{ asset('dastone/default/assets/css/bootstrap.min.css') }}?v={{ filemtime(public_path('dastone/default/assets/css/bootstrap.min.css')) }}" rel="stylesheet" media="{{ $belovaLightMedia }}" />
+<link id="app-light" href="{{ asset('dastone/default/assets/css/app.min.css') }}?v={{ filemtime(public_path('dastone/default/assets/css/app.min.css')) }}" rel="stylesheet" media="{{ $belovaLightMedia }}" />
 <style>html.belova-theme-pending body { visibility: hidden !important; }</style>
 <script>
     (function () {

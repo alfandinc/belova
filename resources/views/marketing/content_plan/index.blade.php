@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Content Plan">
 <link rel="apple-touch-icon" href="/img/pwa/content-plan-192.png">
-<link href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-bs4.min.css" rel="stylesheet">
+<link href="{{ asset('vendor/summernote-0.8.18/summernote-bs4.min.css') }}" rel="stylesheet">
 @include('marketing.partials.workflow_styles')
 <style>
 @include('marketing.program.partials.styles')
@@ -485,9 +485,9 @@ a.cp-plat:hover { text-decoration: none; opacity: .7; }
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-bs4.min.js"></script>
-<script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+<script src="{{ asset('vendor/sweetalert2-11/sweetalert2.all.min.js') }}"></script>
+<script src="{{ asset('vendor/summernote-0.8.18/summernote-bs4.min.js') }}"></script>
+<script src="{{ asset('vendor/jquery-ui-1.13.2/jquery-ui.min.js') }}"></script>
 @include('marketing.partials.workflow_scripts')
 <script>
 $(function () {

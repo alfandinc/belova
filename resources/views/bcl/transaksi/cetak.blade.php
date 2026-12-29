@@ -17,19 +17,8 @@ foreach ($transaksi->jurnal as $jurnal) {
 }
 // generate QR code for the signed user name (used in TTD section)
 $__signedUserName = Auth::user()->name ?? '';
-// Embedded as a data URI so the PNG download (html2canvas) includes it. Fetched once per name and cached:
-// the remote call used to run on every nota view with no timeout.
-$__signedUserQrRemote = 'https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=' . urlencode($__signedUserName);
-$__signedUserQr = \Illuminate\Support\Facades\Cache::get('bcl:nota-qr:' . md5($__signedUserName));
-if (!$__signedUserQr) {
-    $qr_contents = @file_get_contents($__signedUserQrRemote, false, stream_context_create(['http' => ['timeout' => 3]]));
-    if ($qr_contents !== false && $qr_contents !== '') {
-        $__signedUserQr = 'data:image/png;base64,' . base64_encode($qr_contents);
-        \Illuminate\Support\Facades\Cache::put('bcl:nota-qr:' . md5($__signedUserName), $__signedUserQr, now()->addDays(30));
-    } else {
-        $__signedUserQr = $__signedUserQrRemote;
-    }
-}
+// Embedded as a data URI so the PNG download (html2canvas) includes it
+$__signedUserQr = \App\Support\QrPng::dataUri($__signedUserName);
 ?>
 @section('page_css')
 <link href="{{asset('plugins/datatables/responsive.bootstrap4.min.css')}}" rel="stylesheet" type="text/css" />
@@ -309,8 +298,6 @@ if (!$__signedUserQr) {
 @endsection
 @section('pagescript')
 <!-- Attempt to load local html2canvas/FileSaver; blade references may 404 if files aren't present. Our code below handles missing libraries gracefully. -->
-<script src="{{asset('plugins/html2canvas/html2canvas.min.js')}}" type="text/javascript"></script>
-<script src="{{asset('plugins/html2canvas/FileSaver.min.js')}}" type="text/javascript"></script>
 <script>
     // Simple script loader returning a Promise
     function loadScript(url) {
@@ -324,16 +311,14 @@ if (!$__signedUserQr) {
         });
     }
 
-    // Ensure html2canvas and FileSaver are available. Load from CDN if missing.
+    // Ensure html2canvas and FileSaver are loaded (only needed for the download).
     function ensureLibraries() {
         var promises = [];
         if (typeof html2canvas === 'undefined') {
-            // html2canvas CDN
-            promises.push(loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'));
+            promises.push(loadScript('{{ asset('vendor/html2canvas-1.4.1/html2canvas.min.js') }}'));
         }
         if (typeof window.saveAs === 'undefined') {
-            // FileSaver CDN (provides window.saveAs)
-            promises.push(loadScript('https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js'));
+            promises.push(loadScript('{{ asset('vendor/filesaver-2.0.5/FileSaver.min.js') }}'));
         }
         return Promise.all(promises);
     }
@@ -344,8 +329,8 @@ if (!$__signedUserQr) {
         var element = $("#print_this")[0];
 
         ensureLibraries().catch(function(err){
-            // If CDN load failed, we'll still try to proceed — fallback to print if capture fails
-            console.warn('Could not load helper libraries from CDN', err);
+            // If loading failed, we'll still try to proceed — fallback to print if capture fails
+            console.warn('Could not load helper libraries', err);
         }).then(function(){
             // If html2canvas still missing, fallback to print
             if (typeof html2canvas === 'undefined') {

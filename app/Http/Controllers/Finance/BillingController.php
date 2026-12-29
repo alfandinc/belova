@@ -2887,7 +2887,18 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
         $voucher = PromoVouchers::forVisitation($visitation?->id);
 
+        // Hasil lab ditunggu: the pasien goes back to the dokter before paying (a resep can not be added once paid).
+        // Visit day only, until the payment is processed
+        $labDitunggu = null;
+        if ($visitation && $visitation->hasil_lab_ditunggu && $visitation->labPermintaan()->exists()
+            && \Carbon\Carbon::parse($visitation->tanggal_visitation)->isToday()
+            && !Invoice::isLockedForVisitation($visitation->id)) {
+            $labDitunggu = $visitation->labPermintaan()->whereNotIn('status', ['completed', 'cancelled'])->whereNull('cancelled_at')->exists()
+                ? 'belum_keluar' : 'sudah_keluar';
+        }
+
         return [
+            'labDitunggu' => $labDitunggu,
             'invoice' => $invoice,
             'kodePromoAktif' => PromoVoucher::ready(),
             'promoVoucher' => PromoVouchers::untukBilling($voucher),

@@ -346,12 +346,12 @@ $(function() {
                         }
                     }
 
-                    // Ensure Chart.js is loaded; if not, load from CDN and then render
+                    // Ensure Chart.js is loaded; if not, load it and then render
                     if (typeof Chart === 'undefined') {
                         var s = document.createElement('script');
-                        s.src = 'https://cdn.jsdelivr.net/npm/chart.js';
+                        s.src = '{{ asset('vendor/chartjs-4/chart.umd.min.js') }}';
                         s.onload = function() { renderChart(); };
-                        s.onerror = function() { console.error('Failed to load Chart.js from CDN'); };
+                        s.onerror = function() { console.error('Failed to load Chart.js'); };
                         document.head.appendChild(s);
                     } else {
                         renderChart();

@@ -4,8 +4,7 @@ namespace App\Support\Marketing;
 
 use App\Models\Marketing\Promo;
 use App\Models\Marketing\PromoVoucher;
-use BaconQrCode\Common\ErrorCorrectionLevel;
-use BaconQrCode\Encoder\Encoder;
+use App\Support\QrPng;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -33,7 +32,7 @@ class VoucherPrint
 
         $ink = imagecolorallocate($im, 33, 37, 41);
         $grey = imagecolorallocate($im, 90, 98, 104);
-        $qr = self::qrImage($v->kode, 330);
+        $qr = QrPng::image($v->kode, 330);
         $cx = self::ART_W + intdiv(self::STUB_W, 2);
         imagecopy($im, $qr, $cx - intdiv(imagesx($qr), 2), 20, 0, 0, imagesx($qr), imagesy($qr));
         for ($y = 0; $y < self::ART_H; $y += 24) {
@@ -70,7 +69,7 @@ class VoucherPrint
                 }
                 $html = '';
                 foreach ($page as $v) {
-                    $qr = base64_encode(self::bytes(self::qrImage($v->kode, 200)));
+                    $qr = base64_encode(self::bytes(QrPng::image($v->kode, 200)));
                     $kode = e($v->kode);
                     $ketentuan = e(self::ketentuan($promo, $v));
                     $html .= '<table class="v" autosize="1"><tr><td style="width:128mm"><img src="' . $art . '" style="width:128mm;height:61.4mm"></td>'
@@ -128,26 +127,6 @@ class VoucherPrint
         $y = intdiv(self::ART_H - count($lines) * 80 - 60, 2);
         $y = self::text($im, $lines, 50, true, intdiv(self::ART_W, 2), $y, $ink, self::ART_W - 120) + 24;
         self::text($im, self::wrap($promo->potonganLabel(), 26, self::ART_W - 160, 2), 26, false, intdiv(self::ART_W, 2), $y, $ink, self::ART_W - 120);
-
-        return $im;
-    }
-
-    private static function qrImage(string $text, int $size): \GdImage
-    {
-        $matrix = Encoder::encode($text, ErrorCorrectionLevel::M(), 'UTF-8')->getMatrix();
-        $n = $matrix->getWidth();
-        $cell = max(1, intdiv($size, $n + 4));   // 2 modules of white around it
-        $side = $cell * ($n + 4);
-        $im = imagecreate($side, $side);
-        imagecolorallocate($im, 255, 255, 255);
-        $black = imagecolorallocate($im, 0, 0, 0);
-        for ($y = 0; $y < $n; $y++) {
-            for ($x = 0; $x < $n; $x++) {
-                if ($matrix->get($x, $y) === 1) {
-                    imagefilledrectangle($im, ($x + 2) * $cell, ($y + 2) * $cell, ($x + 3) * $cell - 1, ($y + 3) * $cell - 1, $black);
-                }
-            }
-        }
 
         return $im;
     }

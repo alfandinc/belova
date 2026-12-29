@@ -15,6 +15,7 @@ use App\Models\ERM\RiwayatTindakan;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use App\Support\Marketing\PublicFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
@@ -1109,8 +1110,8 @@ class TindakanController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Foto hasil berhasil diupload',
-            'before_path' => $informConsent->before_image_path ? Storage::url($informConsent->before_image_path) : null,
-            'after_path' => $informConsent->after_image_path ? Storage::url($informConsent->after_image_path) : null,
+            'before_path' => $informConsent->before_image_path ? PublicFile::url($informConsent->before_image_path) : null,
+            'after_path' => $informConsent->after_image_path ? PublicFile::url($informConsent->after_image_path) : null,
         ]);
     }
 

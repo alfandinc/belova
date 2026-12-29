@@ -69,8 +69,8 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-bs4.min.js"></script>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-bs4.min.css" rel="stylesheet" />
+<script src="{{ asset('vendor/summernote-0.8.20/summernote-bs4.min.js') }}"></script>
+<link href="{{ asset('vendor/summernote-0.8.20/summernote-bs4.min.css') }}" rel="stylesheet" />
 <script>
 $(function(){
     $('#isi').summernote({

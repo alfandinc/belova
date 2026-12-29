@@ -35,12 +35,12 @@
 @endsection
 
 @push('styles')
-<link rel="stylesheet" href="https://cdn.datatables.net/1.11.5/css/dataTables.bootstrap4.min.css">
+<link rel="stylesheet" href="{{ asset('vendor/datatables-1.11.5/dataTables.bootstrap4.min.css') }}">
 @endpush
 
 @push('scripts')
-<script src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/1.11.5/js/dataTables.bootstrap4.min.js"></script>
+<script src="{{ asset('vendor/datatables-1.11.5/jquery.dataTables.min.js') }}"></script>
+<script src="{{ asset('vendor/datatables-1.11.5/dataTables.bootstrap4.min.js') }}"></script>
 
 <script>
 $(function() {

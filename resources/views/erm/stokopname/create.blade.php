@@ -1,73 +1,59 @@
 @extends('layouts.erm.app')
 
-@section('title', 'Lakukan Stok Opname')
+@section('title', 'Stok Opname')
+@section('no_charts', '1')
 @section('navbar')
     @include('layouts.erm.navbar')
 @endsection
 
 @section('content')
-<!-- Modal History Temuan -->
+@php
+    $berjalan = !in_array($stokOpname->status, ['selesai', 'batal'], true);
+    $periodeText = (\App\Http\Controllers\ERM\StokOpnameController::NAMA_BULAN[$stokOpname->periode_bulan] ?? $stokOpname->periode_bulan) . ' ' . $stokOpname->periode_tahun;
+    $statusBadge = ['selesai' => 'badge-success', 'proses' => 'badge-warning', 'batal' => 'badge-secondary'][$stokOpname->status] ?? 'badge-primary';
+@endphp
+
+{{-- Temuan of one obat --}}
 <div class="modal fade" id="temuanHistoryModal" tabindex="-1" role="dialog" aria-labelledby="temuanHistoryModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl" role="document">
+    <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="temuanHistoryModalLabel">History Temuan</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <h5 class="modal-title" id="temuanHistoryModalLabel">Temuan</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
-                <div id="temuanHistoryContent">
-                    <div class="text-center">
-                        <i class="fa fa-spinner fa-spin"></i> Loading...
+                <div id="temuanInfo" class="mb-3"></div>
+                <form id="temuanAddForm" class="form-row align-items-end mb-3">
+                    <input type="hidden" id="temuan_item_id" value="">
+                    <div class="form-group col-6 col-md-2">
+                        <label for="temuan_qty">Qty</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" id="temuan_qty">
                     </div>
-                </div>
-
-                <!-- Add Temuan Form (record-only) -->
-                <div class="card mt-3 mb-2">
-                        <div class="card-body">
-                                <form id="temuanAddForm" class="form-inline">
-                                        <input type="hidden" id="temuan_item_id" value="">
-                                        <div class="form-group mr-2">
-                                                <label class="sr-only" for="temuan_qty">Qty</label>
-                                                <input type="number" step="0.01" min="0.01" class="form-control form-control-sm" id="temuan_qty" placeholder="Qty" style="width:110px;">
-                                        </div>
-                                        <div class="form-group mr-2">
-                                            <label class="sr-only" for="temuan_jenis">Jenis</label>
-                                            {{-- plus = menjelaskan selisih plus (fisik lebih), minus = menjelaskan selisih minus (fisik kurang) --}}
-                                            <select id="temuan_jenis" class="form-control form-control-sm" style="width:190px;" title="Pilih sesuai arah selisih yang dijelaskan temuan ini">
-                                                <option value="plus">Fisik lebih (selisih +)</option>
-                                                <option value="minus">Fisik kurang (selisih −)</option>
-                                            </select>
-                                        </div>
-                                        <div class="form-group mr-2" style="flex:1;">
-                                                <label class="sr-only" for="temuan_keterangan">Catatan</label>
-                                                <input type="text" class="form-control form-control-sm" id="temuan_keterangan" placeholder="Catatan..." maxlength="150" style="width:100%;">
-                                        </div>
-                                        <button type="button" id="temuanAddBtn" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> Tambah</button>
-                                </form>
-                        </div>
-                </div>
-
-                <!-- Table list of temuan records in this opname item -->
+                    <div class="form-group col-6 col-md-4">
+                        <label for="temuan_jenis">Menjelaskan selisih</label>
+                        {{-- plus = menjelaskan selisih plus (fisik lebih), minus = menjelaskan selisih minus (fisik kurang) --}}
+                        <select id="temuan_jenis" class="form-control">
+                            <option value="plus">Fisik lebih (selisih +)</option>
+                            <option value="minus">Fisik kurang (selisih −)</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-12 col-md">
+                        <label for="temuan_keterangan">Penyebab</label>
+                        <input type="text" class="form-control" id="temuan_keterangan" maxlength="150" placeholder="mis. faktur belum diinput">
+                    </div>
+                    <div class="form-group col-12 col-md-auto">
+                        <button type="submit" id="temuanAddBtn" class="btn btn-primary btn-block">Tambah</button>
+                    </div>
+                </form>
                 <div class="table-responsive">
-                        <table class="table table-sm table-bordered" id="temuanRecordsTable">
-                                <thead class="bg-light">
-                                        <tr>
-                                            <th>Tanggal</th>
-                                            <th>Qty</th>
-                                            <th>Jenis Selisih</th>
-                                            <th>Catatan</th>
-                                            <th>Oleh</th>
-                                            <th>Action</th>
-                                        </tr>
-                                </thead>
-                                <tbody>
-                                        <!-- Filled dynamically -->
-                                </tbody>
-                        </table>
+                    <table class="table table-sm table-bordered mb-0" id="temuanRecordsTable">
+                        <thead>
+                            <tr><th>Tanggal</th><th class="text-right">Qty</th><th>Jenis</th><th>Penyebab</th><th>Oleh</th><th></th></tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
                 </div>
-
+                <div id="temuanKartuStok"></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
@@ -76,445 +62,328 @@
     </div>
 </div>
 
-            <!-- Modal Upload Excel hasil hitung -->
-            <div class="modal fade" id="uploadExcelModal" tabindex="-1" role="dialog" aria-labelledby="uploadExcelModalLabel" aria-hidden="true">
-                <div class="modal-dialog modal-xl" role="document">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="uploadExcelModalLabel">Upload Excel Hasil Hitung</h5>
-                            <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+<!-- Modal Upload Excel hasil hitung -->
+<div class="modal fade" id="uploadExcelModal" tabindex="-1" role="dialog" aria-labelledby="uploadExcelModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="uploadExcelModalLabel">Upload Excel Hasil Hitung</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div id="ux_step1">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between border rounded p-2 mb-3">
+                        <span class="mr-3">Belum punya filenya? Lembar hitung berisi semua obat opname ini, tinggal isi kolom Stok Fisik. Bisa juga dicetak.</span>
+                        <a href="{{ route('erm.stokopname.downloadExcel', $stokOpname->id) }}" class="btn btn-outline-primary my-1">Unduh Lembar Hitung</a>
+                    </div>
+                    <p class="mb-2" style="font-size:13px;">
+                        File cukup punya kolom <strong>Nama Barang</strong> dan <strong>Stok Riil</strong> (boleh juga Stok Fisik / Jumlah / Qty).
+                        Kolom lain seperti No, Kategori, Satuan boleh ada. Nama dicocokkan ke master obat, lalu Anda cek dulu sebelum disimpan.
+                    </p>
+                    <ul class="mb-3 text-muted" style="font-size:12px;">
+                        <li>Stok kosong = baris dilewati (tidak dianggap 0). Tulis 0 bila memang habis.</li>
+                        <li>Obat gudang yang tidak ada di file tetap <em>belum dihitung</em>.</li>
+                        <li>Beberapa baris untuk obat yang sama dijumlahkan.</li>
+                    </ul>
+                    <div class="input-group">
+                        <div class="custom-file">
+                            <input type="file" class="custom-file-input" id="ux_file" accept=".xlsx,.xls,.csv">
+                            <label class="custom-file-label" for="ux_file">Pilih file...</label>
                         </div>
-                        <div class="modal-body">
-                            <div id="ux_step1">
-                                <p class="mb-2" style="font-size:13px;">
-                                    File cukup punya kolom <strong>Nama Barang</strong> dan <strong>Stok Riil</strong> (boleh juga Stok Fisik / Jumlah / Qty).
-                                    Kolom lain seperti No, Kategori, Satuan boleh ada. Nama dicocokkan ke master obat, lalu Anda cek dulu sebelum disimpan.
-                                </p>
-                                <ul class="mb-3 text-muted" style="font-size:12px;">
-                                    <li>Stok kosong = baris dilewati (tidak dianggap 0). Tulis 0 bila memang habis.</li>
-                                    <li>Obat gudang yang tidak ada di file tetap <em>belum dihitung</em>.</li>
-                                    <li>Beberapa baris untuk obat yang sama dijumlahkan.</li>
-                                </ul>
-                                <div class="input-group">
-                                    <div class="custom-file">
-                                        <input type="file" class="custom-file-input" id="ux_file" accept=".xlsx,.xls,.csv">
-                                        <label class="custom-file-label" for="ux_file">Pilih file...</label>
-                                    </div>
-                                    <div class="input-group-append">
-                                        <button type="button" class="btn btn-primary" id="ux_previewBtn"><i class="fa fa-search"></i> Cocokkan</button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div id="ux_step2" style="display:none;">
-                                <div id="ux_ringkasan" class="mb-2" style="font-size:13px;"></div>
-                                <div class="d-flex align-items-center mb-2" style="font-size:13px;">
-                                    <label class="mb-0 mr-2">Tampilkan:</label>
-                                    <select id="ux_filter" class="form-control form-control-sm" style="width:auto;">
-                                        <option value="perlu">Perlu dicek (mirip / pilih / tak ketemu / satuan beda)</option>
-                                        <option value="semua">Semua baris</option>
-                                    </select>
-                                </div>
-                                <div class="table-responsive" style="max-height:60vh;">
-                                    <table class="table table-sm table-bordered mb-0" id="ux_table" style="font-size:12.5px;">
-                                        <thead class="bg-light" style="position:sticky;top:0;z-index:1;">
-                                            <tr>
-                                                <th style="width:50px;">Baris</th>
-                                                <th>Nama di file</th>
-                                                <th style="width:90px;">Stok riil</th>
-                                                <th style="width:110px;">Status</th>
-                                                <th style="min-width:320px;">Obat di sistem</th>
-                                                <th style="width:150px;">Keterangan</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody></tbody>
-                                    </table>
-                                </div>
-                            </div>
+                        <div class="input-group-append">
+                            <button type="button" class="btn btn-primary" id="ux_previewBtn"><i class="fa fa-search"></i> Cocokkan</button>
                         </div>
-                        <div class="modal-footer">
-                            <button type="button" class="btn btn-link mr-auto" id="ux_ulangBtn" style="display:none;"><i class="fa fa-arrow-left"></i> Pilih file lain</button>
-                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                            <button type="button" class="btn btn-success" id="ux_simpanBtn" style="display:none;"><i class="fa fa-save"></i> Simpan</button>
-                        </div>
+                    </div>
+                </div>
+                <div id="ux_step2" style="display:none;">
+                    <div id="ux_ringkasan" class="mb-2" style="font-size:13px;"></div>
+                    <div class="d-flex align-items-center mb-2" style="font-size:13px;">
+                        <label class="mb-0 mr-2">Tampilkan:</label>
+                        <select id="ux_filter" class="form-control form-control-sm" style="width:auto;">
+                            <option value="perlu">Perlu dicek (mirip / pilih / tak ketemu / satuan beda)</option>
+                            <option value="semua">Semua baris</option>
+                        </select>
+                    </div>
+                    <div class="table-responsive" style="max-height:60vh;">
+                        <table class="table table-sm table-bordered mb-0" id="ux_table" style="font-size:12.5px;">
+                            <thead class="bg-light" style="position:sticky;top:0;z-index:1;">
+                                <tr>
+                                    <th style="width:50px;">Baris</th>
+                                    <th>Nama di file</th>
+                                    <th style="width:90px;">Stok riil</th>
+                                    <th style="width:110px;">Status</th>
+                                    <th style="min-width:320px;">Obat di sistem</th>
+                                    <th style="width:150px;">Keterangan</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
-
-            <!-- Modal Tambah Item -->
-            <div class="modal fade" id="addItemModal" tabindex="-1" role="dialog" aria-labelledby="addItemModalLabel" aria-hidden="true">
-                <div class="modal-dialog" role="document">
-                    <div class="modal-content">
-                        <form id="addItemForm">
-                            <div class="modal-header">
-                                <h5 class="modal-title" id="addItemModalLabel">Tambah Item ke Stok Opname</h5>
-                                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                                    <span aria-hidden="true">&times;</span>
-                                </button>
-                            </div>
-                            <div class="modal-body">
-                            <div class="form-group">
-                                <label for="add_obat_id">Pilih Obat</label>
-                                <select id="add_obat_id" name="obat_id" class="form-control">
-                                    <option value="">-- Muat daftar obat... --</option>
-                                </select>
-                                <small class="form-text text-muted">Menambahkan item akan membuat baris teragregasi per obat menggunakan stok sistem saat ini untuk gudang ini.</small>
-                            </div>
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                                <button type="submit" class="btn btn-primary" id="saveAddItemBtn">Tambah Item</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
-<div class="container-fluid px-2">
-    <!-- Full-page overlay to block UI during long-running ops -->
-    <div id="pageOverlay" style="display:none;">
-        <div class="overlay-spinner"><i class="fa fa-spinner fa-spin fa-3x"></i></div>
-    </div>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        
-    </div>
-    <div class="row">
-        <div class="col-md-9">
-            <div class="card mb-1">
-                @php
-                    $bulanIndo = [
-                        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
-                        7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-                    ];
-                    $periodeText = strtoupper(($bulanIndo[$stokOpname->periode_bulan] ?? $stokOpname->periode_bulan) . ' ' . $stokOpname->periode_tahun);
-                    $gudangName = strtoupper($stokOpname->gudang->nama ?? '-');
-                    $status = $stokOpname->status ?? '';
-                    $headerClass = 'bg-primary';
-                    $textClass = 'text-white';
-                    if ($status === 'selesai') {
-                        $headerClass = 'bg-success';
-                        $textClass = 'text-white';
-                    } elseif ($status === 'proses') {
-                        $headerClass = 'bg-warning';
-                        $textClass = 'text-dark';
-                    } elseif ($status === 'batal') {
-                        $headerClass = 'bg-secondary';
-                        $textClass = 'text-white';
-                    } elseif ($status === 'draft') {
-                        $headerClass = 'bg-primary';
-                        $textClass = 'text-white';
-                    }
-                @endphp
-                <div id="stokOpnameHeader" class="card-header d-flex justify-content-between align-items-center {{ $headerClass }} {{ $textClass }}">
-                    <strong>{{ $gudangName }} - {{ $periodeText }}</strong>
-                    <span id="status-text" class="font-weight-bold" style="opacity:0.95">{{ strtoupper($status) }}</span>
-                </div>
-                <div class="card-body">
-                    
-                    @php
-                        $totalItems = $totals['totalItems'];
-                        $itemsWithSelisih = $totals['itemsWithSelisih'];
-                        $totalStokSistem = $totals['totalStokSistem'];
-                        $totalStokFisik = $totals['totalStokFisik'];
-                        $fmtRpSigned = function ($v) {
-                            $v = round((float) $v);
-                            return ($v > 0 ? '+' : ($v < 0 ? '−' : '')) . 'Rp ' . number_format(abs($v), 0, ',', '.');
-                        };
-                    @endphp
-
-                    <div class="row mt-1 stat-row">
-                        <div class="col stat-col">
-                            <div class="stat-box stat-primary" id="totalStokSistemBox">
-                                <div class="stat-label">Nilai Stok Sistem</div>
-                                <div class="stat-value">Rp <span id="totalStokSistemText">{{ number_format($totalStokSistem, 0, ',', '.') }}</span></div>
-                            </div>
-                        </div>
-                        <div class="col stat-col">
-                            <div class="stat-box stat-success" id="totalStokFisikBox">
-                                <div class="stat-label">Nilai Stok Fisik</div>
-                                <div class="stat-value">Rp <span id="totalStokFisikText">{{ number_format($totalStokFisik, 0, ',', '.') }}</span></div>
-                            </div>
-                        </div>
-                        <div class="col stat-col">
-                            <div class="stat-box stat-warning" id="selisihNilaiBox">
-                                {{-- Same direction as the item selisih: + = fisik lebih, − = fisik kurang --}}
-                                <div class="stat-label" title="Nilai fisik − nilai sistem (+ lebih, − kurang)">Selisih Nilai</div>
-                                <div class="stat-value">
-                                    <span id="selisihNilaiText">{{ $fmtRpSigned($totals['selisihNilai']) }}</span>
-                                    <div class="small text-muted" style="font-weight:600;" title="Bagian selisih yang belum dijelaskan temuan">belum terjelaskan: <span id="sisaNilaiText">{{ $fmtRpSigned($totals['sisaNilai']) }}</span></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col stat-col small-stat">
-                            <div class="stat-box stat-neutral" id="totalItemsBox">
-                                <div class="stat-label">Items</div>
-                                <div class="stat-value"><span id="totalItemsText">{{ $totalItems }}</span></div>
-                            </div>
-                        </div>
-                        <div class="col stat-col small-stat-wide">
-                            {{-- stok_fisik still empty; Submit Stok is blocked until it is 0 --}}
-                            <div class="stat-box stat-warning" id="belumDihitungBox" title="Obat yang stok fisiknya belum diisi. Submit Stok baru bisa setelah semuanya diisi.">
-                                <div class="stat-label">Belum Dihitung</div>
-                                <div class="stat-value"><span id="belumDihitungText">{{ $totals['belumDihitung'] }}</span> <small class="text-muted">/ {{ $totalItems }}</small></div>
-                            </div>
-                        </div>
-                        <div class="col stat-col small-stat-wide">
-                            <div class="stat-box stat-danger" id="itemsWithSelisihBox">
-                                <div class="stat-label" title="Item yang masih punya selisih belum terjelaskan temuan">Items Belum Terjelaskan</div>
-                                <div class="stat-value"><span id="itemsWithSelisihText">{{ $itemsWithSelisih }}</span></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    @if(!in_array($stokOpname->status, ['selesai', 'batal'], true))
-                    <div class="alert alert-warning mt-2 mb-0 py-2" style="font-size:13px;">
-                        <i class="fa fa-exclamation-triangle"></i>
-                        <strong>Stok sistem</strong> diambil saat <strong>Generate Items</strong>. Selama stok opname berjalan, jangan ada transaksi di gudang ini
-                        (penjualan, resep, mutasi, penerimaan faktur, retur) sampai <strong>Submit Stok</strong>. Bila tetap ada transaksi, saat Submit Anda akan diminta memilih: terapkan selisihnya ke stok sekarang, atau set stok ke stok fisik.
-                    </div>
-                    @endif
-                </div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card mb-1">
-                <div class="card-header"><strong>AKSI</strong></div>
-                <div class="card-body">
-                    <div class="d-flex align-items-center mb-2">
-                        @if($items->count() == 0)
-                        <button type="button" class="btn btn-info mr-2" id="generateItemsBtn" 
-                            {{ in_array($stokOpname->status, ['selesai', 'batal'], true) ? 'disabled' : '' }}>
-                            <i class="fa fa-magic"></i> Generate Items
-                        </button>
-                        @endif
-                        {{-- Always rendered (hidden outside 'proses') so Generate Items can show it without a reload --}}
-                        <button type="button" class="btn btn-secondary mr-2" id="addItemBtn"
-                            @if($stokOpname->status !== 'proses') style="display:none;" @endif>
-                            <i class="fa fa-plus"></i> Tambah Item
-                        </button>
-                        <button type="button" class="btn btn-info mr-2" id="isiNolStokNolBtn"
-                            title="Isi stok fisik 0 untuk semua obat yang stok sistemnya 0 dan belum diisi"
-                            @if($stokOpname->status !== 'proses') style="display:none;" @endif>
-                            <i class="fa fa-magic"></i> Isi 0
-                        </button>
-                        @php
-                            $hasItems = $items->count() > 0;
-                            $isCompleted = in_array($stokOpname->status, ['selesai', 'batal'], true);
-                            $updateStockEnabled = $hasItems && !$isCompleted;
-                        @endphp
-                        @if(!in_array($stokOpname->status, ['selesai', 'batal'], true))
-                        <button type="button" class="btn btn-success mr-2" id="updateStockBtn" 
-                            {{ !$updateStockEnabled ? 'disabled' : '' }}
-                            @if($stokOpname->status === 'draft') style="display:none;" @endif>
-                            <i class="fa fa-check"></i> Submit Stok
-                        </button>
-                        @endif
-                        <a href="{{ route('erm.stokopname.index') }}" class="btn btn-danger ml-auto"><i class="fa fa-arrow-left"></i> Kembali</a>
-                    </div>
-                    @if(!in_array($stokOpname->status, ['selesai', 'batal'], true))
-                    <div class="d-flex align-items-center">
-                        <button type="button" class="btn btn-outline-primary btn-sm" id="uploadExcelBtn">
-                            <i class="fas fa-file-excel"></i> Upload Excel Hasil Hitung
-                        </button>
-                    </div>
-                    @endif
-                    @if(session('success'))
-                        <div class="alert alert-success mt-3">{{ session('success') }}</div>
-                    @endif
-                    @if(session('error'))
-                        <div class="alert alert-danger mt-3">{{ session('error') }}</div>
-                    @endif
-                </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link mr-auto" id="ux_ulangBtn" style="display:none;"><i class="fa fa-arrow-left"></i> Pilih file lain</button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-success" id="ux_simpanBtn" style="display:none;"><i class="fa fa-save"></i> Simpan</button>
             </div>
         </div>
     </div>
-        <!-- Edit Obat Modal -->
-        <div class="modal fade" id="editObatModal" tabindex="-1" role="dialog" aria-labelledby="editObatModalLabel" aria-hidden="true">
-            <div class="modal-dialog" role="document">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="editObatModalLabel">Edit Obat</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                            <span aria-hidden="true">&times;</span>
-                        </button>
-                    </div>
-                    <div class="modal-body">
-                        <form id="editObatForm">
-                            <input type="hidden" id="edit_obat_id" name="id" value="">
-                            <div class="form-group">
-                                <label>Nama Obat</label>
-                                <input type="text" class="form-control form-control-sm" id="edit_obat_nama" name="nama" required>
-                            </div>
-                            <div class="form-group">
-                                <label>Satuan Stok</label>
-                                <select id="edit_obat_satuan" name="satuan_stok" class="form-control form-control-sm">
-                                    <option value="">-- Pilih Satuan Stok --</option>
-                                    @foreach(\App\Models\ERM\Obat::satuanStokOptions() as $s)
-                                        <option value="{{ $s }}">{{ $s }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>Kategori</label>
-                                <select id="edit_obat_kategori" name="kategori" class="form-control form-control-sm">
-                                    <option value="">-- Pilih Kategori --</option>
-                                    @if(!empty($kategoriList))
-                                        @foreach($kategoriList as $kat)
-                                            <option value="{{ e($kat) }}">{{ e($kat) }}</option>
-                                        @endforeach
-                                    @endif
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label>Metode Bayar</label>
-                                <select id="edit_obat_metode" name="metode_bayar_id" class="form-control form-control-sm">
-                                    <option value="">-- Pilih Metode --</option>
-                                    @if(!empty($metodeList))
-                                        @foreach($metodeList as $m)
-                                            <option value="{{ $m->id }}">{{ $m->nama }}</option>
-                                        @endforeach
-                                    @endif
-                                </select>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                        <button type="button" id="saveEditObatBtn" class="btn btn-primary">Simpan</button>
-                    </div>
-                </div>
-            </div>
-        </div>
 </div>
-    <div class="container-fluid px-2">
-        <div class="card mt-1">
-        <div class="card-header"><strong>Hasil Stok Opname</strong></div>
-        <div class="card-body">
-            <div class="d-flex justify-content-end mb-2">
-                <div class="form-inline">
-                    <label class="mr-2" for="filterSelisih" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Filter:</label>
-                    <select id="filterSelisih" class="form-control form-control-sm mr-2">
-                        <option value="">All</option>
-                        <option value="with">Selisih belum terjelaskan</option>
-                        <option value="without">Sesuai / sudah terjelaskan</option>
-                        <option value="belum_ada">Belum dihitung, stok sistem ada (jadi selisih jika dijadikan 0)</option>
-                    </select>
-
-                    <label class="mr-2 ml-2" for="filterKategori" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Kategori:</label>
-                    <select id="filterKategori" class="form-control form-control-sm mr-2">
-                        <option value="">All</option>
-                        @if(!empty($kategoriList))
-                            @foreach($kategoriList as $kat)
-                                <option value="{{ e($kat) }}">{{ e($kat) }}</option>
-                            @endforeach
-                        @endif
-                    </select>
-
-                    <label class="mr-2 ml-2" for="filterMetode" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Metode:</label>
-                    <select id="filterMetode" class="form-control form-control-sm mr-2">
-                        <option value="">All</option>
-                        @if(!empty($metodeList))
-                            @foreach($metodeList as $m)
-                                <option value="{{ $m->id }}">{{ $m->nama }}</option>
-                            @endforeach
-                        @endif
-                    </select>
-
-                    <label class="mr-2 ml-2" for="filterExpYear" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Exp Year:</label>
-                    <select id="filterExpYear" class="form-control form-control-sm mr-2">
-                        <option value="">All</option>
-                        @if(!empty($expYears))
-                            @foreach($expYears as $y)
-                                <option value="{{ $y }}">{{ $y }}</option>
-                            @endforeach
-                        @endif
-                    </select>
-
-                    <label class="mr-2 ml-2" for="filterStokFisik" style="font-size:0.85rem; color:#6c757d; text-transform:none;">Stok Fisik:</label>
-                    <select id="filterStokFisik" class="form-control form-control-sm mr-2">
-                        <option value="">All</option>
-                        <option value="kosong">Belum dihitung</option>
-                        <option value="zero">Stok fisik 0</option>
-                        <option value="nonzero">Stok fisik &gt; 0</option>
-                    </select>
-
-                    <div class="custom-control custom-checkbox ml-2" title="Obat nonaktif masuk opname hanya karena stoknya belum 0. Jika tidak diisi, saat Submit bisa dijadikan 0.">
-                        <input type="checkbox" class="custom-control-input" id="sembunyikanNonaktif" checked>
-                        <label class="custom-control-label" for="sembunyikanNonaktif" style="font-size:0.85rem; color:#6c757d; text-transform:none;">
-                            Sembunyikan obat nonaktif <span id="jumlahNonaktifText"></span>
-                        </label>
-                    </div>
-
-                    {{-- Sync button commented out --}}
-                </div>
+<!-- Edit Obat Modal -->
+<div class="modal fade" id="editObatModal" tabindex="-1" role="dialog" aria-labelledby="editObatModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editObatModalLabel">Edit Obat</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
-            <div class="table-responsive">
-                <table class="table table-bordered table-striped" id="stokOpnameItemsTable">
-            <thead>
-                        <tr>
-                            <th style="width:6%">Obat ID</th>
-                            <th style="width:28%">Nama Obat</th>
-                            <th style="width:6%">Satuan</th>
-                            <th style="width:10%">Stok Sistem</th>
-                            <th style="width:10%">Stok Fisik</th>
-                            <th style="width:8%" title="Bagian selisih yang sudah dijelaskan oleh temuan">Terjelaskan Temuan</th>
-                            <th style="width:10%" title="Stok fisik − stok sistem; di bawahnya sisa yang belum terjelaskan">Selisih</th>
-                            <th style="width:6%">Exp Date</th>
-                            <th style="width:7%">Nilai Stok</th>
-                            <th style="width:9%">Aksi</th>
-                        </tr>
-            </thead>
-            <tbody></tbody>
-                </table>
+            <div class="modal-body">
+                <form id="editObatForm">
+                    <input type="hidden" id="edit_obat_id" name="id" value="">
+                    <div class="form-group">
+                        <label>Nama Obat</label>
+                        <input type="text" class="form-control form-control-sm" id="edit_obat_nama" name="nama" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Satuan Stok</label>
+                        <select id="edit_obat_satuan" name="satuan_stok" class="form-control form-control-sm">
+                            <option value="">-- Pilih Satuan Stok --</option>
+                            @foreach(\App\Models\ERM\Obat::satuanStokOptions() as $s)
+                                <option value="{{ $s }}">{{ $s }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Kategori</label>
+                        <select id="edit_obat_kategori" name="kategori" class="form-control form-control-sm">
+                            <option value="">-- Pilih Kategori --</option>
+                            @if(!empty($kategoriList))
+                                @foreach($kategoriList as $kat)
+                                    <option value="{{ e($kat) }}">{{ e($kat) }}</option>
+                                @endforeach
+                            @endif
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Metode Bayar</label>
+                        <select id="edit_obat_metode" name="metode_bayar_id" class="form-control form-control-sm">
+                            <option value="">-- Pilih Metode --</option>
+                            @if(!empty($metodeList))
+                                @foreach($metodeList as $m)
+                                    <option value="{{ $m->id }}">{{ $m->nama }}</option>
+                                @endforeach
+                            @endif
+                        </select>
+                    </div>
+                </form>
             </div>
-        <!-- Batch List Modal -->
-        <div class="modal fade" id="batchListModal" tabindex="-1" role="dialog" aria-labelledby="batchListModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-lg" role="document">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="batchListModalLabel">Batch List</h5>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                            <span aria-hidden="true">&times;</span>
-                        </button>
-                    </div>
-                    <div class="modal-body">
-                        <div id="batchListLoading" class="text-center my-3"><i class="fa fa-spinner fa-spin"></i> Loading...</div>
-                        <div id="batchListContent" style="display:none;">
-                            <p><strong>Obat:</strong> <span id="batchObatName"></span></p>
-                            <div class="table-responsive">
-                                <table class="table table-sm table-bordered" id="batchListTable">
-                                    <thead class="bg-light"><tr><th>Batch</th><th>Stok</th><th>Expiration Date</th></tr></thead>
-                                    <tbody></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
-                    </div>
-                </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="button" id="saveEditObatBtn" class="btn btn-primary">Simpan</button>
             </div>
-        </div>
-            
         </div>
     </div>
+</div>
+<!-- Batch List Modal -->
+<div class="modal fade" id="batchListModal" tabindex="-1" role="dialog" aria-labelledby="batchListModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="batchListModalLabel">Batch</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="batchListLoading" class="text-center my-3"><i class="fa fa-spinner fa-spin"></i> Memuat...</div>
+                <div id="batchListContent" style="display:none;">
+                    <p><strong>Obat:</strong> <span id="batchObatName"></span></p>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered" id="batchListTable">
+                            <thead class="bg-light"><tr><th>Batch</th><th>Stok</th><th>Tanggal ED</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="container-fluid px-2 pt-2" id="opnamePage">
+    <div class="card mb-2">
+        <div class="card-body py-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between">
+                <div class="mb-2 mr-3">
+                    <h4 class="mb-0">{{ $stokOpname->gudang->nama ?? '-' }}
+                        <span class="badge {{ $statusBadge }} align-middle" id="statusBadge" style="font-size:12px;">{{ ucfirst($stokOpname->status) }}</span>
+                    </h4>
+                    <div class="text-muted">Stok opname {{ $periodeText }}{{ $stokOpname->tanggal_opname ? ', tanggal ' . \Carbon\Carbon::parse($stokOpname->tanggal_opname)->format('d/m/Y') : '' }}</div>
+                </div>
+                <div class="aksi-opname mb-2">
+                    @if($berjalan)
+                        @if(count($dataHitung['items']) === 0)
+                            <button type="button" class="btn btn-outline-primary" id="generateItemsBtn">Ambil daftar obat gudang</button>
+                        @endif
+                        <button type="button" class="btn btn-outline-primary" id="isiNolStokNolBtn" title="Isi 0 untuk semua obat yang stok sistemnya 0 dan belum dihitung">Isi 0 (stok kosong)</button>
+                        <button type="button" class="btn btn-outline-primary" id="uploadExcelBtn">Upload Excel</button>
+                        <button type="button" class="btn btn-success" id="updateStockBtn"><i class="fa fa-check"></i> Submit Stok</button>
+                    @elseif($stokOpname->status === 'selesai')
+                        <a href="{{ route('erm.stokopname.exportResults', $stokOpname->id) }}" class="btn btn-success">Export Hasil</a>
+                    @endif
+                    <a href="{{ route('erm.stokopname.index') }}" class="btn btn-secondary">Kembali</a>
+                </div>
+            </div>
+            <div class="d-flex align-items-center">
+                <div class="progress flex-grow-1 mr-3" style="height:8px;"><div class="progress-bar bg-success" id="progresBar" style="width:0"></div></div>
+                <strong id="progresText" class="text-nowrap"></strong>
+            </div>
+            <div class="ringkasan-opname text-muted mt-2">
+                <span>Nilai sistem <strong id="nilaiSistem"></strong></span>
+                <span>Nilai fisik <strong id="nilaiFisik"></strong></span>
+                <span title="Nilai fisik − nilai sistem dari obat yang sudah dihitung">Selisih <strong id="nilaiSelisih"></strong></span>
+                <span title="Selisih yang belum dijelaskan temuan">Belum terjelaskan <strong id="nilaiSisa"></strong></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <div class="cari-bar">
+                <label for="cariObat" class="sr-only">Cari obat</label>
+                <input type="search" id="cariObat" class="form-control form-control-lg" autocomplete="off" spellcheck="false" placeholder="Cari nama obat{{ $berjalan ? ', lalu tekan Enter untuk isi stok fisik' : '' }}">
+                <div id="terakhirDiisi" class="mt-1" role="status" aria-live="polite">
+                    @if($berjalan)<span class="text-muted">Isi stok fisik segera setelah obatnya dihitung. Stok sistem diambil pada saat itu, jadi penjualan boleh tetap jalan.</span>@endif
+                </div>
+                <div id="gagalTersimpan" class="alert alert-danger py-2 mt-1 mb-0" role="alert" style="display:none;"><span></span> <button type="button" class="btn btn-sm btn-danger ml-2">Coba lagi</button></div>
+                <div id="cariMirip" class="mt-1" style="display:none;"></div>
+                <div id="belumAdaDiOpname" class="mt-1" style="display:none;"></div>
+            </div>
+
+            <div class="filter-opname my-3">
+                <select id="filterTampil" class="form-control form-control-sm" aria-label="Tampilkan">
+                    <option value="">Semua obat</option>
+                    <option value="kosong">Belum dihitung</option>
+                    <option value="belum_ada">Belum dihitung, stok sistem ada</option>
+                    <option value="with">Selisih belum terjelaskan</option>
+                    <option value="without">Sesuai / sudah terjelaskan</option>
+                    <option value="zero">Stok fisik 0</option>
+                    <option value="nonzero">Stok fisik lebih dari 0</option>
+                </select>
+                <select id="filterKategori" class="form-control form-control-sm" aria-label="Kategori">
+                    <option value="">Semua kategori</option>
+                    @foreach($kategoriList as $kat)<option value="{{ $kat }}">{{ $kat }}</option>@endforeach
+                </select>
+                <select id="filterMetode" class="form-control form-control-sm" aria-label="Metode bayar">
+                    <option value="">Semua metode bayar</option>
+                    @foreach($metodeList as $m)<option value="{{ $m->id }}">{{ $m->nama }}</option>@endforeach
+                </select>
+                <select id="filterExpYear" class="form-control form-control-sm" aria-label="Tahun ED">
+                    <option value="">Semua tahun ED</option>
+                    @foreach($expYears as $y)<option value="{{ $y }}">ED {{ $y }}</option>@endforeach
+                </select>
+                <div class="custom-control custom-checkbox" id="nonaktifWrap" title="Obat nonaktif masuk opname karena stoknya belum 0. Lewat pencarian tetap ketemu.">
+                    <input type="checkbox" class="custom-control-input" id="tampilNonaktif">
+                    <label class="custom-control-label" for="tampilNonaktif">Tampilkan obat nonaktif <span id="jumlahNonaktifText"></span></label>
+                </div>
+            </div>
+
+            <table class="table table-bordered table-hover w-100" id="stokOpnameItemsTable">
+                <thead>
+                    <tr>
+                        <th>Nama Obat</th>
+                        <th class="text-right">Stok Sistem</th>
+                        <th class="text-right">Stok Fisik</th>
+                        <th class="text-right" title="Stok fisik − stok sistem">Selisih</th>
+                        <th class="text-center" title="ED terdekat dari batch yang masih ada stok">ED</th>
+                        <th class="text-right">Nilai Fisik</th>
+                        <th class="text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+@endsection
+
+@push('styles')
+<style>
+/* A wide table must scroll or wrap inside the page, not stretch the whole page */
+.page-wrapper { min-width: 0; }
+.page-wrapper .page-content { display: block; }
+
+/* The theme's muted text is too faint for the satuan / kategori line under the nama obat */
+.page-content .text-muted, .modal .text-muted { color: #56607f !important; }
+html.theme-dark .page-content .text-muted, html.theme-dark .modal .text-muted { color: #b6bdd3 !important; }
+#stokOpnameItemsTable td .small { font-size: 13px; line-height: 1.5; }
+html.theme-dark #stokOpnameItemsTable td { color: #d5daea; }
+
+.aksi-opname { display: flex; flex-wrap: wrap; gap: 6px; }
+.ringkasan-opname { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.filter-opname { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filter-opname select { width: auto; max-width: 100%; }
+
+#stokOpnameItemsTable td { vertical-align: middle; }
+#stokOpnameItemsTable .stok-fisik-input { width: 110px; text-align: right; display: inline-block; }
+#stokOpnameItemsTable .stok-fisik-input.belum { border-color: #ffc107; }
+#stokOpnameItemsTable tr:focus-within > td { background: rgba(0, 123, 255, .1); }
+#terakhirDiisi { min-height: 21px; }
+/* As wide as the box above it, whatever the name */
+#stokOpnameItemsTable .pengisi { width: 0; min-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tanya-tabrakan p { color: inherit; font-size: 15px; }
+.tombol-tabrakan { max-width: 320px; margin: 0 auto; }
+/* The confirm checkbox of a dialog has a white box with light text in dark mode */
+.swal2-popup .swal2-checkbox { background: transparent; color: inherit; }
+.swal2-popup .swal2-checkbox .swal2-label { text-transform: none; }
+#belumAdaDiOpname .btn { margin: 0 4px 4px 0; white-space: normal; text-align: left; }
+
+/* Phone: every obat is a small block with the stok fisik box in view, no sideways scrolling */
+@media (max-width: 767.98px) {
+    .aksi-opname .btn { flex: 1 1 auto; }
+    .filter-opname select { flex: 1 1 45%; }
+    #stokOpnameItemsTable, #stokOpnameItemsTable tbody { display: block; }
+    #stokOpnameItemsTable thead { display: none; }
+    #stokOpnameItemsTable tr { display: flex; flex-wrap: wrap; align-items: flex-end; padding: 8px 0; border-bottom: 1px solid rgba(128, 128, 128, .3); }
+    #stokOpnameItemsTable td { display: block; border: 0; padding: 4px 6px; flex: 1 1 28%; text-align: left !important; }
+    #stokOpnameItemsTable td.nama-obat, #stokOpnameItemsTable td.dataTables_empty { flex-basis: 100%; }
+    #stokOpnameItemsTable td.nilai { display: none; }
+    #stokOpnameItemsTable td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; opacity: .7; }
+    #stokOpnameItemsTable .stok-fisik-input { width: 100%; font-size: 16px; }
+    #stokOpnameItemsTable td.aksi { flex: 2 1 60%; }
+}
+</style>
+@endpush
+
 @push('scripts')
 <script>
 $(function () {
-    // Helper to format qty with 2 decimals
+    var CSRF = '{{ csrf_token() }}';
+    var URL_ITEM = '/erm/stokopname-item/';
+    // selesai / batal: everything is read-only
+    var terkunci = {{ $berjalan ? 'false' : 'true' }};
+
+    // Whole numbers without decimals, otherwise up to 2 decimals
     function formatQty(q) {
         var n = parseFloat(q);
         if (isNaN(n)) return q;
-        // If number is whole integer, show without decimals. Otherwise show up to 2 decimals.
-        if (Math.abs(n - Math.round(n)) < 1e-9) {
-            return String(Math.round(n));
-        }
-        return n.toFixed(2);
+        return String(Math.round(n * 100) / 100);
     }
     // +30 / −30 / 0 (selisih direction: + = fisik lebih, − = fisik kurang)
     function formatSigned(q) {
         var n = parseFloat(q) || 0;
         if (Math.abs(n) < 1e-9) return '0';
         return (n > 0 ? '+' : '−') + formatQty(Math.abs(n));
+    }
+    function rp(v) { return 'Rp ' + Math.round(parseFloat(v) || 0).toLocaleString('id-ID'); }
+    function rpSigned(v) {
+        var n = Math.round(parseFloat(v) || 0);
+        return (n > 0 ? '+' : (n < 0 ? '−' : '')) + 'Rp ' + Math.abs(n).toLocaleString('id-ID');
     }
     // Temuan explains part of the selisih: plus (legacy 'kurang') = selisih plus / fisik lebih,
     // minus (legacy 'lebih') = selisih minus / fisik kurang. Its net offsets the item's selisih.
@@ -529,429 +398,695 @@ $(function () {
         return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
-    // Convert string to deterministic HSL color
-    function hashCode(str) {
-        var hash = 0;
-        if (!str) return hash;
-        for (var i = 0; i < str.length; i++) {
-            hash = str.charCodeAt(i) + ((hash << 5) - hash);
-            hash = hash & hash;
-        }
-        return hash;
+    function pesanGagal(xhr, judul) {
+        Swal.fire({ icon: 'error', title: judul, html: window.belovaAjaxError(xhr) });
     }
-    function colorFromString(str, opts) {
-        opts = opts || {};
-        var h = Math.abs(hashCode(String(str))) % 360;
-        var s = opts.saturation || 60;
-        var l = (typeof opts.lightness !== 'undefined') ? opts.lightness : 55;
-        return { css: 'hsl(' + h + ',' + s + '%,' + l + '%)', h:h, s:s, l:l };
-    }
-    function readableTextColorFromLightness(l) {
-        // lightness in percent
-        return l > 60 ? '#212529' : '#ffffff';
-    }
-    // Ensure nama obat column is constrained and text truncates
-    $('#stokOpnameItemsTable').addClass('text-truncate');
+    function kosong(v) { return v === null || v === undefined || v === ''; }
 
-    // Global flag: whether this stok opname is completed
-    var isCompleted = ['selesai', 'batal'].indexOf('{{ $stokOpname->status }}') !== -1;
-
-    // Check button states on page load
-    checkButtonStates();
-    
-    function checkButtonStates() {
-        var hasItems = {{ $items->count() > 0 ? 'true' : 'false' }};
-        // Update button states based on current conditions
-        if (isCompleted) {
-            $('#generateItemsBtn').prop('disabled', true);
-            $('#updateStockBtn').prop('disabled', true);
-        } else if (hasItems) {
-            $('#updateStockBtn').prop('disabled', false);
-        }
+    // ========== HEADER ==========
+    // Added up from the rows in the page, so a saved number shows here at once
+    function tampilkanTotal() {
+        var t = { totalItems: semua.length, belumDihitung: 0, totalStokSistem: 0, totalStokFisik: 0, selisihNilai: 0, sisaNilai: 0, itemsWithSelisih: 0, jumlahNonaktif: 0 };
+        semua.forEach(function (x) {
+            var hpp = x.hpp_obat || 0;
+            t.totalStokSistem += hpp * x.stok_sistem;
+            if (parseInt(x.obat_aktif, 10) === 0) t.jumlahNonaktif++;
+            if (x.stok_fisik === null) { t.belumDihitung++; return; }
+            t.totalStokFisik += hpp * x.stok_fisik;
+            t.selisihNilai += hpp * (x.stok_fisik - x.stok_sistem);
+            t.sisaNilai += hpp * x.selisih;
+            if (Math.abs(x.selisih) > 1e-6) t.itemsWithSelisih++;
+        });
+        var sudah = t.totalItems - t.belumDihitung;
+        $('#progresBar').css('width', (t.totalItems ? sudah / t.totalItems * 100 : 0) + '%');
+        $('#progresText').text(sudah + ' dari ' + t.totalItems + ' obat sudah dihitung');
+        $('#nilaiSistem').text(rp(t.totalStokSistem));
+        $('#nilaiFisik').text(rp(t.totalStokFisik));
+        $('#nilaiSelisih').text(rpSigned(t.selisihNilai));
+        $('#nilaiSisa').text(rpSigned(t.sisaNilai) + ' (' + t.itemsWithSelisih + ' obat)');
+        $('#jumlahNonaktifText').text('(' + t.jumlahNonaktif + ')');
+        $('#nonaktifWrap').toggle(t.jumlahNonaktif > 0);
+        $('#updateStockBtn').prop('disabled', t.totalItems === 0);
+        $('#isiNolStokNolBtn').toggle(t.belumDihitung > 0);
     }
-    function syncTotals() {
-        var btn = $("#syncTotalsBtn");
-        if (btn.length) {
-            btn.prop('disabled', true);
-            btn.html('<i class="fa fa-sync fa-spin"></i> Syncing...');
-        }
-        $.get("{{ route('erm.stokopname.syncTotals', $stokOpname->id) }}", function(res) {
-            var rp = function(v) { return Math.round(parseFloat(v) || 0).toLocaleString('id-ID'); };
-            var rpSigned = function(v) {
-                var n = Math.round(parseFloat(v) || 0);
-                return (n > 0 ? '+' : (n < 0 ? '−' : '')) + 'Rp ' + Math.abs(n).toLocaleString('id-ID');
-            };
-            $('#totalStokSistemText').text(rp(res.totalStokSistem));
-            $('#totalStokFisikText').text(rp(res.totalStokFisik));
-            $('#selisihNilaiText').text(rpSigned(res.selisihNilai));
-            $('#sisaNilaiText').text(rpSigned(res.sisaNilai));
-            if (typeof res.itemsWithSelisih !== 'undefined') $('#itemsWithSelisihText').text(res.itemsWithSelisih);
-            if (typeof res.belumDihitung !== 'undefined') $('#belumDihitungText').text(res.belumDihitung);
-            if (typeof res.totalItems !== 'undefined') $('#totalItemsText').text(res.totalItems);
-        }).always(function() {
-            if (btn.length) {
-                btn.prop('disabled', false);
-                btn.html('<i class="fa fa-sync"></i> Sync Total Nilai Stok');
-            }
+
+    // ========== DATA ==========
+    // Every obat of the opname is already in the page: search, filter, sort and paging happen here, so typing
+    // never waits for the server. muatUlang() fetches it again.
+    var URL_DATA = "{{ route('erm.stokopname.itemsData', $stokOpname->id) }}";
+    var semua = [], belumAda = [], dimuat = 0;
+    var versi = 0, ambilKe = 0; // versi: rows changed by our own saves; ambilKe: the newest fetch
+    var urutNama = new Intl.Collator('id', { numeric: true, sensitivity: 'base' });
+
+    function rapi(teks) { return $.trim(String(teks || '')).replace(/\s+/g, ' ').toLowerCase(); }
+    function pakai(res) {
+        semua = res.items; belumAda = res.belum_ada; dimuat = Date.now(); waktuData = res.waktu;
+        semua.forEach(function (x) { x.cari = rapi(x.nama_obat); });
+        belumAda.forEach(function (o) { o.cari = rapi(o.nama); });
+        temuanCari = { q: null };
+        tampilkanTotal();
+    }
+    // New values of one row, in the data and in the table (d = the row object the table still holds, if any)
+    function ubahBaris(id, nilai, d) {
+        versi++;
+        (d ? [d] : []).concat(semua.filter(function (x) { return String(x.id) === String(id); })).forEach(function (x) { $.extend(x, nilai); });
+        tampilkanTotal();
+        gambarBaris(id);
+    }
+    var SAYA = {{ (int) Auth::id() }}, waktuData = null; // waktuData: server time to ask the next changes from
+    pakai(@json($dataHitung));
+
+    function muatUlang() {
+        var v = versi, ke = ++ambilKe;
+        dimuat = Date.now();
+        $.getJSON(URL_DATA).done(function (res) {
+            if (ke !== ambilKe) return; // a newer fetch is on its way
+            if (v !== versi) { muatUlang(); return; } // something was saved meanwhile: this answer may be older
+            pakai(res);
+            // Never redraw under somebody typing a number: the next search shows the new data
+            if (!$(document.activeElement).is('.stok-fisik-input')) gambarUlang();
         });
     }
-    var table = $('#stokOpnameItemsTable').DataTable({
-        processing: true,
-        serverSide: true,
-        autoWidth: false,
-        responsive: false,
-            ajax: {
-            url: "{{ route('erm.stokopname.itemsData', $stokOpname->id) }}",
-            data: function(d) {
-                d.filter_selisih = $('#filterSelisih').val();
-                d.filter_kategori = $('#filterKategori').val();
-                d.filter_metode = $('#filterMetode').val();
-                d.filter_exp_year = $('#filterExpYear').val();
-                d.filter_stok_fisik = $('#filterStokFisik').val();
-                d.sembunyikan_nonaktif = $('#sembunyikanNonaktif').is(':checked') ? '1' : '0';
+    // Numbers other people filled in, every 10 seconds; only the changed rows are sent
+    var ambilPerubahan = null;
+    function lihatPerubahan() {
+        if (ambilPerubahan || document.hidden || (window.Swal && Swal.isVisible())) return;
+        var v = versi, ke = ambilKe;
+        ambilPerubahan = $.getJSON("{{ route('erm.stokopname.perubahan', $stokOpname->id) }}", { sejak: waktuData }).done(function (res) {
+            if (['draft', 'proses'].indexOf(res.status) === -1) {
+                // Submitted or cancelled by somebody else. Unsaved numbers first get their own error from the server
+                if (Object.keys(antre).length || (window.Swal && Swal.isVisible())) return;
+                Swal.fire({ icon: 'info', title: 'Opname ini sudah ' + (res.status === 'batal' ? 'dibatalkan' : 'di-Submit'), text: 'Halaman dimuat ulang.' })
+                    .then(function () { location.reload(); });
+                return;
             }
+            if (v !== versi || ke !== ambilKe) return; // saved or fetched meanwhile: ask again next time
+            waktuData = res.waktu;
+            var perId = {}, adaBaru = false, berubah = [];
+            semua.forEach(function (x) { perId[x.id] = x; });
+            res.items.forEach(function (n) {
+                var x = perId[n.id];
+                if (x && x.stok_fisik === n.stok_fisik && x.stok_sistem === n.stok_sistem && x.selisih === n.selisih && x.dihitung_at === n.dihitung_at) return;
+                berubah.push(n.id);
+                if (x) { $.extend(x, n); return; }
+                n.cari = rapi(n.nama_obat);
+                semua.push(n);
+                belumAda = belumAda.filter(function (o) { return o.id !== n.obat_id; });
+                adaBaru = true;
+            });
+            if (!berubah.length) return;
+            if (adaBaru) temuanCari = { q: null };
+            tampilkanTotal();
+            // The table may still hold the row objects of before a background fetch
+            var perBaru = {};
+            res.items.forEach(function (n) { perBaru[n.id] = n; });
+            table.rows().every(function () { var n = perBaru[this.data().id]; if (n) $.extend(this.data(), n); });
+            // Never move the table under somebody typing a number
+            if ($(document.activeElement).is('.stok-fisik-input')) berubah.forEach(gambarBaris); else gambarUlang();
+        }).always(function () { ambilPerubahan = null; });
+    }
+
+    function gambarUlang() {
+        table.draw(false);
+        if (table.page.info().page > 0 && !table.rows().count()) table.draw(); // that page no longer exists
+        cekBelumAda();
+    }
+    function semuaKata(teks, q) { return q.split(' ').every(function (k) { return teks.indexOf(k) !== -1; }); }
+
+    // ---------- Salah ketik: only used when no name contains the typed text ----------
+    // The way a name sounds: amoksisilin = amoxicillin, parasetamol = paracetamol, sefiksim = cefixime
+    function bunyi(teks) {
+        return teks.replace(/[^a-z0-9]/g, '').replace(/ph/g, 'f').replace(/([tsr])h/g, '$1').replace(/ch|ck|q/g, 'k')
+            .replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/y/g, 'i').replace(/z/g, 's').replace(/v/g, 'f')
+            .replace(/([a-z])\1+/g, '$1');
+    }
+    // Typing mistakes between a word and the start of a text: a missing, extra, wrong or swapped letter is 1
+    function salahKetik(kata, teks) {
+        var n = Math.min(teks.length, kata.length + 3), lalu2 = null, lalu = [], ini, i, j;
+        for (j = 0; j <= n; j++) lalu[j] = j;
+        for (i = 1; i <= kata.length; i++) {
+            ini = [i];
+            for (j = 1; j <= n; j++) {
+                ini[j] = Math.min(lalu[j] + 1, ini[j - 1] + 1, lalu[j - 1] + (kata[i - 1] === teks[j - 1] ? 0 : 1));
+                if (i > 1 && j > 1 && kata[i - 1] === teks[j - 2] && kata[i - 2] === teks[j - 1]) ini[j] = Math.min(ini[j], lalu2[j - 2] + 1);
+            }
+            lalu2 = lalu; lalu = ini;
+        }
+        return Math.min.apply(null, lalu);
+    }
+    // Mistakes in the whole search against one name, null = not alike. x.bunyi = the name read from each of its words
+    // on, spaces left out, so "salmontoner" and "c01c" are found too.
+    function nilaiMirip(x, kata) {
+        if (!x.bunyi) {
+            var k = x.cari.split(/[^a-z0-9]+/).filter(Boolean);
+            x.bunyi = k.map(function (_, i) { return bunyi(k.slice(i).join('')); });
+        }
+        var total = 0;
+        for (var i = 0; i < kata.length; i++) {
+            var w = kata[i], p = w.length, terbaik = 99;
+            // Short words and numbers (dosis, kode) must be right. Never more than 2: with 3, amoksisilin finds ampicillin
+            var batas = /\d/.test(w) || p < 4 ? 0 : (p < 6 ? 1 : 2);
+            for (var j = 0; j < x.bunyi.length && terbaik > 0; j++) {
+                var s = x.bunyi[j].indexOf(w) === 0 ? 0 : (batas ? salahKetik(w, x.bunyi[j]) : 99);
+                if (s > batas) continue;
+                if (s > 0 && w[0] !== x.bunyi[j][0]) s += 0.5; // the first letter is rarely wrong
+                if (s < terbaik) terbaik = s;
+            }
+            if (terbaik === 99) return null;
+            total += terbaik;
+        }
+        return total;
+    }
+    // What the search finds: names with every typed word, otherwise the names most like it (mirip)
+    var temuanCari = { q: null };
+    function cocok(q) {
+        if (temuanCari.q === q) return temuanCari;
+        var ada = function (x) { return semuaKata(x.cari, q); };
+        var r = { q: q, mirip: false, ada: ada, nilai: function () { return 0; } };
+        if (q.length >= 3 && !semua.some(ada) && !belumAda.some(ada)) {
+            var kata = q.split(' ').map(function (k) { return bunyi(k).replace(/(.{4})e$/, '$1'); }).filter(Boolean), nilai = new Map(), min = 99;
+            semua.concat(belumAda).forEach(function (x) {
+                var n = kata.length ? nilaiMirip(x, kata) : null;
+                if (n !== null) { nilai.set(x, n); min = Math.min(min, n); }
+            });
+            r.mirip = true;
+            r.ragu = min > 1.5; // could well be another obat: Enter does not go to it by itself
+            r.nilai = function (x) { return nilai.get(x); };
+            r.ada = function (x) { return nilai.get(x) <= min + 1; };
+        }
+        return temuanCari = r;
+    }
+
+    // Rows for the table: filters, search, sort
+    function saring(q, urut) {
+        var f = $('#filterTampil').val(), kategori = $('#filterKategori').val(), metode = $('#filterMetode').val();
+        var tahun = parseInt($('#filterExpYear').val(), 10) || 0, nonaktif = $('#tampilNonaktif').is(':checked');
+        var hasil = semua.filter(function (x) {
+            var fisik = x.stok_fisik, belum = fisik === null, sesuai = Math.abs(x.selisih || 0) < 1e-6;
+            if (f === 'kosong' && !belum) return false;
+            if (f === 'belum_ada' && !(belum && Math.abs(x.stok_sistem) > 1e-6)) return false;
+            if (f === 'with' && (belum || sesuai)) return false;
+            if (f === 'without' && (belum || !sesuai)) return false;
+            if (f === 'zero' && (belum || fisik !== 0)) return false;
+            if (f === 'nonzero' && (belum || fisik === 0)) return false;
+            if (kategori && x.kategori !== kategori) return false;
+            if (metode && String(x.metode_bayar_id) !== metode) return false;
+            if (tahun && x.exp_tahun.indexOf(tahun) === -1) return false;
+            // Inactive obat (only here to empty leftover stok) stay hidden, but a search always finds them
+            return q || nonaktif || parseInt(x.obat_aktif, 10) !== 0;
+        });
+        var total = hasil.length;
+        var c = cocok(q);
+        if (q) hasil = hasil.filter(c.ada);
+
+        var kolom = [null, 'stok_sistem', 'stok_fisik', 'selisih', 'exp'][urut.column], arah = urut.dir === 'desc' ? -1 : 1;
+        hasil.sort(function (a, b) {
+            if (kolom) {
+                var x = a[kolom], y = b[kolom];
+                if (x === y) return urutNama.compare(a.cari, b.cari) || a.id - b.id;
+                if (x === null || y === null) return x === null ? 1 : -1; // empty always last
+                return (x < y ? -1 : 1) * arah;
+            }
+            if (c.mirip && c.nilai(a) !== c.nilai(b)) return c.nilai(a) - c.nilai(b);
+            // Names that start with the typed text first
+            var awal = q ? (b.cari.indexOf(q) === 0) - (a.cari.indexOf(q) === 0) : 0;
+            return awal || urutNama.compare(a.cari, b.cari) * arah || a.id - b.id;
+        });
+        return { total: total, baris: hasil };
+    }
+
+    // ========== TABLE ==========
+    // Typed values the server has not accepted yet: item id => {teks, d (row data), mengirim, pesan (why it failed)}.
+    // Kept through searches and reloads so nothing gets lost.
+    var antre = {};
+
+    // "14:05 Rina" (the time first: a long name is cut). On a running opname only for what somebody else counted
+    function namaPengisi(r) { return r.dihitung_nama ? r.dihitung_nama.split(',')[0] : 'pengguna lain'; }
+    function jamPengisi(r) {
+        if (!r.dihitung_at) return '';
+        var p = r.dihitung_at.split(/[- :]/), n = new Date();
+        var hariIni = +p[0] === n.getFullYear() && +p[1] === n.getMonth() + 1 && +p[2] === n.getDate();
+        return (hariIni ? '' : p[2] + '/' + p[1] + ' ') + p[3] + ':' + p[4];
+    }
+    function pengisi(row) {
+        if (kosong(row.stok_fisik) || !row.dihitung_oleh || (!terkunci && row.dihitung_oleh === SAYA)) return '';
+        return '<div class="small text-muted pengisi" title="Diisi oleh ' + esc(row.dihitung_nama || '-') + '">' + jamPengisi(row) + ' ' + esc(namaPengisi(row)) + '</div>';
+    }
+
+    var table = $('#stokOpnameItemsTable').DataTable({
+        serverSide: true, // "server" = saring() above
+        autoWidth: false,
+        pageLength: 25,
+        dom: 'rtip',
+        order: [[0, 'asc']],
+        language: {
+            zeroRecords: 'Tidak ada obat yang cocok.', emptyTable: 'Belum ada obat di opname ini.',
+            info: '_START_–_END_ dari _TOTAL_ obat', infoEmpty: '0 obat', infoFiltered: '(dari _MAX_)',
+            paginate: { previous: 'Sebelumnya', next: 'Berikutnya' }
         },
-        // Default order: Selisih column (index 6) ascending so biggest negative values appear first
-        order: [[6, 'asc']],
+        ajax: function (d, callback) {
+            var hasil = saring(rapi(d.search.value), d.order[0]);
+            callback({ draw: d.draw, recordsTotal: hasil.total, recordsFiltered: hasil.baris.length, data: hasil.baris.slice(d.start, d.start + d.length) });
+        },
         columns: [
-            { data: 'obat_id', name: 'obat_id', className: 'text-center' },
-            { data: 'nama_obat', name: 'nama_obat', className: 'nama-obat-cell', render: function(data, type, row) {
-                    var name = data || '';
-                    var kategori = row.kategori || row.obat_kategori || '';
-                    var jenis = row.jenis || row.obat_jenis || '';
-                    var metode = row.metode_bayar || row.obat_metode_bayar || '';
-                    var badges = '';
-                    // Inactive obat is generated only while it still has stok
-                    if (row.obat_aktif !== undefined && row.obat_aktif !== null && parseInt(row.obat_aktif) === 0) {
-                        badges += '<span class="badge badge-secondary mr-1" title="Obat sudah dinonaktifkan, tapi stoknya masih ada">nonaktif</span>';
-                    }
-                    if (kategori) {
-                        var c = colorFromString(kategori, {saturation:60, lightness:50});
-                        badges += '<span class="badge mr-1 badge-kategori" style="background:' + c.css + '; color:' + readableTextColorFromLightness(c.l) + ';">'+esc(kategori)+'</span>';
-                    }
-                    if (metode) {
-                        var cm = colorFromString(metode, {saturation:70, lightness:55});
-                        badges += '<span class="badge mr-1 badge-metode" style="background:' + cm.css + '; color:' + readableTextColorFromLightness(cm.l) + ';">'+esc(metode)+'</span>';
-                    }
-                    if (jenis) {
-                        var cj = colorFromString(jenis, {saturation:65, lightness:45});
-                        badges += '<span class="badge mr-1 badge-jenis" style="background:' + cj.css + '; color:' + readableTextColorFromLightness(cj.l) + ';">'+esc(jenis)+'</span>';
-                    }
-                    return '<div class="nama-obat-cell"><strong>'+esc(name)+'</strong>' + '<div class="nama-meta" style="margin-top:6px;">'+badges+'</div></div>';
-                } },
-            { data: 'satuan', name: 'satuan', defaultContent: '-', className: 'satuan-cell' },
-            { data: 'stok_sistem', name: 'stok_sistem', className: 'text-right', render: function(data, type, row) { return formatQty(data); } },
-            { data: 'stok_fisik', name: 'stok_fisik', className: 'text-right', render: function(data, type, row) {
-                    var disabledAttr = isCompleted ? 'disabled' : '';
-                    // NULL = belum dihitung: empty yellow input; 0 has to be typed on purpose
-                    var kosong = (data === null || data === undefined || data === '');
-                    var value = kosong ? '' : formatQty(data);
-                    var style = 'width:110px; text-align:right;' + (kosong ? ' background:#fff3cd; border-color:#ffc107;' : '');
-                    return `<input type="number" step="0.01" min="0" class="form-control form-control-sm stok-fisik-input" data-id="${row.id}" value="${value}" placeholder="belum" title="${kosong ? 'Belum dihitung. Ketik 0 bila memang tidak ada.' : ''}" style="${style}" ${disabledAttr}>`;
-                }
-            },
-            // total_temuan is the net offset (−qty for "fisik lebih"); shown as the explained amount in the selisih direction
-            { data: 'total_temuan', name: 'total_temuan', orderable: false, searchable: false, className: 'text-right', render: function(data, type, row) {
-                    var explained = -(parseFloat(data) || 0);
-                    return Math.abs(explained) < 1e-9 ? '<span class="text-muted">-</span>' : formatSigned(explained);
-                } },
+            { data: 'nama_obat', name: 'nama_obat', className: 'nama-obat', render: function (data, type, row) {
+                var meta = [row.satuan, row.kategori, row.metode_bayar, parseInt(row.obat_aktif, 10) === 0 ? 'nonaktif' : '']
+                    .filter(Boolean).map(esc).join(' · ');
+                return '<strong>' + esc(data || '-') + '</strong>' + (row.batch_name ? ' <small>batch ' + esc(row.batch_name) + '</small>' : '')
+                    + '<div class="small text-muted">' + meta + '</div>';
+            } },
+            { data: 'stok_sistem', name: 'stok_sistem', searchable: false, className: 'text-right', render: formatQty },
+            { data: 'stok_fisik', name: 'stok_fisik', searchable: false, className: 'text-right', render: function (data, type, row) {
+                if (terkunci) return kosong(data) ? '-' : formatQty(data) + pengisi(row);
+                var a = antre[row.id], gagal = a && a.pesan;
+                var nilai = a ? a.teks : (kosong(data) ? '' : formatQty(data));
+                // text + inputmode: accepts "2,5", and the arrow keys / mouse wheel never change the number
+                return '<input type="text" inputmode="decimal" autocomplete="off" class="form-control stok-fisik-input'
+                    + (kosong(data) ? ' belum' : '') + (gagal ? ' is-invalid' : '') + '" data-id="' + row.id + '" value="' + esc(nilai)
+                    + '" placeholder="belum" aria-label="Stok fisik ' + esc(row.nama_obat) + '">' + (a ? '' : pengisi(row));
+            } },
             // data = sisa belum terjelaskan (selisih + net temuan); the main number is the raw fisik − sistem
-            { data: 'selisih', name: 'selisih', className: 'text-right', render: function(data, type, row) {
-                    if (row.stok_fisik === null || row.stok_fisik === undefined || row.stok_fisik === '') {
-                        return '<span class="badge badge-warning text-dark">belum dihitung</span>';
-                    }
-                    var raw =(parseFloat(row.stok_fisik) || 0) - (parseFloat(row.stok_sistem) || 0);
-                    var sisa = parseFloat(data) || 0;
-                    var hasTemuan = Math.abs((parseFloat(row.total_temuan) || 0)) > 1e-9;
-                    var icon = Math.abs(sisa) > 1e-9
-                        ? ' <i class="fa fa-exclamation-triangle text-warning blink-warning" title="Ada selisih belum terjelaskan"></i>'
-                        : ' <i class="fa fa-check text-success" title="' + (Math.abs(raw) > 1e-9 ? 'Selisih sudah terjelaskan temuan' : 'Sesuai') + '"></i>';
-                    var html = '<strong>' + formatSigned(raw) + '</strong>' + icon;
-                    if (hasTemuan) {
-                        html += '<div class="small text-muted">sisa ' + formatSigned(sisa) + '</div>';
-                    }
-                    return html;
-                } },
-            { data: 'nearest_exp', name: 'nearest_exp', className: 'text-center', render: function(data, type, row) { return data || '-'; } },
-            { data: null, name: 'nilai_stok', orderable: false, searchable: false, className: 'text-right', render: function(data, type, row) { if (row.stok_fisik === null || row.stok_fisik === undefined || row.stok_fisik === '') return '<span class="text-muted">-</span>'; var hpp = parseFloat(row.hpp_obat) || 0; var stokFisik = parseFloat(row.stok_fisik) || 0; var nilai = hpp * stokFisik; return 'Rp ' + nilai.toLocaleString('id-ID'); } },
-                { data: null, orderable: false, searchable: false, className: 'text-center', render: function(data, type, row) {
-                        var id = row.id || '';
-                        var obatId = row.obat_id || row.obatId || '';
-                        var editBtn = '<button class="btn btn-outline-info btn-edit-obat" title="Edit Obat" data-obat-id="'+obatId+'"><i class="fas fa-pencil-alt"></i></button>';
-                        var batchBtn = '<button class="btn btn-outline-primary btn-batch-list" title="Batch" data-id="'+id+'"><i class="fa fa-th-list"></i></button>';
-                        var temuanBtn = '<button class="btn btn-outline-secondary btn-temuan" title="Temuan" data-id="'+id+'"><i class="fa fa-exclamation-circle"></i></button>';
-                        return '<div class="btn-group btn-group-sm" role="group" aria-label="Aksi">' + editBtn + batchBtn + temuanBtn + '</div>';
-                    } }
-        ]
+            { data: 'selisih', name: 'selisih', searchable: false, className: 'text-right', render: function (data, type, row) {
+                var a = antre[row.id];
+                if (a && a.mengirim && a.teks !== '') return '<span class="text-muted">' + formatSigned(bacaAngka(a.teks) - row.stok_sistem) + '</span>';
+                if (kosong(row.stok_fisik)) return '<span class="text-muted">-</span>';
+                var raw = (parseFloat(row.stok_fisik) || 0) - (parseFloat(row.stok_sistem) || 0);
+                var sisa = parseFloat(data) || 0;
+                var temuan = parseFloat(row.total_temuan) || 0;
+                var warna = Math.abs(sisa) < 1e-9 ? 'text-success' : 'text-danger';
+                return '<strong class="' + warna + '">' + formatSigned(raw) + '</strong>'
+                    + (Math.abs(temuan) > 1e-9 ? '<div class="small text-muted">temuan ' + formatSigned(-temuan) + ', sisa ' + formatSigned(sisa) + '</div>' : '');
+            } },
+            { data: 'exp', name: 'exp', searchable: false, className: 'text-center', render: function (d) { return d ? esc(d.split('-').reverse().join('/')) : '-'; } },
+            { data: null, name: 'nilai_stok', orderable: false, searchable: false, className: 'text-right nilai', render: function (data, type, row) {
+                return kosong(row.stok_fisik) ? '-' : rp((parseFloat(row.hpp_obat) || 0) * (parseFloat(row.stok_fisik) || 0));
+            } },
+            { data: null, name: 'aksi', orderable: false, searchable: false, className: 'text-center text-nowrap aksi', render: function (data, type, row) {
+                // tabindex -1: Tab goes from one stok fisik straight to the next
+                return '<button type="button" tabindex="-1" class="btn btn-sm btn-outline-primary btn-temuan" data-id="' + row.id + '">Temuan</button> '
+                    + '<button type="button" tabindex="-1" class="btn btn-sm btn-outline-primary btn-batch-list" data-id="' + row.id + '">Batch</button> '
+                    + '<button type="button" tabindex="-1" class="btn btn-sm btn-outline-primary btn-edit-obat" data-obat-id="' + row.obat_id + '">Edit</button>';
+            } }
+        ],
+        createdRow: function (tr) {
+            ['', 'Stok sistem', 'Stok fisik', 'Selisih', 'ED'].forEach(function (label, i) {
+                if (label) $('td', tr).eq(i).attr('data-label', label);
+            });
+        }
     });
+    $('#filterTampil, #filterKategori, #filterMetode, #filterExpYear, #tampilNonaktif').on('change', function () { table.draw(); });
 
-    // Reload table when filter changes
-    $('#filterSelisih, #filterKategori, #filterMetode, #filterExpYear, #filterStokFisik, #sembunyikanNonaktif').on('change', function() {
-        table.ajax.reload();
-    });
+    // ========== CARI -> ENTER -> ISI -> ENTER -> CARI ==========
+    var $cari = $('#cariObat');
 
-    // Fill stok fisik 0 on every uncounted item whose stok sistem is 0 (stok does not change)
-    $('#isiNolStokNolBtn').on('click', function(e) {
+    function fokusCari() {
+        // Not while a dialog is open, and not on a phone keyboard the user did not ask for
+        if ($('.modal.show').length || (window.Swal && Swal.isVisible())) return;
+        $cari.trigger('focus');
+        if ($cari.val()) $cari[0].select();
+    }
+    function cariSekarang() {
+        table.search($.trim($cari.val())).draw();
+        cekBelumAda();
+        // Somebody else may be counting too, or the obat was just registered: fetch again in the background
+        var umur = Date.now() - dimuat, kosongHasil = cocok(rapi($cari.val())).mirip || !table.rows().count();
+        if (!terkunci && (umur > 60000 || (kosongHasil && umur > 10000))) muatUlang();
+    }
+    function fokusInput($in) { $in.trigger('focus'); $in[0].select(); }
+
+    $cari.on('input', cariSekarang).on('keydown', function (e) {
+        if (e.key === 'Escape') { $cari.val(''); cariSekarang(); return; }
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown') return;
         e.preventDefault();
+        if (terkunci) return;
+        // Stok fisik of the first result; nothing found = the first "tambahkan" button
+        var $in = $('.stok-fisik-input').first(), $tawaran = $('#belumAdaDiOpname .btn').first();
+        // Only alike: go to the one that is most alike, also when that one still has to be added
+        var c = cocok(rapi($cari.val())), pertama = table.row(0).data();
+        if (c.ragu && e.key === 'Enter') return;
+        var tawaranDulu = c.mirip && $tawaran.length && pertama
+            && c.nilai(belumAda.filter(function (o) { return o.id === $tawaran.data('id'); })[0]) < c.nilai(pertama);
+        if ($in.length && !tawaranDulu) fokusInput($in); else $tawaran.trigger('focus');
+    });
+
+    // Obat that match the search but are not in this opname: offer to add them, also when the gudang never had them
+    function cekBelumAda() {
+        var q = rapi($cari.val());
+        var c = cocok(q), list = q.length < 3 ? [] : belumAda.filter(c.ada);
+        if (c.mirip) list.sort(function (a, b) { return c.nilai(a) - c.nilai(b); });
+        list = list.slice(0, 5);
+        $('#cariMirip').text('Tidak ada nama "' + $.trim($cari.val()) + '". ' + (c.ragu ? 'Yang paling dekat, klik kalau memang ini:' : 'Ini yang mirip:')).toggle(c.mirip && (list.length > 0 || table.rows().count() > 0));
+        $('#belumAdaDiOpname').html(list.length ? '<span class="text-muted">Belum ada di opname ini, tambahkan:</span> ' + list.map(function (o) {
+            return '<button type="button" class="btn btn-sm btn-outline-primary btn-tambah-obat" data-id="' + o.id + '">+ ' + esc(o.nama) + '</button>';
+        }).join('') : '').toggle(list.length > 0);
+    }
+    $('#belumAdaDiOpname').on('click', '.btn-tambah-obat', function () {
+        var $b = $('.btn-tambah-obat').prop('disabled', true), id = $(this).data('id');
+        $.post("{{ route('erm.stokopname.addItem', $stokOpname->id) }}", { obat_id: id, _token: CSRF }).done(function (res) {
+            versi++;
+            temuanCari = { q: null };
+            res.item.cari = rapi(res.item.nama_obat);
+            semua.push(res.item);
+            belumAda = belumAda.filter(function (o) { return o.id !== id; });
+            tampilkanTotal();
+            var input = function () { return $('.stok-fisik-input[data-id="' + res.item.id + '"]'); };
+            cariSekarang();
+            if (!input().length) {
+                // Hidden by a filter, or on another page of the results
+                $('#filterTampil, #filterKategori, #filterMetode, #filterExpYear').val('');
+                $cari.val($.trim(res.item.nama_obat));
+                cariSekarang();
+            }
+            if (input().length) fokusInput(input());
+        }).fail(function (xhr) { $b.prop('disabled', false); pesanGagal(xhr, 'Gagal menambah obat'); });
+    });
+
+    // "12", "2,5" or "10+5" (the same obat on two shelves). Null when it is not a number.
+    function bacaAngka(teks) {
+        var bagian = String(teks).replace(/\s/g, '').split('+'), total = 0;
+        for (var i = 0; i < bagian.length; i++) {
+            if (!/^\d+([.,]\d{1,2})?$/.test(bagian[i])) return null;
+            total += parseFloat(bagian[i].replace(',', '.'));
+        }
+        return Math.round(total * 100) / 100;
+    }
+
+    // Under the search box: the last filled obat, shown right at Enter ("menyimpan...") and ticked once the server has
+    // it. Rows still on their way always stay in the list.
+    var riwayat = [];
+    function catatRiwayat(id, html, menunggu) {
+        var r = riwayat.filter(function (x) { return x.id === id; })[0];
+        if (menunggu || !r) {
+            riwayat = riwayat.filter(function (x) { return x.id !== id; });
+            r = { id: id };
+            riwayat.unshift(r);
+        }
+        r.html = html; r.menunggu = menunggu;
+        riwayat = riwayat.filter(function (x, i) { return i < 3 || x.menunggu; });
+        status('');
+    }
+    function hapusRiwayat(id) { riwayat = riwayat.filter(function (x) { return x.id !== id; }); status(''); }
+    function status(pesan) {
+        $('#terakhirDiisi').html((pesan ? '<div>' + pesan + '</div>' : '') + riwayat.map(function (r) { return '<div>' + r.html + '</div>'; }).join(''));
+    }
+    // Draws the row again when it is on screen and nobody is typing in it
+    function gambarBaris(id) {
+        table.rows(function (i, x) { return String(x.id) === String(id); }).every(function () {
+            if (!$(this.node()).find('.stok-fisik-input').is(':focus')) this.data(this.data());
+        });
+    }
+
+    function tandai(id) {
+        $('.stok-fisik-input[data-id="' + id + '"]').toggleClass('is-invalid', !!(antre[id] && antre[id].pesan));
+        var gagal = Object.keys(antre).filter(function (k) { return antre[k].pesan; });
+        $('#gagalTersimpan').toggle(gagal.length > 0).find('span').html(gagal.length
+            ? '<strong>Belum tersimpan:</strong> ' + gagal.map(function (k) { return esc(antre[k].d.nama_obat) + ' = ' + esc(antre[k].teks || 'kosong'); }).join('; ')
+                + '. ' + antre[gagal[gagal.length - 1]].pesan : '');
+    }
+
+    // Remembers what was typed. False (and a message) when it is not a number.
+    function catat($in) {
+        var d = table.row($in.closest('tr')).data();
+        if (!d) return false; // the row was just redrawn
+        var teks = $.trim($in.val());
+        if (teks !== '' && bacaAngka(teks) === null) {
+            $in.addClass('is-invalid');
+            status('<span class="text-danger">"' + esc(teks) + '" bukan angka yang benar. Contoh: 12 atau 2,5 atau 10+5.</span>');
+            return false;
+        }
+        antre[d.id] = $.extend(antre[d.id] || {}, { teks: teks, d: d });
+        return true;
+    }
+
+    // Questions about saved numbers arrive while the user is typing the next obat: one at a time, and without a
+    // focused button, so an Enter meant for the search box never answers one
+    var giliran = Promise.resolve();
+    function tanya(opsi) {
+        giliran = giliran.then(function () {
+            return Swal.fire($.extend({ focusConfirm: false }, opsi, { onOpen: function (p) { if (opsi.onOpen) opsi.onOpen(p); p.focus(); } }));
+        });
+        return giliran;
+    }
+    // Somebody else already counted this obat: 'tambah' | 'ganti' | null (leave it)
+    function tanyaTabrakan(d, nilai, j) {
+        var lama = formatQty(j.sudah_diisi), p = j.pengisi || {}, jawab = null, tombol = '';
+        if (nilai !== '') {
+            if (j.bisa_tambah) {
+                tombol += '<button type="button" class="btn btn-primary btn-block mb-2" data-jawab="tambah">Tambahkan: ' + lama + ' + ' + formatQty(nilai) + ' = <strong>'
+                    + formatQty(j.sudah_diisi + nilai) + '</strong></button>';
+            }
+            if (nilai !== j.sudah_diisi) tombol += '<button type="button" class="btn btn-outline-primary btn-block mb-2" data-jawab="ganti">Ganti jadi ' + formatQty(nilai) + '</button>';
+        } else {
+            tombol += '<button type="button" class="btn btn-outline-primary btn-block mb-2" data-jawab="ganti">Kosongkan</button>';
+        }
+        tombol += '<button type="button" class="btn btn-secondary btn-block" data-jawab="">Biarkan ' + lama + '</button>';
+        return tanya({
+            icon: 'warning', title: esc(d.nama_obat), showConfirmButton: false, onAfterClose: fokusCari,
+            html: '<div class="tanya-tabrakan"><p>Sudah diisi <strong>' + lama + ' ' + esc(d.satuan || '') + '</strong> oleh <strong>' + esc(namaPengisi(p)) + '</strong>' + (p.dihitung_at ? ' jam ' + jamPengisi(p) : '') + '. '
+                + (nilai === '' ? '' : 'Anda mengisi <strong>' + formatQty(nilai) + '</strong>.') + '</p>'
+                + (j.bisa_tambah ? '<p>Tambahkan kalau obatnya ada di dua tempat dan masing-masing menghitung sebagian.</p>'
+                    : (nilai === '' ? '' : '<p>Ada transaksi sejak hitungan pertama, jadi tidak bisa dijumlahkan. Kalau obatnya ada di dua tempat, hitung ulang semuanya lalu isi totalnya.</p>'))
+                + '<div class="tombol-tabrakan">' + tombol + '</div></div>',
+            onOpen: function (el) { $(el).on('click', '[data-jawab]', function () { jawab = $(this).data('jawab') || null; Swal.close(); }); }
+        }).then(function () { return jawab; });
+    }
+
+    // Sends one remembered stok fisik in the background; the user is already typing the next obat.
+    // ekstra = answers to the server's questions.
+    function kirim(id, ekstra) {
+        var a = antre[id];
+        if (!a) return;
+        var d = a.d, teks = a.teks, nilai = teks === '' ? '' : bacaAngka(teks);
+        catatRiwayat(d.id, '<span class="text-muted"><i class="fa fa-spinner fa-spin"></i> ' + esc(d.nama_obat) + ': <strong>'
+            + (nilai === '' ? 'dikosongkan' : formatQty(nilai) + ' ' + esc(d.satuan || '')) + '</strong>, menyimpan...</span>', true);
+        if (a.mengirim) return; // sent when the running save is done
+        a.mengirim = true;
+        a.pesan = null;
+        tandai(id);
+        $.post(URL_ITEM + id + '/update-stok-fisik', $.extend({
+            _token: CSRF, stok_fisik: nilai, sebelumnya: kosong(d.stok_fisik) ? '' : d.stok_fisik
+        }, ekstra)).done(function (res) {
+            a.mengirim = false;
+            // d is not the row in `semua` any more when the data was fetched again meanwhile
+            ubahBaris(d.id, { stok_fisik: res.stok_fisik, stok_sistem: res.stok_sistem, selisih: res.selisih,
+                dihitung_oleh: res.dihitung_oleh, dihitung_nama: res.dihitung_nama, dihitung_at: res.dihitung_at }, d);
+            if (a.teks !== teks) { kirim(id); return; } // typed again while this was on its way
+            delete antre[id];
+            gambarBaris(id);
+            tandai(id);
+            catatRiwayat(d.id, res.stok_fisik === null
+                ? '<span class="text-muted">' + esc(d.nama_obat) + ' kembali ke belum dihitung.</span>'
+                : '<span class="text-success"><i class="fa fa-check"></i> ' + esc(d.nama_obat) + ': <strong>' + formatQty(res.stok_fisik) + '</strong> '
+                    + esc(d.satuan || '') + ', selisih ' + formatSigned(res.stok_fisik - res.stok_sistem) + '</span>', false);
+        }).fail(function (xhr) {
+            var j = xhr.responseJSON || {};
+            var ulang = function (jawaban) { a.mengirim = false; kirim(id, $.extend({}, ekstra, jawaban)); fokusCari(); };
+            var batal = function () { delete antre[id]; hapusRiwayat(d.id); tandai(id); gambarUlang(); muatUlang(); };
+
+            // Typed again meanwhile: the question would be about the old number
+            var basi = function () { if (a.teks === teks) return false; a.mengirim = false; kirim(id); return true; };
+            if (xhr.status === 409 && basi()) return;
+
+            // "mengirim" stays on while a question is open, so leaving the box does not send it a second time
+            if (xhr.status === 409 && j.sudah_diisi !== undefined) {
+                tanyaTabrakan(d, nilai, j).then(function (jawab) {
+                    if (basi()) return;
+                    // sebelumnya = the number shown in the question: changed again meanwhile = asked again
+                    var j2 = { sebelumnya: j.sudah_diisi, tambah: 0, timpa: 0 };
+                    if (jawab === 'tambah') ulang($.extend(j2, { tambah: 1 }));
+                    else if (jawab === 'ganti') ulang($.extend(j2, { timpa: 1, cara: 'hitung_ulang' }));
+                    else batal();
+                });
+                return;
+            }
+            if (xhr.status === 409 && j.perlu_pilihan) {
+                tanya({ icon: 'question', title: esc(d.nama_obat), text: j.message + ' Angka ' + formatQty(nilai) + ' ini hasil apa?',
+                    showCancelButton: true, confirmButtonText: 'Baru dihitung ulang', cancelButtonText: 'Perbaikan salah ketik', cancelButtonColor: '#6c757d', onAfterClose: fokusCari })
+                    .then(function (r) {
+                        if (basi()) return;
+                        if (r.value) ulang({ cara: 'hitung_ulang' });
+                        else if (r.dismiss === 'cancel') ulang({ cara: 'koreksi' });
+                        else batal();
+                    });
+                return;
+            }
+            a.mengirim = false;
+            a.pesan = window.belovaAjaxError(xhr);
+            hapusRiwayat(d.id); // the red box says it now
+            gambarBaris(id);
+            tandai(id);
+        });
+    }
+    $('#gagalTersimpan').on('click', 'button', function () { Object.keys(antre).forEach(function (id) { kirim(id); }); fokusCari(); });
+
+    $('#stokOpnameItemsTable').on('input', '.stok-fisik-input', function () {
+        $(this).removeClass('is-invalid').data('diketik', true);
+    }).on('keydown', '.stok-fisik-input', function (e) {
+        var $in = $(this), $semua = $('.stok-fisik-input'), i = $semua.index(this), d = table.row($in.closest('tr')).data();
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            // Empty and never counted: nothing to save
+            // Somebody else's number looked at but not changed: nothing to save either
+            var cumaLihat = !$in.data('diketik') && !antre[d.id] && !kosong(d.stok_fisik) && d.dihitung_oleh && d.dihitung_oleh !== SAYA;
+            if (!cumaLihat && !($.trim($in.val()) === '' && kosong(d.stok_fisik) && !antre[d.id])) {
+                if (!catat($in)) return;
+                $in.data('diketik', false);
+                kirim(d.id);
+            }
+            // Came from a search: back to it. Working down the list: next row
+            var $berikut = $semua.eq(i + 1);
+            if ($.trim($cari.val()) !== '' || !$berikut.length) fokusCari();
+            else { $berikut.trigger('focus'); $berikut[0].select(); }
+            gambarBaris(d.id); // the selisih of what was typed, before the server answers
+        } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            var $ke = e.key === 'ArrowDown' ? $semua.eq(i + 1) : (i > 0 ? $semua.eq(i - 1) : $());
+            if ($ke.length) { $ke.trigger('focus'); $ke[0].select(); } else if (e.key === 'ArrowUp') fokusCari();
+        } else if (e.key === 'Escape') {
+            if (!antre[d.id]) $in.val(kosong(d.stok_fisik) ? '' : formatQty(d.stok_fisik));
+            $in.removeClass('is-invalid').data('diketik', false);
+            fokusCari();
+        }
+    }).on('focusout', '.stok-fisik-input', function () {
+        // Left the box with Tab or a tap elsewhere (Enter already sent it)
+        var $in = $(this);
+        if (!$in.data('diketik')) return;
+        if (catat($in)) { $in.data('diketik', false); kirim($in.data('id')); }
+    });
+
+    window.addEventListener('beforeunload', function (e) {
+        if (Object.keys(antre).length) { e.preventDefault(); e.returnValue = ''; }
+    });
+    // Ready to type on load and after closing a dialog (not on touch screens: the keyboard would pop up)
+    var layarSentuh = window.matchMedia('(pointer: coarse)').matches;
+    if (!terkunci) setInterval(lihatPerubahan, 10000);
+    if (!terkunci && !layarSentuh) {
+        fokusCari();
+        $(document).on('hidden.bs.modal', function () { setTimeout(fokusCari, 0); });
+    }
+
+
+    // ========== ISI 0 ==========
+    $('#isiNolStokNolBtn').on('click', function () {
         // Preview first: list the obat that would be filled, then confirm
         $.get("{{ route('erm.stokopname.isiNolStokSistemNolPreview', $stokOpname->id) }}")
-        .fail(function(xhr) {
-            Swal.fire({type: 'error', icon: 'error', title: 'Gagal', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memuat daftar obat.'});
-        })
-        .done(function(prev) {
-        var jumlah = prev.jumlah || 0;
-        if (jumlah === 0) {
-            Swal.fire({type: 'info', icon: 'info', title: 'Tidak ada yang perlu diisi', text: 'Tidak ada obat dengan stok sistem 0 yang stok fisiknya masih kosong.'});
-            return;
-        }
-        var rows = (prev.data || []).map(function(n, i) {
-            return '<tr><td class="text-right text-muted">' + (i + 1) + '</td><td>' + esc(n.nama)
-                + (n.nonaktif ? ' <span class="badge badge-secondary">nonaktif</span>' : '') + '</td>'
-                + '<td class="text-right">0' + (n.satuan ? ' <small class="text-muted">' + esc(n.satuan) + '</small>' : '') + '</td>'
-                + '<td class="text-right"><strong>0</strong></td></tr>';
-        }).join('');
-        Swal.fire({
-            type: 'question',
-            icon: 'question',
-            width: 700,
-            title: 'Isi stok fisik 0 untuk ' + jumlah + ' obat?',
-            html: '<div class="text-left" style="font-size:13px;">'
-                + 'Obat berikut <strong>stok sistemnya 0</strong> dan stok fisiknya masih kosong. Stoknya tidak berubah. '
-                + 'Jika ada yang ternyata fisiknya ada, ubah angkanya setelah ini.'
-                + '<div style="max-height:300px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-0" style="background:#fff;">'
-                + '<thead><tr><th class="text-right">#</th><th>Obat</th><th class="text-right">Stok Sistem</th><th class="text-right">Stok Fisik</th></tr></thead>'
-                + '<tbody>' + rows + '</tbody></table></div></div>',
-            showCancelButton: true,
-            confirmButtonText: 'Ya, isi 0 (' + jumlah + ' obat)',
-            cancelButtonText: 'Batal'
-        }).then(function(r) {
+        .fail(function (xhr) { pesanGagal(xhr, 'Gagal memuat daftar obat'); })
+        .done(function (prev) {
+            var jumlah = prev.jumlah || 0;
+            if (jumlah === 0) {
+                Swal.fire({ icon: 'info', title: 'Tidak ada yang perlu diisi', text: 'Semua obat dengan stok sistem 0 sudah dihitung.' });
+                return;
+            }
+            var rows = (prev.data || []).map(function (n, i) {
+                return '<tr><td class="text-right">' + (i + 1) + '</td><td>' + esc(n.nama) + (n.nonaktif ? ' (nonaktif)' : '') + '</td><td>' + esc(n.satuan || '') + '</td></tr>';
+            }).join('');
+            Swal.fire({
+                icon: 'question',
+                width: 600,
+                title: 'Isi stok fisik 0 untuk ' + jumlah + ' obat?',
+                html: '<div class="text-left" style="font-size:13px;">Stok sistem obat ini 0 dan belum dihitung. Kalau ada yang ternyata ada di rak, ubah angkanya setelah ini.'
+                    + '<div style="max-height:300px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-0"><tbody>' + rows + '</tbody></table></div></div>',
+                showCancelButton: true,
+                confirmButtonText: 'Isi 0',
+                cancelButtonText: 'Batal'
+            }).then(function (r) {
+                if (!r.value) return;
+                $.post("{{ route('erm.stokopname.isiNolStokSistemNol', $stokOpname->id) }}", { _token: CSRF, jumlah: jumlah })
+                    .done(function (res) {
+                        Swal.fire({ icon: 'success', title: 'Selesai', text: res.message, timer: 1800, showConfirmButton: false, onAfterClose: fokusCari });
+                        muatUlang();
+                    })
+                    .fail(function (xhr) { pesanGagal(xhr, 'Gagal mengisi 0'); });
+            });
+        });
+    });
+
+    // ========== TEMUAN ==========
+    var PROSES_NOTE = 'Proses hanya jika transaksi penyebabnya (faktur, penjualan, pemakaian) akan diinput belakangan, supaya tidak terhitung dua kali. '
+        + 'Kalau temuan hanya penjelasan, misalnya salah hitung periode lalu, jangan diproses.';
+
+    $('#stokOpnameItemsTable').on('click', '.btn-temuan', function () { muatTemuan($(this).data('id'), true); });
+
+    // Loads the modal; also after adding / deleting / processing so qty + jenis follow the remaining selisih
+    function muatTemuan(itemId, buka) {
+        $.get(URL_ITEM + itemId + '/temuan-history').fail(function (xhr) { pesanGagal(xhr, 'Gagal memuat temuan'); }).done(function (res) {
+            var it = res.item;
+            ubahBaris(itemId, { stok_fisik: it.stok_fisik, stok_sistem: it.stok_sistem, selisih: it.sisa,
+                total_temuan: it.stok_fisik === null ? 0 : it.sisa - (it.stok_fisik - it.stok_sistem) });
+            $('#temuan_item_id').val(itemId);
+            $('#temuanHistoryModalLabel').text('Temuan: ' + it.obat_nama);
+            var dihitung = it.stok_fisik !== null;
+            $('#temuanInfo').html((it.batch ? 'Batch ' + esc(it.batch) + '. ' : '') + (dihitung
+                ? 'Sistem <strong>' + formatQty(it.stok_sistem) + '</strong>, fisik <strong>' + formatQty(it.stok_fisik) + '</strong> ' + esc(it.satuan || '')
+                    + ', selisih <strong>' + formatSigned(it.stok_fisik - it.stok_sistem) + '</strong>. '
+                    + (Math.abs(it.sisa) > 1e-9 ? 'Belum terjelaskan <strong class="text-danger">' + formatSigned(it.sisa) + '</strong>.'
+                        : '<span class="text-success">Tidak ada selisih yang belum terjelaskan.</span>')
+                : 'Stok fisik obat ini belum diisi. Isi dulu, baru catat temuan.'));
+            $('#temuanAddForm').toggle(dihitung && it.bisa_ubah);
+            $('#temuan_qty').val(Math.abs(it.sisa || 0) > 1e-9 ? formatQty(Math.abs(it.sisa)) : '');
+            $('#temuan_jenis').val((it.sisa || 0) < 0 ? 'minus' : 'plus');
+            $('#temuan_keterangan').val('');
+
+            $('#temuanRecordsTable tbody').html((res.temuan_records || []).map(function (r) {
+                var aksi = parseInt(r.process_status, 10) === 1 ? '<span class="text-success">Diproses</span>'
+                    : (it.bisa_proses ? '<button type="button" class="btn btn-sm btn-success proses-temuan-btn" data-id="' + r.id + '" data-jenis="' + esc(r.jenis) + '" data-qty="' + esc(formatQty(r.qty)) + '">Proses</button> ' : '')
+                        + (it.bisa_ubah ? '<button type="button" class="btn btn-sm btn-outline-danger hapus-temuan-btn" data-id="' + r.id + '">Hapus</button>' : '');
+                return '<tr><td>' + esc(r.tanggal) + '</td><td class="text-right">' + formatQty(r.qty) + '</td><td>' + temuanJenisLabel(r.jenis) + '</td><td>'
+                    + esc(r.keterangan || '-') + '</td><td>' + esc(r.created_by_name || '-') + '</td><td class="text-nowrap">' + aksi + '</td></tr>';
+            }).join('') || '<tr><td colspan="6" class="text-center text-muted">Belum ada temuan.</td></tr>');
+
+            // Stock changes made by processed temuan
+            $('#temuanKartuStok').html((res.history || []).length ? '<h6 class="mt-3">Perubahan stok dari temuan</h6><ul class="mb-0 pl-3">' + res.history.map(function (h) {
+                return '<li>' + esc(h.tanggal) + ': ' + (h.tipe === 'keluar' ? '−' : '+') + formatQty(h.qty) + ', stok menjadi ' + formatQty(h.stok_setelah) + '</li>';
+            }).join('') + '</ul>' : '');
+
+            if (buka) {
+                $('#temuanHistoryModal').one('shown.bs.modal', function () { $('#temuan_keterangan').trigger('focus'); }).modal('show');
+            }
+        });
+    }
+    function temuanBerubah() {
+        muatTemuan($('#temuan_item_id').val()); // also brings the row in the table up to date
+    }
+
+    $('#temuanAddForm').on('submit', function (e) { e.preventDefault(); kirimTemuan(0); });
+    // konfirmasi=1 after the user accepted the "temuan melebihi selisih" warning (server answers 409 first)
+    function kirimTemuan(konfirmasi) {
+        var btn = $('#temuanAddBtn').prop('disabled', true);
+        $.post(URL_ITEM + $('#temuan_item_id').val() + '/add-temuan-record', {
+            _token: CSRF, qty: $('#temuan_qty').val(), jenis: $('#temuan_jenis').val(), keterangan: $('#temuan_keterangan').val(), konfirmasi: konfirmasi
+        }).done(temuanBerubah).fail(function (xhr) {
+            if (xhr.status === 409 && xhr.responseJSON && xhr.responseJSON.needs_confirm) {
+                Swal.fire({
+                    icon: 'warning', title: 'Temuan melebihi selisih', text: xhr.responseJSON.message,
+                    showCancelButton: true, confirmButtonText: 'Tetap simpan', cancelButtonText: 'Periksa lagi', confirmButtonColor: '#d33'
+                }).then(function (r) { if (r.value) kirimTemuan(1); });
+                return;
+            }
+            pesanGagal(xhr, 'Gagal menyimpan temuan');
+        }).always(function () { btn.prop('disabled', false); });
+    }
+
+    $('#temuanRecordsTable').on('click', '.hapus-temuan-btn', function () {
+        var id = $(this).data('id');
+        Swal.fire({ icon: 'warning', title: 'Hapus temuan?', showCancelButton: true, confirmButtonText: 'Hapus', cancelButtonText: 'Batal', confirmButtonColor: '#d33' }).then(function (r) {
             if (!r.value) return;
-            $.post("{{ route('erm.stokopname.isiNolStokSistemNol', $stokOpname->id) }}", {_token: '{{ csrf_token() }}', jumlah: jumlah})
-                .done(function(res) {
-                    Swal.fire({type: 'success', icon: 'success', title: 'Selesai', text: res.message, timer: 1800, showConfirmButton: false});
-                    table.ajax.reload(null, false);
-                    syncTotals();
-                })
-                .fail(function(xhr) {
-                    Swal.fire({type: 'error', icon: 'error', title: 'Gagal', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal mengisi 0.'});
-                });
+            $.post('/erm/stokopname-temuan/' + id + '/delete', { _token: CSRF }).done(temuanBerubah)
+                .fail(function (xhr) { pesanGagal(xhr, 'Gagal menghapus temuan'); });
         });
+    }).on('click', '.proses-temuan-btn', function () {
+        var id = $(this).data('id'), tambah = ['minus', 'lebih'].indexOf($(this).data('jenis')) !== -1;
+        Swal.fire({
+            icon: 'warning', title: (tambah ? 'Tambah' : 'Kurangi') + ' stok ' + $(this).data('qty') + '?', text: PROSES_NOTE,
+            showCancelButton: true, confirmButtonText: 'Ya, proses', cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.value) return;
+            $.post('/erm/stokopname-temuan/' + id + '/process', { _token: CSRF }).done(temuanBerubah)
+                .fail(function (xhr) { pesanGagal(xhr, 'Gagal memproses temuan'); });
         });
     });
 
-    // Update summary counts (total items & items with selisih)
-    function updateCounts() {
-        try {
-            var info = table.page.info();
-            if (info && typeof info.recordsTotal !== 'undefined') {
-                $('#totalItemsText').text(info.recordsTotal);
-            }
-            // Whole-opname count from the server (rows on screen are only one page)
-            var ajaxJson = table.ajax.json && table.ajax.json();
-            if (ajaxJson && typeof ajaxJson.items_with_selisih !== 'undefined') {
-                $('#itemsWithSelisihText').text(ajaxJson.items_with_selisih);
-            }
-            if (ajaxJson && typeof ajaxJson.belum_dihitung !== 'undefined') {
-                $('#belumDihitungText').text(ajaxJson.belum_dihitung);
-            }
-            if (ajaxJson && typeof ajaxJson.jumlah_nonaktif !== 'undefined') {
-                $('#jumlahNonaktifText').text('(' + ajaxJson.jumlah_nonaktif + ')');
-            }
-        } catch (e) {
-            console.error('updateCounts error', e);
-        }
-    }
-
-    // Hook counts update on table draw/xhr
-    table.on('xhr.dt draw', function() { updateCounts(); });
-
-        // Inline update stok fisik
-        $('#stokOpnameItemsTable').on('change', '.stok-fisik-input', function() {
-            var itemId = $(this).data('id');
-            var stokFisik = $(this).val();
-            var input = $(this);
-            input.prop('disabled', true);
-            $.ajax({
-                url: '/erm/stokopname-item/' + itemId + '/update-stok-fisik',
-                method: 'POST',
-                data: {
-                    stok_fisik: stokFisik,
-                    _token: '{{ csrf_token() }}'
-                },
-                    success: function(res) {
-                        // Update the row data; re-rendering the row refreshes Selisih and Nilai Stok cells
-                        var rowIdx = table.row(input.closest('tr')).index();
-                        var rowData = table.row(rowIdx).data();
-                        // null = cleared back to "belum dihitung"
-                        rowData.stok_fisik = res.stok_fisik === null ? null : parseFloat(res.stok_fisik);
-                        rowData.selisih = res.selisih === null ? null : parseFloat(res.selisih);
-                        table.row(rowIdx).data(rowData);
-                        var newInput = $(table.cell(rowIdx, 4).node()).find('.stok-fisik-input');
-                        newInput.addClass('is-valid');
-                        setTimeout(() => newInput.removeClass('is-valid'), 1000);
-
-                        // Header totals cover the whole opname (incl. temuan): ask the server, not the current page
-                        syncTotals();
-                    },
-                error: function(xhr) {
-                    input.addClass('is-invalid');
-                    if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.message) {
-                        Swal.fire({ icon: 'error', title: 'Tidak bisa diubah', text: xhr.responseJSON.message });
-                    }
-                },
-                complete: function() {
-                    input.prop('disabled', false);
-                }
-            });
-        });
-    
-    // Inline temuan inputs removed: temuan are managed via modal only
-    
-    // Function to load and show temuan modal for itemId
-    function showTemuanModal(itemId) {
-        if (!itemId) return;
-        // Reset modal content to loading state
-        $('#temuanHistoryContent').html('<div class="text-center"><i class="fa fa-spinner fa-spin"></i> Loading...</div>');
-        $('#temuan_item_id').val(itemId);
-        $('#temuan_qty').val('');
-        $('#temuan_keterangan').val('');
-        $('#temuanRecordsTable tbody').empty();
-
-        // Fetch temuan history + record-only temuan
-        $.get('/erm/stokopname-item/' + itemId + '/temuan-history')
-            .done(function(res) {
-                if (res.success) {
-                    var content = `
-                        <div class="mb-3">
-                            <h6><strong>Item Information</strong></h6>
-                            <p><strong>Obat:</strong> ${esc(res.item.obat_nama)}<br>
-                            <strong>Batch:</strong> ${esc(res.item.batch || '-')}<br>
-                            <strong>Gudang:</strong> ${esc(res.item.gudang)}</p>
-                        </div>
-                        <hr>
-                    `;
-
-                    $('#temuanHistoryContent').html(content);
-
-                    // Populate kartu stok-based history (if any) in the modal (append under header)
-                    if (res.history && res.history.length > 0) {
-                        var h = '<h6><strong>History (kartu stok)</strong></h6>' +
-                            '<div class="table-responsive"><table class="table table-sm table-bordered"><thead class="bg-light"><tr><th>Tanggal & Waktu</th><th>Qty Temuan</th><th>Catatan</th><th>Stok Setelah</th></tr></thead><tbody>';
-                        res.history.forEach(function(record) {
-                            h += `<tr><td>${esc(record.tanggal)}</td><td class="text-center">${formatQty(record.qty)}</td><td>${esc(record.keterangan || '-')}</td><td class="text-center">${esc(record.stok_setelah)}</td></tr>`;
-                        });
-                        h += '</tbody></table></div>';
-                        $('#temuanHistoryContent').append(h);
-                    }
-
-                    // Populate simple temuan records into the temuanRecordsTable
-                    if (res.temuan_records && res.temuan_records.length > 0) {
-                        res.temuan_records.forEach(function(r) {
-                            var jenisLabel = temuanJenisLabel(r.jenis);
-                            var actionBtn = '';
-                            if (r.process_status && parseInt(r.process_status) === 1) {
-                                actionBtn = `<button class="btn btn-sm btn-secondary" disabled>Diproses</button>`;
-                            } else {
-                                actionBtn = `<button class="btn btn-sm btn-danger delete-temuan-btn" data-id="${r.id}">Hapus</button>`;
-                            }
-                            var tr = `<tr data-id="${r.id}"><td>${esc(r.tanggal)}</td><td class="text-center">${formatQty(r.qty)}</td><td class="text-center">${jenisLabel}</td><td>${esc(r.keterangan || '-')}</td><td>${esc(r.created_by_name || '-')}</td><td class="text-center">${actionBtn}</td></tr>`;
-                            $('#temuanRecordsTable tbody').append(tr);
-                            var row = $('#temuanRecordsTable').find(`tr[data-id="${r.id}"]`);
-                            row.find('.delete-temuan-btn').on('click', deleteTemuanHandler);
-                        });
-                    } else {
-                        $('#temuanRecordsTable tbody').html('<tr><td colspan="6" class="text-center">Belum ada temuan tercatat.</td></tr>');
-                    }
-
-                    // show modal (ensure it's visible)
-                    $('#temuanHistoryModal').modal('show');
-
-                } else {
-                    $('#temuanHistoryContent').html(`
-                        <div class="alert alert-danger">
-                            <i class="fa fa-exclamation-triangle"></i> ${res.message || 'Gagal memuat data history temuan'}
-                        </div>
-                    `);
-                    $('#temuanRecordsTable tbody').html('<tr><td colspan="6" class="text-center">Gagal memuat data.</td></tr>');
-                }
-            })
-            .fail(function() {
-                $('#temuanHistoryContent').html(`
-                    <div class="alert alert-danger">
-                        <i class="fa fa-exclamation-triangle"></i> Gagal memuat data history temuan
-                    </div>
-                `);
-                $('#temuanRecordsTable tbody').html('<tr><td colspan="6" class="text-center">Gagal memuat data.</td></tr>');
-            });
-    }
-
-    // bind click handlers: existing button (if any) and new total link
-    $('#stokOpnameItemsTable').on('click', '.lihat-temuan-btn', function() {
-        var itemId = $(this).data('id');
-        showTemuanModal(itemId);
-    });
-    
-    // Add Item modal open - load options via AJAX
-    $('#addItemBtn').on('click', function() {
-        var sel = $('#add_obat_id');
-        sel.prop('disabled', true);
-        sel.html('<option value="">Memuat...</option>');
-        $.get("{{ route('erm.stokopname.availableObats', $stokOpname->id) }}")
-            .done(function(res) {
-                if (res.success && res.data && res.data.length > 0) {
-                    var opts = '<option value="">-- Pilih Obat --</option>';
-                    res.data.forEach(function(o) {
-                        opts += '<option value="' + esc(o.id) + '">' + esc(o.nama || o.name) + '</option>';
-                    });
-                    sel.html(opts);
-                    sel.prop('disabled', false);
-                    $('#addItemModal').modal('show');
-                } else {
-                    sel.html('<option value="">-- Tidak ada obat tersedia --</option>');
-                    sel.prop('disabled', true);
-                    Swal.fire({ icon: 'info', title: 'Tidak ada item', text: 'Tidak ada obat tersisa di gudang ini yang belum dimasukkan ke stok opname.' });
-                }
-            }).fail(function() {
-                sel.html('<option value="">-- Gagal memuat --</option>');
-                sel.prop('disabled', true);
-                Swal.fire({ icon: 'error', title: 'Error', text: 'Gagal memuat daftar obat. Coba lagi.' });
-            });
-    });
-
-    // Submit add item form
-    $('#addItemForm').on('submit', function(e) {
-        e.preventDefault();
-        var obatId = $('#add_obat_id').val();
-        if (!obatId) {
-            alert('Pilih obat terlebih dahulu');
-            return;
-        }
-        var btn = $('#saveAddItemBtn');
-        btn.prop('disabled', true).text('Menambahkan...');
-        $.post("{{ route('erm.stokopname.addItem', $stokOpname->id) }}", { obat_id: obatId, _token: '{{ csrf_token() }}' })
-            .done(function(res) {
-                if (res.success) {
-                    $('#addItemModal').modal('hide');
-                    // reload datatable and sync totals
-                    try { table.ajax.reload(null, false); } catch (e) { location.reload(); }
-                    if (typeof syncTotals === 'function') syncTotals();
-                    // update buttons
-                    checkButtonStates();
-                    Swal.fire({ icon: 'success', title: 'Berhasil', text: res.message || 'Item ditambahkan' });
-                } else {
-                    Swal.fire({ icon: 'error', title: 'Gagal', text: res.message || 'Gagal menambahkan item' });
-                }
-            }).fail(function(xhr) {
-                var msg = 'Gagal menambahkan item';
-                if (xhr && xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-                Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
-            }).always(function() {
-                btn.prop('disabled', false).text('Tambah Item');
-            });
-    });
-    // legacy links removed — use Aksi buttons instead
-
-    // New action buttons handlers
+    // ========== BATCH ==========
     $('#stokOpnameItemsTable').on('click', '.btn-batch-list', function(e) {
         e.preventDefault();
         var itemId = $(this).data('id');
@@ -999,8 +1134,8 @@ $(function () {
         // Replace cell with input + save/cancel
         var inputHtml = '<div class="d-flex justify-content-center align-items-center">' +
             '<input type="date" class="form-control form-control-sm exp-input" value="'+(currentRaw)+'" style="width:140px;">' +
-            '<button class="btn btn-sm btn-primary ml-2 save-exp-btn" data-id="'+id+'">Save</button>' +
-            '<button class="btn btn-sm btn-secondary ml-1 cancel-exp-btn">Cancel</button>' +
+            '<button class="btn btn-sm btn-primary ml-2 save-exp-btn" data-id="'+id+'">Simpan</button>' +
+            '<button class="btn btn-sm btn-secondary ml-1 cancel-exp-btn">Batal</button>' +
             '</div>';
         tr.find('.exp-cell').data('orig', tr.find('.exp-cell').html()).html(inputHtml);
     });
@@ -1020,7 +1155,7 @@ $(function () {
         var tr = btn.closest('tr');
         var input = tr.find('.exp-input');
         var val = input.val();
-        btn.prop('disabled', true).text('Saving...');
+        btn.prop('disabled', true).text('Menyimpan...');
 
         $.post("{{ route('erm.stok-gudang.update-batch-exp') }}", {
             id: id,
@@ -1033,153 +1168,19 @@ $(function () {
                 var editBtn = '<button class="btn btn-sm btn-outline-secondary edit-exp-btn" data-id="'+esc(id)+'" data-exp="'+newRaw+'" title="Ubah Tanggal"><i class="fa fa-edit"></i></button>';
                 tr.find('.exp-cell').html(newDisplay + ' ' + editBtn);
                 // Nearest exp is computed by the server (batches with stok only, same date format): reload the page of rows
-                if (typeof table !== 'undefined') table.ajax.reload(null, false);
+                muatUlang();
             } else {
-                alert(res.message || 'Gagal menyimpan');
+                Swal.fire({ icon: 'error', title: 'Gagal menyimpan', text: res.message || '' });
                 tr.find('.exp-cell').html(tr.find('.exp-cell').data('orig') || '-');
             }
         }).fail(function(xhr) {
             var msg = xhr.responseJSON && xhr.responseJSON.message ? xhr.responseJSON.message : 'Gagal menyimpan';
-            alert(msg);
+            Swal.fire({ icon: 'error', title: 'Gagal menyimpan', text: msg });
             tr.find('.exp-cell').html(tr.find('.exp-cell').data('orig') || '-');
         }).always(function() {
-            btn.prop('disabled', false).text('Save');
+            btn.prop('disabled', false).text('Simpan');
         });
     });
-
-    $('#stokOpnameItemsTable').on('click', '.btn-temuan', function(e) {
-        e.preventDefault();
-        var itemId = $(this).data('id');
-        showTemuanModal(itemId);
-    });
-
-    // batch list and temuan are opened via action buttons in the Aksi column
-
-    // Handle adding a record-only temuan from modal
-    $('#temuanAddBtn').on('click', function() {
-        var itemId = $('#temuan_item_id').val();
-        var qty = $('#temuan_qty').val();
-        var keterangan = $('#temuan_keterangan').val();
-
-        if (!qty || parseFloat(qty) <= 0) {
-            Swal.fire({ icon: 'warning', title: 'Masukkan qty temuan yang valid', timer: 1500, showConfirmButton: false });
-            return;
-        }
-
-        var btn = $(this);
-        btn.prop('disabled', true);
-        kirimTemuan(btn, itemId, qty, keterangan, 0);
-    });
-
-    // konfirmasi=1 after the user accepted the "temuan melebihi selisih" warning (server answers 409 first)
-    function kirimTemuan(btn, itemId, qty, keterangan, konfirmasi) {
-        $.ajax({
-            url: '/erm/stokopname-item/' + itemId + '/add-temuan-record',
-            method: 'POST',
-            data: {
-                    qty: qty,
-                    jenis: $('#temuan_jenis').val(),
-                    keterangan: keterangan,
-                    konfirmasi: konfirmasi,
-                    _token: '{{ csrf_token() }}'
-                },
-            success: function(res) {
-                if (res.success) {
-                    // append new record to table
-                    var r = res.record;
-                    var jenisLabel = temuanJenisLabel(r.jenis);
-                    var actionBtn = '';
-                    if (r.process_status && parseInt(r.process_status) === 1) {
-                        actionBtn = `<button class="btn btn-sm btn-secondary" disabled>Diproses</button>`;
-                    } else {
-                        actionBtn = `<button class="btn btn-sm btn-danger delete-temuan-btn" data-id="${r.id}">Hapus</button>`;
-                    }
-                    var tr = `<tr data-id="${r.id}"><td>${esc(r.tanggal)}</td><td class="text-center">${formatQty(r.qty)}</td><td class="text-center">${jenisLabel}</td><td>${esc(r.keterangan || '-')}</td><td>${esc(r.created_by_name || '-')}</td><td class="text-center">${actionBtn}</td></tr>`;
-                    // if table previously had 'no data' row, remove it
-                    var first = $('#temuanRecordsTable tbody tr:first');
-                    if (first.length && first.find('td').length === 1) {
-                        $('#temuanRecordsTable tbody').empty();
-                    }
-                    $('#temuanRecordsTable tbody').prepend(tr);
-                    var newRow = $('#temuanRecordsTable').find(`tr[data-id="${r.id}"]`);
-                    newRow.find('.delete-temuan-btn').on('click', deleteTemuanHandler);
-                    // reload main DataTable so Total Temuan updates immediately
-                    if (typeof table !== 'undefined') table.ajax.reload(null, false);
-                    // also sync totals (includes temuan in nilai stok fisik)
-                    try { syncTotals(); } catch(e) {}
-                    $('#temuan_qty').val('');
-                    $('#temuan_keterangan').val('');
-                    Swal.fire({ icon: 'success', title: res.message, timer: 1200, showConfirmButton: false });
-                } else {
-                    Swal.fire({ icon: 'error', title: res.message || 'Gagal menyimpan', timer: 1500, showConfirmButton: false });
-                }
-            },
-            error: function(xhr) {
-                if (xhr.status === 409 && xhr.responseJSON && xhr.responseJSON.needs_confirm) {
-                    Swal.fire({
-                        icon: 'warning',
-                        title: 'Temuan melebihi selisih',
-                        text: xhr.responseJSON.message,
-                        showCancelButton: true,
-                        confirmButtonText: 'Tetap simpan',
-                        cancelButtonText: 'Periksa lagi',
-                        confirmButtonColor: '#d33'
-                    }).then(function(r) {
-                        if (r.value) {
-                            btn.prop('disabled', true);
-                            kirimTemuan(btn, itemId, qty, keterangan, 1);
-                        }
-                    });
-                    return;
-                }
-                var msg = 'Gagal menyimpan temuan';
-                if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-                Swal.fire({ icon: 'error', title: msg, timer: 1500, showConfirmButton: false });
-            },
-            complete: function() {
-                btn.prop('disabled', false);
-            }
-        });
-    }
-
-    function deleteTemuanHandler(e) {
-        var btn = $(this);
-        var temuanId = btn.data('id');
-        Swal.fire({
-            title: 'Hapus temuan?',
-            text: 'Data temuan akan dihapus dan tidak bisa dikembalikan.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Hapus',
-            cancelButtonText: 'Batal'
-        }).then((result) => {
-            if (!result.value) return;
-            btn.prop('disabled', true).text('Menghapus...');
-            $.ajax({
-                url: '/erm/stokopname-temuan/' + temuanId + '/delete',
-                method: 'POST',
-                data: { _token: '{{ csrf_token() }}' },
-                success: function(res) {
-                    if (res.success) {
-                        Swal.fire({ icon: 'success', title: res.message || 'Dihapus', timer: 1000, showConfirmButton: false });
-                        // remove row from table
-                        $('#temuanRecordsTable').find(`tr[data-id="${temuanId}"]`).remove();
-                        if (typeof table !== 'undefined') table.ajax.reload();
-                        try { syncTotals(); } catch(e) {}
-                    } else {
-                        Swal.fire({ icon: 'error', title: res.message || 'Gagal menghapus', timer: 1500, showConfirmButton: false });
-                        btn.prop('disabled', false).text('Hapus');
-                    }
-                },
-                error: function(xhr) {
-                    var msg = 'Gagal menghapus temuan';
-                    if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-                    Swal.fire({ icon: 'error', title: msg, timer: 1500, showConfirmButton: false });
-                    btn.prop('disabled', false).text('Hapus');
-                }
-            });
-        });
-    }
 
     // ========== UPLOAD EXCEL HASIL HITUNG (cocokkan nama -> cek -> simpan) ==========
     var ux = { rows: [], obat: [], obatById: {}, item: {}, jumlahItem: 0, kolomSatuan: false };
@@ -1256,6 +1257,7 @@ $(function () {
         if (!r.pilih || !uxBisaDisimpan(r)) return out.join('<br>');
         var o = ux.obatById[r.pilih] || {};
         var it = ux.item[r.pilih];
+        if (r.ribuan) out.push('<span class="text-danger">Tertulis "' + esc(r.qty_raw) + '", dibaca ' + formatQty(r.qty) + '</span>');
         if (r.satuan && o.satuan && uxNormSatuan(r.satuan) !== uxNormSatuan(o.satuan)) {
             out.push('<span class="text-danger">Satuan beda: file ' + esc(r.satuan) + ', sistem ' + esc(o.satuan) + '</span>');
         }
@@ -1276,7 +1278,7 @@ $(function () {
         return map;
     }
     function uxPerluDicek(r) {
-        if (r.status !== 'cocok') return true;
+        if (r.status !== 'cocok' || r.ribuan) return true;
         var o = ux.obatById[r.pilih] || {};
         return (r.satuan && o.satuan && uxNormSatuan(r.satuan) !== uxNormSatuan(o.satuan)) || !o.di_gudang;
     }
@@ -1375,7 +1377,7 @@ $(function () {
             + (belumPilih ? ' <span class="text-danger">' + belumPilih + ' baris belum dipilih obatnya (akan dilewati).</span>' : '') + '</div>';
         if (!ux.kolomSatuan) html += '<div class="text-muted">File tidak punya kolom Satuan, jadi satuan tidak bisa dicek. Pastikan angka sesuai satuan stok di sistem.</div>';
         if (ux.jumlahItem === 0) {
-            html += '<div class="alert alert-info py-1 px-2 mt-1 mb-0">Opname ini belum punya item. Saat Simpan, semua obat gudang di-Generate dulu; yang tidak ada di file tetap <em>belum dihitung</em>.</div>';
+            html += '<div class="alert alert-info py-1 px-2 mt-1 mb-0">Opname ini belum punya item. Saat Simpan, semua obat gudang dimasukkan dulu; yang tidak ada di file tetap <em>belum dihitung</em>.</div>';
         }
         $('#ux_ringkasan').html(html);
     }
@@ -1404,18 +1406,37 @@ $(function () {
                 + 'Stok fisik obat yang sudah diisi sebelumnya akan ditimpa. Stok gudang baru berubah saat Submit Stok.',
             showCancelButton: true, confirmButtonText: 'Simpan', cancelButtonText: 'Batal'
         }).then(function(res) {
-            if (!res.isConfirmed && !res.value) return;
+            if (res.value) uxSimpan(kirim);
+        });
+    });
+
+    // waktu = answer to "when was the file counted?", only asked when the stok of some obat moved meanwhile
+    function uxSimpan(kirim, waktu) {
             var btn = $('#ux_simpanBtn').prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
             $.ajax({
                 url: "{{ route('erm.stokopname.simpanExcel', $stokOpname->id) }}",
                 method: 'POST',
                 contentType: 'application/json',
                 headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-                data: JSON.stringify({ rows: kirim })
+                data: JSON.stringify({ rows: kirim, waktu_hitung: waktu || null })
             }).done(function(r) {
                 $('#uploadExcelModal').modal('hide');
                 Swal.fire({ icon: 'success', title: 'Tersimpan', text: r.message }).then(function() { location.reload(); });
             }).fail(function(xhr) {
+                var j = xhr.responseJSON || {};
+                if (xhr.status === 409 && j.perlu_waktu_hitung) {
+                    Swal.fire({
+                        icon: 'question', width: 600, title: 'Kapan barang di file ini dihitung?',
+                        html: '<div class="text-left" style="font-size:14px;">Ada transaksi pada <strong>' + j.jumlah + ' obat</strong> sejak stok sistemnya diambil ('
+                            + (j.contoh || []).map(esc).join(', ') + (j.jumlah > 5 ? ', ...' : '') + ').</div>',
+                        showCancelButton: true, showCloseButton: true,
+                        confirmButtonText: 'Sesudah transaksi itu', cancelButtonText: 'Sebelum transaksi itu', cancelButtonColor: '#6c757d'
+                    }).then(function(r) {
+                        if (r.value) uxSimpan(kirim, 'sesudah');
+                        else if (r.dismiss === 'cancel') uxSimpan(kirim, 'sebelum');
+                    });
+                    return;
+                }
                 var msg = 'Gagal menyimpan.';
                 if (xhr.responseJSON) {
                     if (xhr.responseJSON.errors) msg = Object.values(xhr.responseJSON.errors)[0][0];
@@ -1425,300 +1446,141 @@ $(function () {
             }).always(function() {
                 btn.prop('disabled', false).html('<i class="fa fa-save"></i> Simpan');
             });
-        });
+    }
+
+    // ========== DAFTAR OBAT & SUBMIT ==========
+    function tunggu(judul) {
+        Swal.fire({ title: judul, allowOutsideClick: false, allowEscapeKey: false, showConfirmButton: false, onOpen: function () { Swal.showLoading(); } });
+    }
+
+    $('#generateItemsBtn').on('click', function () {
+        tunggu('Mengambil daftar obat...');
+        $.post("{{ route('erm.stokopname.generateItems', $stokOpname->id) }}", { _token: CSRF })
+            .done(function () { location.reload(); })
+            .fail(function (xhr) { pesanGagal(xhr, 'Gagal mengambil daftar obat'); });
     });
 
-    // ========== MULTI-GUDANG STOCK OPNAME HANDLERS ==========
-    function blockUI() {
-        try { $('#pageOverlay').show(); } catch(e) {}
-    }
-    function unblockUI() {
-        try { $('#pageOverlay').hide(); } catch(e) {}
-    }
-    
-    // Generate stock opname items from current stock in gudang
-    $('#generateItemsBtn').click(function() {
-        Swal.fire({
-            title: 'Generate Items untuk Stok Opname?',
-            text: 'Ini akan mengambil semua stok aktif dari gudang {{ $stokOpname->gudang->nama ?? "ini" }} dan membuat items untuk stok opname.',
-            icon: 'question',
-            showCancelButton: true,
-            confirmButtonText: 'Ya, Generate!',
-            cancelButtonText: 'Batal',
-        }).then((result) => {
-            if (result.value) {
-                var btn = $('#generateItemsBtn');
-                btn.prop('disabled', true);
-                blockUI();
-
-                Swal.fire({
-                    title: 'Generating items...',
-                    allowOutsideClick: false,
-                    showConfirmButton: false,
-                    didOpen: () => { Swal.showLoading(); }
+    $('#updateStockBtn').on('click', function () {
+        if (Object.keys(antre).length) {
+            var adaGagal = Object.keys(antre).some(function (id) { return antre[id].pesan; });
+            Swal.fire({ icon: 'warning', title: adaGagal ? 'Ada stok fisik yang belum tersimpan' : 'Masih menyimpan stok fisik',
+                text: adaGagal ? 'Klik "Coba lagi" di bawah kotak pencarian, baru Submit.' : 'Tunggu sampai semua dicentang hijau, baru Submit.' });
+            return;
+        }
+        var btn = $(this).prop('disabled', true);
+        $.get("{{ route('erm.stokopname.submitCheck', $stokOpname->id) }}")
+            .always(function () { btn.prop('disabled', false); })
+            .fail(function (xhr) { pesanGagal(xhr, 'Pengecekan sebelum Submit gagal'); })
+            .done(function (cek) {
+                tanyaBelumDihitung(cek).then(function (nolkanJumlah) {
+                    if (nolkanJumlah !== null) konfirmasiSubmit(cek, nolkanJumlah);
                 });
-                
-                $.post("{{ route('erm.stokopname.generateItems', $stokOpname->id) }}", {
-                    _token: '{{ csrf_token() }}'
-                })
-                .done(function(res) {
-                    if (res.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Berhasil!',
-                            text: res.message,
-                            timer: 2000,
-                            showConfirmButton: false
-                        });
-                        
-                        // Reload table and refresh header totals
-                        table.ajax.reload();
-                        syncTotals();
-                        // Hide generate button immediately so user doesn't need to refresh
-                        btn.hide();
-                        // Status is now 'proses': Submit and Tambah Item become available
-                        $('#updateStockBtn').show().prop('disabled', false);
-                        $('#addItemBtn').show();
-                        $('#isiNolStokNolBtn').show();
-                        // Update header to 'proses' (yellow) and update status text
-                        $('#stokOpnameHeader').removeClass('bg-primary bg-success bg-warning text-white text-dark').addClass('bg-warning text-dark');
-                        var newStatus = (res.status || 'proses').toUpperCase();
-                        $('#status-text').text(newStatus);
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error!',
-                            text: res.message
-                        });
-                    }
-                })
-                .fail(function(xhr) {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error!',
-                        text: 'Failed to generate items: ' + (xhr.responseJSON?.message || 'Unknown error')
-                    });
-                })
-                .always(function() {
-                    btn.prop('disabled', false);
-                    unblockUI();
-                });
-            }
-        });
-    });
-    
-    // Update stock based on opname results using StokService
-    $('#updateStockBtn').click(function() {
-        // Warn when stok changed since Generate (a transaction happened during the opname)
-        var checkReq = $.get("{{ route('erm.stokopname.submitCheck', $stokOpname->id) }}");
-        checkReq.always(function() {
-        var berubah = (checkReq.responseJSON && checkReq.responseJSON.berubah) || [];
-        var cek = checkReq.responseJSON || {};
-        // Step 1: uncounted items. Show them and ask: "Jadikan 0" (stok emptied at Submit) or fill them first.
-        // Resolves with the number confirmed to be zeroed (0 = none), or null to stop.
-        var langkahAwal = Promise.resolve(0);
-        if (checkReq.status === 200 && cek.belum_dihitung > 0) {
-            var contoh = cek.belum_dihitung_contoh || [];
-            var rowsBelum = contoh.map(function(n) {
-                return '<tr><td>' + esc(n.nama) + (n.nonaktif ? ' <span class="badge badge-secondary">nonaktif</span>' : '') + '</td><td class="text-right">' + formatQty(n.stok_sistem) + (n.satuan ? ' <small class="text-muted">' + esc(n.satuan) + '</small>' : '') + '</td><td class="text-right"><strong>0</strong></td></tr>';
-            }).join('');
-            var lainnya = cek.belum_dihitung > contoh.length
-                ? '<div><small>... dan ' + (cek.belum_dihitung - contoh.length) + ' obat lainnya (lihat dengan filter Stok Fisik: "Belum dihitung")</small></div>' : '';
-            var nilaiBelum = Math.round(parseFloat(cek.nilai_belum_dihitung) || 0).toLocaleString('id-ID');
-            langkahAwal = Swal.fire({
-                type: 'warning',
-                icon: 'warning',
-                width: 750,
-                title: cek.belum_dihitung + ' obat belum dihitung',
-                html: '<div class="text-left" style="font-size:13px;">'
-                    + 'Stok fisik obat berikut masih kosong. Jika <strong>dijadikan 0</strong>, stoknya akan <strong>dikosongkan</strong> saat Submit '
-                    + '(nilai stok sistem ± Rp ' + nilaiBelum + '). Pilih <strong>Isi dulu</strong> bila obatnya ada tapi belum sempat dihitung.'
-                    + '<div style="max-height:260px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-1" style="background:#fff;">'
-                    + '<thead><tr><th>Obat</th><th class="text-right">Stok Sistem</th><th class="text-right">Dijadikan</th></tr></thead><tbody>' + rowsBelum + '</tbody></table></div>'
-                    + lainnya + '</div>',
-                input: 'checkbox',
-                inputValue: 0,
-                inputPlaceholder: 'Saya yakin obat-obat ini memang tidak ada, jadikan 0',
-                inputValidator: function(v) { return !v && 'Centang dulu konfirmasinya, atau pilih Isi dulu.'; },
-                showCancelButton: true,
-                confirmButtonText: 'Jadikan 0 & lanjut Submit',
-                cancelButtonText: 'Isi dulu',
-                confirmButtonColor: '#d33'
-            }).then(function(r) {
-                if (r.value) return cek.belum_dihitung;
-                if (r.dismiss === 'cancel' || r.dismiss === Swal.DismissReason.cancel) {
-                    $('#filterStokFisik').val('kosong');
-                    // Show every uncounted item, inactive ones included, so the list matches this dialog
-                    $('#sembunyikanNonaktif').prop('checked', false);
-                    table.ajax.reload();
-                }
-                return null;
             });
-        }
-        langkahAwal.then(function(nolkanJumlah) {
-        if (nolkanJumlah === null) return;
-        var warningHtml = '';
-        var nolkanHtml = nolkanJumlah > 0
-            ? '<div class="alert alert-danger text-left" style="font-size:13px;"><strong>' + nolkanJumlah
-                + ' obat belum dihitung</strong> akan dijadikan 0 dan stoknya dikosongkan.</div>'
-            : '';
-        // Kartu stok is dated at Submit time; the periode is written in its keterangan
-        var periodeHtml = cek.beda_periode
-            ? '<div class="alert alert-warning text-left" style="font-size:13px;">Opname ini periode <strong>' + esc(cek.periode)
-                + '</strong>, tetapi di-Submit di bulan <strong>' + esc(cek.bulan_submit) + '</strong>. Penyesuaian stok akan tercatat di kartu stok '
-                + 'pada tanggal Submit (bulan ' + esc(cek.bulan_submit) + '), dengan keterangan periode dan tanggal opname.</div>'
-            : '';
-        if (checkReq.status !== 200) {
-            warningHtml = '<div class="alert alert-warning text-left">Pengecekan perubahan stok gagal dijalankan. Pastikan tidak ada transaksi di gudang ini sejak Generate Items.</div>';
-        } else if (berubah.length) {
-            var rows = berubah.slice(0, 15).map(function(b) {
-                return '<tr><td>' + $('<div>').text(b.nama + (b.batch ? ' (' + b.batch + ')' : '')).html() + '</td>'
-                    + '<td class="text-right">' + formatQty(b.stok_sistem) + '</td>'
-                    + '<td class="text-right">' + formatQty(b.stok_sekarang) + '</td>'
-                    + '<td class="text-right">' + formatQty(b.stok_fisik) + '</td>'
-                    + '<td class="text-right"><strong>' + formatQty(b.hasil_selisih) + '</strong></td>'
-                    + '<td class="text-right">' + formatQty(b.hasil_fisik) + '</td></tr>';
-            }).join('');
-            var more = berubah.length > 15 ? '<div><small>... dan ' + (berubah.length - 15) + ' item lainnya</small></div>' : '';
-            warningHtml = '<div class="alert alert-danger text-left" style="font-size:13px;">'
-                + '<strong>Peringatan:</strong> ' + berubah.length + ' item stoknya sudah berubah sejak Generate Items (ada transaksi selama stok opname). '
-                + 'Pilih cara menerapkan hasil opname untuk item tersebut:'
-                + '<div class="mt-2">'
-                + '<label class="d-block mb-1" style="font-weight:normal;cursor:pointer;"><input type="radio" name="submit_mode" value="selisih" checked> '
-                + '<strong>Terapkan selisih</strong> (disarankan): stok sekarang + (fisik − sistem). Transaksi selama opname tetap terhitung. Pilih ini bila fisik dihitung <u>sebelum</u> transaksi tersebut.</label>'
-                + '<label class="d-block mb-0" style="font-weight:normal;cursor:pointer;"><input type="radio" name="submit_mode" value="fisik"> '
-                + '<strong>Set ke stok fisik</strong>: stok diset sama dengan hasil hitung. Pilih ini bila fisik dihitung <u>sesudah</u> transaksi tersebut.</label>'
-                + '</div>'
-                + '<table class="table table-sm table-bordered mt-2 mb-1" style="background:#fff;"><thead><tr><th>Obat</th><th>Sistem (Generate)</th><th>Sekarang</th><th>Fisik</th><th>Hasil: Terapkan selisih</th><th>Hasil: Set ke fisik</th></tr></thead><tbody>' + rows + '</tbody></table>'
-                + more + '</div>';
-        }
+    });
+
+    // Step 1: uncounted items. "Jadikan 0" (stok emptied at Submit) or fill them first.
+    // Resolves with the number confirmed to be zeroed (0 = none), or null to stop.
+    function tanyaBelumDihitung(cek) {
+        if (!cek.belum_dihitung) return Promise.resolve(0);
+        var contoh = cek.belum_dihitung_contoh || [];
+        var rows = contoh.map(function (n) {
+            return '<tr><td>' + esc(n.nama) + (n.nonaktif ? ' (nonaktif)' : '') + '</td><td class="text-right">' + formatQty(n.stok_sistem) + ' ' + esc(n.satuan || '') + '</td></tr>';
+        }).join('');
+        return Swal.fire({
+            icon: 'warning',
+            width: 650,
+            title: cek.belum_dihitung + ' obat belum dihitung',
+            html: '<div class="text-left" style="font-size:13px;">Kalau <strong>dijadikan 0</strong>, stok obat ini dikosongkan saat Submit (nilai sekitar '
+                + rp(cek.nilai_belum_dihitung) + ').'
+                + '<div style="max-height:260px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-1"><thead><tr><th>Obat</th><th class="text-right">Stok sistem</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+                + (cek.belum_dihitung > contoh.length ? 'dan ' + (cek.belum_dihitung - contoh.length) + ' obat lainnya' : '') + '</div>',
+            input: 'checkbox',
+            inputValue: 0,
+            inputPlaceholder: 'Obat-obat ini memang tidak ada, jadikan 0',
+            inputValidator: function (v) { return !v && 'Centang dulu, atau pilih Isi dulu.'; },
+            showCancelButton: true,
+            confirmButtonText: 'Jadikan 0 dan lanjut',
+            cancelButtonText: 'Isi dulu',
+            cancelButtonColor: '#6c757d',
+            confirmButtonColor: '#d33'
+        }).then(function (r) {
+            if (r.value) return cek.belum_dihitung;
+            if (r.dismiss === 'cancel') {
+                // Show every uncounted item, inactive ones included, so the list matches this dialog
+                $cari.val('');
+                $('#filterTampil').val('kosong');
+                $('#tampilNonaktif').prop('checked', true);
+                cariSekarang();
+                muatUlang();
+            }
+            return null;
+        });
+    }
+
+    function kotakInfo(jenis, html) { return '<div class="alert alert-' + jenis + ' text-left mb-2" style="font-size:13px;">' + html + '</div>'; }
+
+    function konfirmasiSubmit(cek, nolkanJumlah) {
+        var html = '';
+        if (nolkanJumlah > 0) html += kotakInfo('danger', '<strong>' + nolkanJumlah + ' obat belum dihitung</strong> dijadikan 0 dan stoknya dikosongkan.');
         // Opnames generated before "belum dihitung" existed were pre-filled with 0
         if (cek.nol_padahal_ada > 0) {
-            warningHtml += '<div class="alert alert-warning text-left" style="font-size:13px;">'
-                + '<strong>' + cek.nol_padahal_ada + ' obat</strong> stok fisiknya 0 padahal stok sistemnya ada. '
-                + 'Stok obat tersebut akan dikosongkan. Pastikan memang tidak ada (cek dengan filter Stok Fisik: "Stok fisik 0").</div>';
+            html += kotakInfo('warning', '<strong>' + cek.nol_padahal_ada + ' obat</strong> diisi 0 padahal stok sistemnya ada, jadi stoknya dikosongkan. Cek dengan pilihan "Stok fisik 0".');
+        }
+        // Kartu stok is dated at Submit time; the periode is written in its keterangan
+        if (cek.beda_periode) {
+            html += kotakInfo('warning', 'Opname ini periode <strong>' + esc(cek.periode) + '</strong>. Penyesuaian stoknya tercatat di kartu stok tanggal hari ini (' + esc(cek.bulan_submit) + ').');
+        }
+        if ((cek.tidak_ikut || []).length) {
+            html += kotakInfo('warning', '<strong>' + cek.tidak_ikut.length + ' obat</strong> masuk gudang setelah opname dibuat dan tidak ikut dihitung. Stoknya tidak berubah. '
+                + 'Kalau perlu dihitung, cari namanya lalu tambahkan: ' + cek.tidak_ikut.slice(0, 5).map(function (o) { return esc(o.nama); }).join(', ')
+                + (cek.tidak_ikut.length > 5 ? ', ...' : '') + '.');
+        }
+        var berubah = cek.berubah || [];
+        if (berubah.length) {
+            html += kotakInfo('info', '<strong>' + berubah.length + ' obat</strong> ada transaksi setelah dihitung. Transaksinya tetap terhitung:'
+                + '<div style="max-height:220px; overflow:auto;" class="mt-2"><table class="table table-sm table-bordered mb-1"><thead><tr><th>Obat</th><th class="text-right">Selisih</th><th class="text-right">Stok sekarang</th><th class="text-right">Menjadi</th></tr></thead><tbody>'
+                + berubah.map(function (b) {
+                    return '<tr><td>' + esc(b.nama + (b.batch ? ' (' + b.batch + ')' : '')) + '</td><td class="text-right">' + formatSigned(b.stok_fisik - b.stok_sistem)
+                        + '</td><td class="text-right">' + formatQty(b.stok_sekarang) + '</td><td class="text-right"><strong>' + formatQty(b.hasil) + '</strong></td></tr>';
+                }).join('') + '</tbody></table></div>Kalau ada yang tidak sesuai rak, isi ulang stok fisiknya dulu.');
         }
         Swal.fire({
-            title: 'Update Stock dari Hasil Opname?',
-            width: berubah.length ? 850 : undefined,
-            html: nolkanHtml + periodeHtml + warningHtml + `
-                <p>Ini akan mengupdate stok fisik di gudang berdasarkan hasil stok opname menggunakan StokService:</p>
-                <ul style="text-align: left; margin: 10px 20px;">
-                    <li><strong>Surplus</strong> (stok fisik > sistem): Akan menambah stok</li>
-                    <li><strong>Shortage</strong> (stok fisik < sistem): Akan mengurangi stok</li>
-                    <li>Status akan diubah menjadi <strong>"selesai"</strong></li>
-                </ul>
-                <p><strong>Pastikan semua data stok fisik sudah benar!</strong></p>
-            `,
-            icon: 'warning',
+            icon: 'question',
+            title: 'Submit stok opname?',
+            width: html ? 700 : undefined,
+            html: html + '<p class="mb-0">Stok gudang disesuaikan dengan hasil hitung dan opname menjadi selesai. Setelah itu tidak bisa diubah lagi.</p>',
             showCancelButton: true,
-            confirmButtonText: 'Ya, Update Stock!',
+            confirmButtonText: 'Ya, Submit',
             cancelButtonText: 'Batal',
-            confirmButtonColor: '#28a745',
-            // The chosen mode becomes result.value (radios only exist when stok changed since Generate)
-            preConfirm: () => {
-                var picked = document.querySelector('input[name="submit_mode"]:checked');
-                return picked ? picked.value : 'selisih';
-            },
-        }).then((result) => {
-            if (result.value) {
-                var submitMode = result.value;
-                var btn = $('#updateStockBtn');
-                btn.prop('disabled', true);
-                blockUI();
-
-                Swal.fire({
-                    title: 'Updating stock...',
-                    text: 'Sedang mengupdate stok berdasarkan hasil opname...',
-                    allowOutsideClick: false,
-                    showConfirmButton: false,
-                    didOpen: () => { Swal.showLoading(); }
-                });
-                
-                $.post("{{ route('erm.stokopname.updateStockFromOpname', $stokOpname->id) }}", {
-                    _token: '{{ csrf_token() }}',
-                    mode: submitMode,
-                    // server re-checks the count; a different number (list changed meanwhile) is refused
-                    nolkan_belum_dihitung: nolkanJumlah > 0 ? 1 : 0,
-                    nolkan_jumlah: nolkanJumlah
-                })
-                .done(function(res) {
-                    if (res.success) {
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Stock Updated Successfully!',
-                            text: res.message,
-                            timer: 3000,
-                            showConfirmButton: false
-                        });
-                        
-                        // Update status display and hide/disable buttons
-                        $('#status-text').text('SELESAI');
-                        // change header to green
-                        $('#stokOpnameHeader').removeClass('bg-primary bg-success bg-warning text-white text-dark').addClass('bg-success text-white');
-                        $('#updateStockBtn').hide();
-                        $('#generateItemsBtn').hide();
-                        $('#addItemBtn').hide();
-                        $('#isiNolStokNolBtn').hide();
-
-                        // Opname is final now: the reloaded rows render stok fisik inputs disabled
-                        isCompleted = true;
-                        table.ajax.reload();
-                    } else {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error!',
-                            text: res.message
-                        });
-                    }
-                })
-                .fail(function(xhr) {
-                    // 422 = already applied (e.g. the first request succeeded but its response was lost):
-                    // reload so the page shows the real, finished state
-                    if (xhr.status === 422) {
-                        Swal.fire({
-                            icon: 'info',
-                            title: 'Sudah diterapkan',
-                            text: xhr.responseJSON?.message || 'Opname ini sudah diterapkan ke stok.'
-                        }).then(function() { location.reload(); });
-                        return;
-                    }
-                    // No response at all (network drop / browser timeout): the server may still have finished
-                    if (xhr.status === 0) {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Koneksi terputus',
-                            text: 'Hasil submit tidak diketahui. Halaman akan dimuat ulang untuk mengecek status; jika masih PROSES, silakan Submit lagi.'
-                        }).then(function() { location.reload(); });
-                        return;
-                    }
-                    // 409 with belum_dihitung: the uncounted list changed after the confirmation; nothing applied
-                    if (xhr.status === 409 && xhr.responseJSON && typeof xhr.responseJSON.belum_dihitung !== 'undefined') {
-                        Swal.fire({
-                            icon: 'warning',
-                            title: 'Daftar belum dihitung berubah, stok tidak berubah',
-                            text: xhr.responseJSON.message + ' Klik Submit Stok lagi untuk melihat daftar terbaru.'
-                        });
-                        table.ajax.reload(null, false);
-                        return;
-                    }
-                    // Server answered with an error: nothing was changed (the whole submit is one transaction), safe to retry
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Submit gagal, stok tidak berubah',
-                        text: (xhr.responseJSON?.message || ('Koneksi / server error (' + xhr.status + ')'))
-                            + '. Semua perubahan dibatalkan, silakan coba Submit lagi. Jika terus gagal, muat ulang halaman dulu.'
-                    });
-                })
-                .always(function() {
-                    btn.prop('disabled', false);
-                    unblockUI();
-                });
-            }
+            confirmButtonColor: '#28a745'
+        }).then(function (r) {
+            if (!r.value) return;
+            tunggu('Menyesuaikan stok...');
+            $.post("{{ route('erm.stokopname.updateStockFromOpname', $stokOpname->id) }}", {
+                _token: CSRF,
+                // server re-checks the count; a different number (list changed meanwhile) is refused
+                nolkan_belum_dihitung: nolkanJumlah > 0 ? 1 : 0,
+                nolkan_jumlah: nolkanJumlah
+            }).done(function (res) {
+                Swal.fire({ icon: 'success', title: 'Stok opname selesai', text: res.message }).then(function () { location.reload(); });
+            }).fail(function (xhr) {
+                var j = xhr.responseJSON || {};
+                // 422 = already applied (e.g. the first request succeeded but its response was lost): show the real state
+                if (xhr.status === 422) {
+                    Swal.fire({ icon: 'info', title: 'Tidak diproses', text: j.message }).then(function () { location.reload(); });
+                } else if (xhr.status === 0) {
+                    Swal.fire({ icon: 'warning', title: 'Koneksi terputus', text: 'Hasilnya belum diketahui. Halaman dimuat ulang; kalau statusnya masih Proses, Submit lagi.' }).then(function () { location.reload(); });
+                } else if (xhr.status === 409) {
+                    // the uncounted list changed after the confirmation; nothing applied
+                    Swal.fire({ icon: 'warning', title: 'Daftar berubah, stok belum berubah', text: j.message });
+                    muatUlang();
+                } else {
+                    // The whole submit is one transaction, so nothing was changed
+                    Swal.fire({ icon: 'error', title: 'Submit gagal, stok tidak berubah', html: window.belovaAjaxError(xhr) });
+                }
+            });
         });
-        }); // langkahAwal.then
-        });
-    });
+    }
 
     // ========== EDIT OBAT (Modal) ==========
     // Open edit obat modal when clicking edit button in Aksi column
@@ -1762,11 +1624,13 @@ $(function () {
             }
         }
 
+        $('#saveEditObatBtn').prop('disabled', true); // until the data below has arrived
         $('#editObatModal').modal('show');
 
-        // fetch authoritative obat data via ajax route (ajax/obat/{id}) and refresh fields
-        $.get('/ajax/obat/' + obatId)
+        // fetch authoritative obat data via ajax route (erm/ajax/obat/{id}) and refresh fields
+        $.get('/erm/ajax/obat/' + obatId)
             .done(function(res) {
+                $('#saveEditObatBtn').prop('disabled', false);
                 $('#edit_obat_id').val(res.id || obatId);
                 $('#edit_obat_nama').val(res.nama || $('#edit_obat_nama').val() || '');
                 // Satuan stok: leave empty when not set yet so the user has to pick one
@@ -1784,8 +1648,8 @@ $(function () {
                     }
                 }
             })
-            .fail(function() {
-                Swal.fire({ icon: 'error', title: 'Gagal memuat data obat', timer: 1500, showConfirmButton: false });
+            .fail(function (xhr) {
+                pesanGagal(xhr, 'Gagal memuat data obat');
                 $('#editObatModal').modal('hide');
             });
     });
@@ -1812,7 +1676,7 @@ $(function () {
                 Swal.fire({ icon: 'success', title: res.message || 'Berhasil disimpan', timer: 1200, showConfirmButton: false });
                 $('#editObatModal').modal('hide');
                 // reload table to reflect badge/metadata changes
-                if (typeof table !== 'undefined') table.ajax.reload(null, false);
+                muatUlang();
             } else {
                 Swal.fire({ icon: 'error', title: res.message || 'Gagal menyimpan', timer: 1500, showConfirmButton: false });
             }
@@ -1827,73 +1691,3 @@ $(function () {
 });
 </script>
 @endpush
-<style>
-@keyframes blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0; }
-}
-.blink-warning { animation: blink 1s linear infinite; }
-
-/* Nama Obat: single-line truncation to keep responsive proportions */
-.nama-obat-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; max-width: 420px; }
-.nama-obat-cell a { cursor: pointer; color: inherit; text-decoration: underline; display: block; }
-
-/* Make action buttons in the Aksi column a bit wider for easier click targets */
-#stokOpnameItemsTable td:last-child .btn { min-width: 38px; }
-/* Remove extra margin for buttons inside a btn-group */
-#stokOpnameItemsTable td:last-child .btn-group .btn { margin-right: 0; }
-/* Nama meta badges (kategori, jenis) under the nama obat */
-.nama-meta .badge { font-size: 0.68rem; padding: 0.25em 0.4em; vertical-align: middle; }
-.badge-kategori { background-color: #6c757d; }
-.badge-jenis { background-color: #17a2b8; }
-.badge-metode { background-color: #ffc107; color: #212529; }
-
-/* Ensure stok fisik input is right-aligned */
-.stok-fisik-input { text-align: right !important; padding-right: 8px; }
-
-/* Style for satuan cell: lowercase and left-aligned */
-#stokOpnameItemsTable td.satuan-cell { text-align: left !important; text-transform: lowercase; }
-
-/* Hide any DataTables responsive/detail control column if present */
-#stokOpnameItemsTable th.dtr-control, #stokOpnameItemsTable td.dtr-control { display: none !important; padding: 0 !important; border: 0 !important; width: 0 !important; }
-/* Hide empty header cells that might be injected */
-#stokOpnameItemsTable thead th:empty { display: none !important; }
-
-.stat-box { display:flex; align-items:center; justify-content:space-between; padding:0.35rem 0.5rem; border-radius:4px; box-shadow:none; margin-bottom:0.35rem; border:1px solid rgba(0,0,0,0.04); }
-.stat-label { font-size:0.72rem; color:#6c757d; text-transform:uppercase; font-weight:700; }
-.stat-value { font-size:0.88rem; font-weight:700; color:#212529; }
-.stat-box .stat-value small { font-weight:600; }
-.stat-primary { background: linear-gradient(90deg, rgba(13,110,253,0.06), rgba(13,110,253,0.02)); border-color: rgba(13,110,253,0.12); }
-.stat-success { background: linear-gradient(90deg, rgba(40,167,69,0.06), rgba(40,167,69,0.02)); border-color: rgba(40,167,69,0.12); }
-.stat-warning { background: linear-gradient(90deg, rgba(255,193,7,0.06), rgba(255,193,7,0.02)); border-color: rgba(255,193,7,0.12); }
-.stat-danger { background: linear-gradient(90deg, rgba(220,53,69,0.04), rgba(220,53,69,0.02)); border-color: rgba(220,53,69,0.12); }
-.stat-neutral { background: #f8f9fa; border-color: rgba(0,0,0,0.04); }
-
-/* Reduce spacing of the stat rows for compactness */
-.card-body .row.mt-1 { margin-top:0.25rem !important; }
-.card-body .stat-box { padding:0.3rem 0.45rem; }
-
-/* Uppercase key UI labels for consistency */
-.card-header, .card-header strong, .stat-label, #stokOpnameItemsTable thead th { text-transform: uppercase; }
-.stat-box .stat-value { letter-spacing: 0.2px; }
-
-/* Subtle card shadow for this page */
-.card { box-shadow: 0 6px 18px rgba(16,24,40,0.06); border-radius: 6px; }
-.card .card-header { border-top-left-radius:6px; border-top-right-radius:6px; }
-/* Force stat boxes into a single horizontal row on wide screens */
-.stat-row { display:flex; flex-wrap:nowrap; gap:0.35rem; align-items:stretch; }
-.stat-row .stat-col { flex: 1 1 0; min-width: 120px; }
-.stat-row .stat-col.small-stat { min-width: 70px; flex: 0 1 90px; }
-.stat-row .stat-col.small-stat-wide { min-width: 140px; flex: 0 1 140px; }
-.stat-row .stat-col:last-child { margin-right: 0; }
-@media (max-width: 1100px) {
-    .stat-row { flex-wrap:wrap; }
-    .stat-row .stat-col { min-width: 120px; flex: 1 1 45%; }
-}
-
-/* Full page overlay to prevent user interaction during async ops */
-#pageOverlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(255,255,255,0.65); z-index: 15000; display: none; }
-#pageOverlay .overlay-spinner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #333; }
-</style>
-</div>
-@endsection

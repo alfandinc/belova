@@ -320,6 +320,7 @@
 
 @endsection
 @section('scripts')
+<script src="{{ asset('vendor/qrious-4.0.2/qrious.min.js') }}"></script>
 <script>
 $(document).ready(function () {
     const konsultasiOptions = @json($konsultasiPopupOptions);
@@ -475,7 +476,7 @@ $(document).ready(function () {
         }).join('');
 
         var userName = user ? user.name : '';
-        var qrData = encodeURIComponent(userName + ' - ' + userRole + ' - ' + cppt.created_at);
+        var qrSrc = new QRious({ value: userName + ' - ' + userRole + ' - ' + cppt.created_at, size: 240, level: 'M' }).toDataURL();
         var readHtml = cppt.dibaca
             ? readStatusHtml(cppt.reader ? cppt.reader.name : 'User tidak ditemukan', formatWaktuBaca(cppt.waktu_baca))
             : '<span><button class="btn btn-sm btn-outline-success btn-mark-read" data-cppt-id="' + cppt.id + '"><i class="fas fa-check mr-1"></i>Tandai Dibaca</button></span>';
@@ -493,7 +494,7 @@ $(document).ready(function () {
             + '<div class="cppt-side">'
             +   '<div class="cppt-side-name">' + escapeHtml(userName || '-') + '</div>'
             +   '<div class="cppt-side-role">TTD ' + escapeHtml(userRole) + '</div>'
-            +   '<img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=' + qrData + '" alt="TTD ' + escapeHtml(userRole) + '">'
+            +   '<img src="' + qrSrc + '" alt="TTD ' + escapeHtml(userRole) + '">'
             +   readHtml + editHtml
             + '</div>'
             + '</div>';

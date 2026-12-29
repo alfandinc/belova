@@ -167,6 +167,19 @@
                         <span>Estimasi Harga</span>
                         <strong>Rp <span id="estimasiHargaTotal">0</span></strong>
                     </div>
+                    @if($pilihHasilLab)
+                        <div class="elab-ditunggu" id="hasilLabDitunggu" role="radiogroup" aria-labelledby="hasilLabDitungguLabel">
+                            <div class="erm-subhead" id="hasilLabDitungguLabel">Hasil Lab</div>
+                            <label class="elab-ditunggu-opsi form-check-label">
+                                <input type="radio" name="hasil_lab_ditunggu" value="1" {{ $visitation->hasil_lab_ditunggu === true ? 'checked' : '' }}>
+                                <span><strong>Ditunggu</strong><small>Setelah hasil keluar, pasien konsultasi langsung ke dokter</small></span>
+                            </label>
+                            <label class="elab-ditunggu-opsi form-check-label">
+                                <input type="radio" name="hasil_lab_ditunggu" value="0" {{ $visitation->hasil_lab_ditunggu === false ? 'checked' : '' }}>
+                                <span><strong>Tidak ditunggu</strong><small>Pasien pulang, konsultasi hasil lewat telemedicine</small></span>
+                            </label>
+                        </div>
+                    @endif
                 </section>
             </div>
 
@@ -282,6 +295,8 @@
     'existingLabTestPaket' => (object) $existingLabTestPaket,
     'previousLab' => $previousLab,
     'hasilLisNames' => $hasilLisNames,
+    // New tests can not be saved without the choice (optional on a Lab visit)
+    'wajibPilihHasilLab' => $pilihHasilLab && (int) $visitation->jenis_kunjungan !== \App\Models\ERM\Visitation::TYPE_LAB,
     'canEditStatus' => (bool) $canEditLabStatus,
     'labPakets' => $labPaketPayload,
     'routes' => [

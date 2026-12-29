@@ -24,77 +24,86 @@ use App\Exports\StokOpnameTemuanExport;
 
 class StokOpnameController extends Controller
 {
+    public const NAMA_BULAN = [
+        1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni',
+        7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+    ];
+
     /**
-     * Get latest total nilai stok sistem and stok fisik for AJAX sync
+     * Uncounted items of the opname with no stok at all: 0 at Generate and still 0 now (stok that came in
+     * since then has to be counted, not filled with 0).
      */
-    public function getStokTotals($id)
+    private function itemStokNol(StokOpname $stokOpname)
     {
-        return response()->json($this->hitungTotalOpname($id));
+        return DB::table('erm_stok_opname_items as i')
+            ->where('i.stok_opname_id', $stokOpname->id)
+            ->whereNull('i.stok_fisik')
+            ->whereRaw('ABS(i.stok_sistem) < 0.000001')
+            ->whereNotExists(function ($q) use ($stokOpname) {
+                $q->select(DB::raw(1))->from('erm_obat_stok_gudang as g')
+                    ->whereColumn('g.obat_id', 'i.obat_id')
+                    ->where('g.gudang_id', $stokOpname->gudang_id)
+                    ->whereNull('g.deleted_at')
+                    ->where('g.stok', '<>', 0);
+            });
     }
 
     /**
-     * Header totals (nilai = hpp x qty). Stok fisik is the stok after Submit, so nilai fisik uses it alone.
-     * Temuan only explain the selisih: sisa = (fisik - sistem) + net temuan is the unexplained part.
-     * Signs follow the item selisih: + = fisik lebih, - = fisik kurang.
+     * Current stok of an opname item in the opname gudang: [total, per-batch snapshot].
      */
-    private function hitungTotalOpname($stokOpnameId): array
+    private function stokSekarang(int $gudangId, int $obatId, ?int $batchId = null): array
     {
-        $items = StokOpnameItem::with('obat')
-            ->where('stok_opname_id', $stokOpnameId)
+        $batches = DB::table('erm_obat_stok_gudang')
+            ->where('obat_id', $obatId)
+            ->where('gudang_id', $gudangId)
+            ->when($batchId, fn ($q) => $q->where('id', $batchId))
+            ->whereNull('deleted_at')
+            ->orderBy('batch')
             ->get();
-        $netPerItem = StokOpnameTemuan::netPerItem('stok_opname_id', [$stokOpnameId]);
-
-        $totalStokSistem = 0;
-        $totalStokFisik = 0;
-        $sisaNilai = 0;
-        $itemsWithSelisih = 0;
-        $belumDihitung = 0;
-        $selisihNilai = 0; // counted items only: an uncounted item has no selisih yet
-        foreach ($items as $item) {
-            $hpp = $item->obat ? (float) ($item->obat->hpp ?? 0) : 0;
-            $totalStokSistem += $hpp * (float) $item->stok_sistem;
-
-            // Not counted yet (stok_fisik NULL): no nilai fisik and no selisih until it is filled in
-            if ($item->stok_fisik === null) {
-                $belumDihitung++;
-                continue;
-            }
-
-            $sisa = ((float) $item->stok_fisik - (float) $item->stok_sistem) + (float) ($netPerItem[$item->id] ?? 0);
-            $totalStokFisik += $hpp * (float) $item->stok_fisik;
-            $selisihNilai += $hpp * ((float) $item->stok_fisik - (float) $item->stok_sistem);
-            $sisaNilai += $hpp * $sisa;
-            if (abs($sisa) > 0.000001) {
-                $itemsWithSelisih++;
-            }
-        }
 
         return [
-            'totalStokSistem' => $totalStokSistem,
-            'totalStokFisik' => $totalStokFisik,
-            'selisihNilai' => $selisihNilai,
-            'sisaNilai' => $sisaNilai,
-            'itemsWithSelisih' => $itemsWithSelisih,
-            'belumDihitung' => $belumDihitung,
-            'totalItems' => $items->count(),
+            round((float) $batches->sum('stok'), 2),
+            $batches->map(fn ($b) => [
+                'id' => $b->id,
+                'batch' => $b->batch,
+                'stok' => (float) $b->stok,
+                'expiration_date' => $b->expiration_date,
+            ])->values()->toArray(),
         ];
     }
 
     /**
-     * Fill stok fisik 0 on every uncounted item whose stok sistem is 0, so "Belum Dihitung"
-     * only lists obat that still have stok. Stok does not change (0 -> 0).
+     * Same as stokSekarang() for many obat in one query: obat id => [total, snapshot].
      */
+    private function stokSekarangBanyak(int $gudangId, array $obatIds): array
+    {
+        return DB::table('erm_obat_stok_gudang')
+            ->where('gudang_id', $gudangId)
+            ->whereIn('obat_id', $obatIds)
+            ->whereNull('deleted_at')
+            ->orderBy('batch')
+            ->get(['id', 'obat_id', 'batch', 'stok', 'expiration_date'])
+            ->groupBy('obat_id')
+            ->map(fn ($batches) => [
+                round((float) $batches->sum('stok'), 2),
+                $batches->map(fn ($b) => [
+                    'id' => $b->id,
+                    'batch' => $b->batch,
+                    'stok' => (float) $b->stok,
+                    'expiration_date' => $b->expiration_date,
+                ])->values()->all(),
+            ])
+            ->all();
+    }
+
     /**
      * Preview for "Isi 0": the uncounted items with stok sistem 0 that would be filled.
      */
     public function isiNolStokSistemNolPreview($id)
     {
         $stokOpname = StokOpname::findOrFail($id);
-        $rows = DB::table('erm_stok_opname_items as i')
+        $rows = $this->itemStokNol($stokOpname)
             ->leftJoin('erm_obat as o', 'i.obat_id', '=', 'o.id')
-            ->where('i.stok_opname_id', $stokOpname->id)
-            ->whereNull('i.stok_fisik')
-            ->whereRaw('ABS(i.stok_sistem) < 0.000001')
             ->orderBy('o.nama')
             ->select('o.nama', 'o.status_aktif', DB::raw("COALESCE(NULLIF(o.satuan_stok, ''), o.satuan) as satuan"))
             ->get();
@@ -110,15 +119,17 @@ class StokOpnameController extends Controller
         ]);
     }
 
+    /**
+     * Fill stok fisik 0 on those items, so "Belum Dihitung" only lists obat that still have stok.
+     * Stok does not change (0 -> 0).
+     */
     public function isiNolStokSistemNol(Request $request, $id)
     {
         $stokOpname = StokOpname::findOrFail($id);
         if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
             return $blocked;
         }
-        $query = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
-            ->whereNull('stok_fisik')
-            ->whereRaw('ABS(stok_sistem) < 0.000001');
+        $query = $this->itemStokNol($stokOpname);
         // Apply only what the preview showed; if someone filled items meanwhile, ask to look again
         if ($request->filled('jumlah') && (int) $request->input('jumlah') !== (clone $query)->count()) {
             return response()->json([
@@ -127,7 +138,9 @@ class StokOpnameController extends Controller
             ], 409);
         }
         // No temuan can exist on an uncounted item, so selisih = 0 - 0 = 0
-        $jumlah = $query->update(['stok_fisik' => 0, 'selisih' => 0]);
+        $jumlah = $query->update([
+            'i.stok_fisik' => 0, 'i.selisih' => 0, 'i.dihitung_oleh' => Auth::id(), 'i.dihitung_at' => now(), 'i.updated_at' => now(),
+        ]);
 
         return response()->json([
             'success' => true,
@@ -136,32 +149,118 @@ class StokOpnameController extends Controller
         ]);
     }
     /**
-     * Inline update stok fisik and recalculate selisih
+     * Save one stok fisik. The stok sistem of the item is taken again at this moment, so a sale before the count
+     * is already in it and a sale after the count stays a sale: Submit applies fisik - sistem on top of the
+     * stok at that time and both cases come out right.
+     *
+     * Changing an item that was counted before while its stok moved since then is ambiguous (recount or typing
+     * mistake), so the server asks: 409 perlu_pilihan, answered with cara = hitung_ulang | koreksi.
      */
     public function updateStokFisik(Request $request, $itemId)
     {
         // Empty = back to "belum dihitung" (NULL); 0 must be typed on purpose
         $request->validate([
-            'stok_fisik' => 'nullable|numeric|min:0',
+            'stok_fisik' => 'nullable|numeric|min:0|max:99999999',
+            'sebelumnya' => 'nullable|numeric',
+            'timpa' => 'nullable|boolean',
+            'tambah' => 'nullable|boolean',
+            'cara' => 'nullable|in:hitung_ulang,koreksi',
         ], [
+            'stok_fisik.numeric' => 'Stok fisik harus berupa angka.',
             'stok_fisik.min' => 'Stok fisik tidak boleh negatif.',
+            'stok_fisik.max' => 'Stok fisik terlalu besar.',
         ]);
-        $item = StokOpnameItem::with('stokOpname')->findOrFail($itemId);
-        if ($blocked = $this->tolakJikaSudahDiterapkan($item->stokOpname)) {
-            return $blocked;
-        }
-        $kosong = $request->input('stok_fisik') === null || trim((string) $request->input('stok_fisik')) === '';
-        $item->stok_fisik = $kosong ? null : (float) $request->stok_fisik;
-        $item->save();
-        // selisih includes the item's temuan, same as everywhere else
-        $selisih = $this->recalcSelisihTemuan($item);
-        return response()->json([
-            'success' => true,
-            'stok_fisik' => $item->stok_fisik === null ? null : (float) $item->stok_fisik,
-            'selisih' => $selisih === null ? null : (float) $selisih,
-        ]);
+
+        // Read before the transaction: its first plain read would freeze what the transaction can see, and after
+        // waiting for the lock below it would miss a Submit that just finished
+        $opnameId = StokOpnameItem::findOrFail($itemId)->stok_opname_id;
+
+        return DB::transaction(function () use ($request, $itemId, $opnameId) {
+            // Same lock as Submit: a count can never slip in while the opname is being applied
+            $stokOpname = StokOpname::lockForUpdate()->findOrFail($opnameId);
+            if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
+                return $blocked;
+            }
+            $item = StokOpnameItem::lockForUpdate()->findOrFail($itemId);
+            $lama = $item->stok_fisik === null ? null : (float) $item->stok_fisik;
+            $baru = $request->filled('stok_fisik') ? round((float) $request->input('stok_fisik'), 2) : null;
+
+            // Counted by somebody else, or changed after this page loaded the row: always ask. The same number may
+            // also be a second place where the obat is kept. The answer comes back as tambah or timpa, with the
+            // number the user saw (sebelumnya)
+            $dilihat = $request->filled('sebelumnya') ? round((float) $request->input('sebelumnya'), 2) : null;
+            $orangLain = $item->dihitung_oleh !== null && (int) $item->dihitung_oleh !== (int) Auth::id();
+            $berubah = $request->has('sebelumnya') && $lama !== $dilihat;
+            $tambah = $request->boolean('tambah') && $lama !== null && $baru !== null;
+            $dijawab = $request->boolean('timpa') || $tambah;
+            $sekarang = null;
+            if ($lama !== null && ($orangLain || $berubah || $tambah)) {
+                [$sekarang] = $this->stokSekarang((int) $stokOpname->gudang_id, (int) $item->obat_id, $item->batch_id);
+            }
+            if ($lama !== null && (
+                ($berubah ? ($dijawab || $orangLain || $lama !== $baru) : ($orangLain && !$dijawab))
+                || ($tambah && abs($sekarang - (float) $item->stok_sistem) >= 0.01)
+            )) {
+                return response()->json([
+                    'success' => false,
+                    'sudah_diisi' => $lama,
+                    'pengisi' => $this->pengisi($item),
+                    // Two counts can only be added up while the stok did not move between them
+                    'bisa_tambah' => $baru !== null && abs($sekarang - (float) $item->stok_sistem) < 0.01,
+                ], 409);
+            }
+            if ($tambah) {
+                $baru = round($lama + $baru, 2);
+            }
+
+            if ($baru !== null) {
+                [$sekarang, $snapshot] = $this->stokSekarang((int) $stokOpname->gudang_id, (int) $item->obat_id, $item->batch_id);
+                $sistem = (float) $item->stok_sistem;
+                if (abs($sekarang - $sistem) >= 0.01) {
+                    if ($lama !== null && !$request->filled('cara')) {
+                        return response()->json([
+                            'success' => false,
+                            'perlu_pilihan' => true,
+                            'stok_sistem' => $sistem,
+                            'stok_sekarang' => $sekarang,
+                            'message' => 'Ada transaksi sejak obat ini dihitung: stok sistem ' . $this->formatStockNumber($sistem)
+                                . ' menjadi ' . $this->formatStockNumber($sekarang) . '.',
+                        ], 409);
+                    }
+                    if ($lama === null || $request->input('cara') === 'hitung_ulang') {
+                        $item->stok_sistem = $sekarang;
+                        $item->batch_snapshot = $snapshot;
+                    }
+                }
+            }
+            $item->stok_fisik = $baru;
+            // selisih includes the item's temuan, same as everywhere else
+            $selisih = $baru === null ? null : $baru - (float) $item->stok_sistem + StokOpnameTemuan::netForItem($item->id);
+            $item->selisih = $selisih;
+            $item->dihitung_oleh = $baru === null ? null : Auth::id();
+            $item->dihitung_at = $baru === null ? null : now();
+            $item->save();
+
+            return response()->json([
+                'success' => true,
+                'stok_fisik' => $baru,
+                'stok_sistem' => (float) $item->stok_sistem,
+                'selisih' => $selisih === null ? null : round($selisih, 4),
+            ] + $this->pengisi($item));
+        });
     }
 
+    /**
+     * Who counted the item and when, as the page shows it.
+     */
+    private function pengisi(StokOpnameItem $item): array
+    {
+        return [
+            'dihitung_oleh' => $item->dihitung_oleh,
+            'dihitung_nama' => $item->dihitung_oleh ? \App\Models\User::whereKey($item->dihitung_oleh)->value('name') : null,
+            'dihitung_at' => $item->dihitung_at ? $item->dihitung_at->format('Y-m-d H:i:s') : null,
+        ];
+    }
 
     /**
      * Get temuan history for a specific stok opname item
@@ -176,7 +275,8 @@ class StokOpnameController extends Controller
                 ->where('gudang_id', $item->stokOpname->gudang_id)
                 ->where('ref_type', 'temuan_stok_opname')
                 ->where('ref_id', $item->stok_opname_id)
-                ->where('batch', $item->batch_name)
+                // An aggregated item is processed on the real batches, so every batch of the obat belongs to it
+                ->when($item->batch_id, fn ($q) => $q->where('batch', $item->batch_name))
                 ->orderBy('tanggal', 'desc')
                 ->get();
 
@@ -184,11 +284,20 @@ class StokOpnameController extends Controller
             $temuanRecords = \App\Models\ERM\StokOpnameTemuan::where('stok_opname_item_id', $item->id)
                 ->orderBy('created_at', 'desc')
                 ->get();
-            
+            $namaUser = \App\Models\User::whereIn('id', $temuanRecords->pluck('created_by')->filter()->unique())->pluck('name', 'id');
+
             $itemInfo = [
                 'obat_nama' => $item->obat ? $item->obat->nama : 'Unknown',
                 'batch' => $item->batch_name,
-                'gudang' => $item->stokOpname->gudang ? $item->stokOpname->gudang->nama : 'Unknown'
+                'gudang' => $item->stokOpname->gudang ? $item->stokOpname->gudang->nama : 'Unknown',
+                'satuan' => $item->obat ? ($item->obat->satuan_stok ?: $item->obat->satuan) : null,
+                'stok_sistem' => (float) $item->stok_sistem,
+                'stok_fisik' => $item->stok_fisik === null ? null : (float) $item->stok_fisik,
+                // What is still unexplained: prefills qty + jenis of a new temuan
+                'sisa' => $item->stok_fisik === null ? null
+                    : round((float) $item->stok_fisik - (float) $item->stok_sistem + StokOpnameTemuan::netForItem($item->id), 4),
+                'bisa_proses' => $this->opnameSudahDiterapkan($item->stokOpname),
+                'bisa_ubah' => $item->stokOpname->status !== 'batal',
             ];
             
             return response()->json([
@@ -209,18 +318,14 @@ class StokOpnameController extends Controller
                     
                     return [
                         'tanggal' => $tanggal,
+                        'tipe' => $record->tipe,
                         'qty' => $record->qty,
                         'keterangan' => $record->keterangan,
                         'stok_setelah' => $record->stok_setelah
                     ];
                 }),
                 // Simple record-only temuan entries
-                'temuan_records' => $temuanRecords->map(function($r) {
-                    $userName = null;
-                    if (!empty($r->created_by)) {
-                        $u = \App\Models\User::query()->find($r->created_by);
-                        $userName = $u ? $u->name : null;
-                    }
+                'temuan_records' => $temuanRecords->map(function($r) use ($namaUser) {
                     return [
                         'id' => $r->id,
                         'tanggal' => $r->created_at ? $r->created_at->format('d/m/Y H:i') : $r->created_at,
@@ -229,7 +334,7 @@ class StokOpnameController extends Controller
                         'process_status' => isset($r->process_status) ? (int)$r->process_status : 0,
                         'keterangan' => $r->keterangan,
                         'created_by' => $r->created_by,
-                        'created_by_name' => $userName
+                        'created_by_name' => $namaUser[$r->created_by] ?? null
                     ];
                 })
             ]);
@@ -258,6 +363,9 @@ class StokOpnameController extends Controller
 
         try {
             $item = StokOpnameItem::with('stokOpname')->findOrFail($itemId);
+            if ($blocked = $this->tolakJikaBatal($item->stokOpname)) {
+                return $blocked;
+            }
 
             // A temuan explains a selisih; without a count there is no selisih yet
             if ($item->stok_fisik === null) {
@@ -346,7 +454,10 @@ class StokOpnameController extends Controller
                 ], 422);
             }
 
-            $item = StokOpnameItem::find($r->stok_opname_item_id);
+            $item = StokOpnameItem::with('stokOpname')->find($r->stok_opname_item_id);
+            if ($item && ($blocked = $this->tolakJikaBatal($item->stokOpname))) {
+                return $blocked;
+            }
             $r->delete();
 
             $selisih = $item ? $this->recalcSelisihTemuan($item) : null;
@@ -530,7 +641,11 @@ class StokOpnameController extends Controller
                 ->select('erm_stok_opname.*')
                 ->selectRaw($selisihCountSql . ' as selisih_count')
                 ->selectRaw($belumDihitungSql . ' as belum_dihitung')
-                ->latest();
+                ->selectRaw('(SELECT COUNT(*) FROM erm_stok_opname_items WHERE erm_stok_opname_items.stok_opname_id = erm_stok_opname.id) as total_item');
+            // No column clicked: opname that still need work first, then newest
+            if (empty($request->input('order'))) {
+                $data->orderByRaw("erm_stok_opname.status IN ('draft','proses') DESC")->orderByDesc('erm_stok_opname.id');
+            }
             // Apply periode filters if provided from DataTable AJAX
             if ($request->filled('periode_bulan')) {
                 $data->where('periode_bulan', $request->periode_bulan);
@@ -538,15 +653,38 @@ class StokOpnameController extends Controller
             if ($request->filled('periode_tahun')) {
                 $data->where('periode_tahun', $request->periode_tahun);
             }
+            if ($request->filled('gudang_id')) {
+                $data->where('gudang_id', $request->gudang_id);
+            }
+            if ($request->input('status') === 'berjalan') {
+                $data->whereIn('status', ['draft', 'proses']);
+            } elseif ($request->filled('status')) {
+                $data->where('status', $request->status);
+            }
             return datatables()->of($data)
+                ->orderColumn('periode', 'periode_tahun $1, periode_bulan $1, erm_stok_opname.id $1')
+                ->orderColumns(['tanggal_opname', 'status'], ':column $1, erm_stok_opname.id $1')
+                ->filterColumn('periode', function ($query, $keyword) {
+                    // Gudang name, month name or year, as shown in the column
+                    $kata = mb_strtolower(trim($keyword, '% '));
+                    $bulan = array_keys(array_filter(self::NAMA_BULAN, fn ($n) => $kata !== '' && str_contains(mb_strtolower($n), $kata)));
+                    $query->where(function ($q) use ($kata, $bulan) {
+                        $q->whereHas('gudang', fn ($g) => $g->where('nama', 'like', '%' . $kata . '%'))
+                            ->orWhere('periode_tahun', 'like', '%' . $kata . '%');
+                        if ($bulan) {
+                            $q->orWhereIn('periode_bulan', $bulan);
+                        }
+                    });
+                })
                 ->editColumn('selisih_count', function($row) {
                     return (int) $row->selisih_count;
                 })
                 ->editColumn('belum_dihitung', function($row) {
                     return (int) $row->belum_dihitung;
                 })
+                ->editColumn('total_item', fn ($row) => (int) $row->total_item)
                 ->addColumn('aksi', function($row) {
-                    $lihatBtn = '<a href="'.route('erm.stokopname.create', $row->id).'" class="btn btn-primary btn-sm">Stok Opname</a>';
+                    $lihatBtn = '<a href="'.route('erm.stokopname.create', $row->id).'" class="btn btn-primary btn-sm">'.(in_array($row->status, ['draft', 'proses'], true) ? 'Hitung' : 'Lihat').'</a>';
                     $showTemuanBtn = '<button type="button" class="btn btn-secondary btn-sm btn-show-temuan" data-id="'.$row->id.'">Temuan</button>';
                     if ($row->status === 'selesai') {
                         $exportBtn = '<a href="'.route('erm.stokopname.exportResults', $row->id).'" class="btn btn-success btn-sm">Export Hasil</a>';
@@ -571,51 +709,68 @@ class StokOpnameController extends Controller
         $request->validate([
             'tanggal_opname' => 'required|date',
             'gudang_id' => 'required|exists:erm_gudang,id',
-            'periode_bulan' => 'required|integer',
-            'periode_tahun' => 'required|integer',
+            'periode_bulan' => 'required|integer|between:1,12',
+            'periode_tahun' => 'required|integer|between:2020,2100',
+            'notes' => 'nullable|string|max:1000',
             'konfirmasi_ulang' => 'nullable|boolean',
+        ], [
+            'periode_bulan.between' => 'Periode bulan tidak valid.',
+            'periode_tahun.between' => 'Periode tahun tidak valid.',
         ]);
 
-        // Two running opnames on one gudang would both reset its stok on Submit
-        $aktif = StokOpname::where('gudang_id', $request->gudang_id)
-            ->whereIn('status', ['draft', 'proses'])
-            ->orderByDesc('id')
-            ->first();
-        if ($aktif) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Gudang ini masih punya stok opname yang belum selesai (periode '
-                    . $aktif->periode_bulan . '/' . $aktif->periode_tahun . ', status ' . strtoupper($aktif->status)
-                    . '). Selesaikan atau lanjutkan opname tersebut dulu.',
-                'url' => route('erm.stokopname.create', $aktif->id),
-            ], 422);
-        }
+        return DB::transaction(function () use ($request) {
+            // One at a time per gudang: a double click must not create two opnames
+            Gudang::lockForUpdate()->findOrFail($request->gudang_id);
 
-        // A finished opname for the same periode: allowed (re-opname) but only after confirmation
-        $selesai = StokOpname::where('gudang_id', $request->gudang_id)
-            ->where('periode_bulan', $request->periode_bulan)
-            ->where('periode_tahun', $request->periode_tahun)
-            ->where('status', 'selesai')
-            ->exists();
-        if ($selesai && !$request->boolean('konfirmasi_ulang')) {
-            return response()->json([
-                'success' => false,
-                'needs_confirm' => true,
-                'message' => 'Gudang ini sudah punya stok opname SELESAI untuk periode '
-                    . $request->periode_bulan . '/' . $request->periode_tahun . '. Buat opname ulang?',
-            ], 409);
-        }
+            // Two running opnames on one gudang would both reset its stok on Submit
+            $aktif = StokOpname::where('gudang_id', $request->gudang_id)
+                ->whereIn('status', ['draft', 'proses'])
+                ->orderByDesc('id')
+                ->first();
+            if ($aktif) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gudang ini masih punya stok opname yang belum selesai (periode '
+                        . $aktif->periode_bulan . '/' . $aktif->periode_tahun . ', status ' . strtoupper($aktif->status)
+                        . '). Selesaikan atau lanjutkan opname tersebut dulu.',
+                    'url' => route('erm.stokopname.create', $aktif->id),
+                ], 422);
+            }
 
-        $stokOpname = StokOpname::create([
-            'tanggal_opname' => $request->tanggal_opname,
-            'gudang_id' => $request->gudang_id,
-            'periode_bulan' => $request->periode_bulan,
-            'periode_tahun' => $request->periode_tahun,
-            'notes' => $request->notes,
-            'status' => 'draft',
-            'created_by' => Auth::id(),
-        ]);
-        return response()->json(['success' => true, 'id' => $stokOpname->id]);
+            // A finished opname for the same periode: allowed (re-opname) but only after confirmation
+            $selesai = StokOpname::where('gudang_id', $request->gudang_id)
+                ->where('periode_bulan', $request->periode_bulan)
+                ->where('periode_tahun', $request->periode_tahun)
+                ->where('status', 'selesai')
+                ->exists();
+            if ($selesai && !$request->boolean('konfirmasi_ulang')) {
+                return response()->json([
+                    'success' => false,
+                    'needs_confirm' => true,
+                    'message' => 'Gudang ini sudah punya stok opname SELESAI untuk periode '
+                        . $request->periode_bulan . '/' . $request->periode_tahun . '. Buat opname ulang?',
+                ], 409);
+            }
+
+            $stokOpname = StokOpname::create([
+                'tanggal_opname' => $request->tanggal_opname,
+                'gudang_id' => $request->gudang_id,
+                'periode_bulan' => $request->periode_bulan,
+                'periode_tahun' => $request->periode_tahun,
+                'notes' => $request->notes,
+                'status' => 'proses',
+                'created_by' => Auth::id(),
+            ]);
+            // The items come along, so the user lands on a page that is ready for counting
+            $jumlahItem = $this->buatItemDariGudang($stokOpname);
+
+            return response()->json([
+                'success' => true,
+                'id' => $stokOpname->id,
+                'jumlah_item' => $jumlahItem,
+                'url' => route('erm.stokopname.create', $stokOpname->id),
+            ]);
+        });
     }
 
     public function generateLemburSo(Request $request)
@@ -781,10 +936,8 @@ class StokOpnameController extends Controller
     public function create($id)
     {
         $stokOpname = StokOpname::with('gudang')->findOrFail($id);
-        $items = StokOpnameItem::where('stok_opname_id', $stokOpname->id)->get();
-
-        // Header totals (nilai sistem / fisik / selisih / belum terjelaskan)
-        $totals = $this->hitungTotalOpname($stokOpname->id);
+        // Every obat + header totals, printed in the page: searching and filtering then need no request
+        $dataHitung = $this->dataHitung($stokOpname);
 
         // Prepare filter lists for the view
         $kategoriList = Obat::KATEGORI_LIST;
@@ -800,28 +953,7 @@ class StokOpnameController extends Controller
             ->orderByDesc('year')
             ->pluck('year');
 
-        // Available obats (have stock entries in this gudang) for manual add
-        // Exclude obat that already exist as items in this stok opname
-        // Use a DB-level NOT EXISTS to ensure we only return obats that have stock in this gudang
-        // and are NOT already present in the stok_opname_items for this opname.
-        $availableObats = DB::table('erm_obat as o')
-            ->join('erm_obat_stok_gudang as sg', 'o.id', '=', 'sg.obat_id')
-            ->where('sg.gudang_id', $gudangId)
-            ->whereNull('sg.deleted_at')
-            // Same rule as Generate: active obat, or an inactive one that still has stok
-            ->where(function ($q) { $q->where('o.status_aktif', 1)->orWhere('sg.stok', '<>', 0); })
-            ->whereNotExists(function($q) use ($stokOpname) {
-                $q->select(DB::raw(1))
-                  ->from('erm_stok_opname_items as i')
-                  ->whereRaw('i.obat_id = o.id')
-                  ->where('i.stok_opname_id', $stokOpname->id);
-            })
-            ->select('o.id', 'o.nama')
-            ->distinct()
-            ->orderBy('o.nama')
-            ->get();
-
-        return view('erm.stokopname.create', compact('stokOpname', 'items', 'totals', 'kategoriList', 'metodeList', 'expYears', 'availableObats'));
+        return view('erm.stokopname.create', compact('stokOpname', 'dataHitung', 'kategoriList', 'metodeList', 'expYears'));
     }
 
     /**
@@ -834,23 +966,24 @@ class StokOpnameController extends Controller
         ]);
 
         try {
-            $stokOpname = StokOpname::findOrFail($stokOpnameId);
-            if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
-                return $blocked;
-            }
+            return DB::transaction(function () use ($request, $stokOpnameId) {
+                $stokOpname = StokOpname::lockForUpdate()->findOrFail($stokOpnameId);
+                if ($blocked = $this->tolakJikaSudahDiterapkan($stokOpname)) {
+                    return $blocked;
+                }
 
-            $obatId = (int)$request->obat_id;
+                $obatId = (int)$request->obat_id;
 
-            // Prevent duplicate item for same obat in this opname
-            $exists = StokOpnameItem::where('stok_opname_id', $stokOpnameId)->where('obat_id', $obatId)->exists();
-            if ($exists) {
-                return response()->json(['success' => false, 'message' => 'Item untuk obat ini sudah ada di opname'], 400);
-            }
+                // Prevent duplicate item for same obat in this opname
+                $exists = StokOpnameItem::where('stok_opname_id', $stokOpnameId)->where('obat_id', $obatId)->exists();
+                if ($exists) {
+                    return response()->json(['success' => false, 'message' => 'Item untuk obat ini sudah ada di opname'], 400);
+                }
 
-            $item = $this->buatItemObat($stokOpname, $obatId);
+                $item = $this->buatItemObat($stokOpname, $obatId);
 
-            return response()->json(['success' => true, 'message' => 'Item berhasil ditambahkan', 'item_id' => $item->id]);
-
+                return response()->json(['success' => true, 'message' => 'Item berhasil ditambahkan', 'item' => $this->barisHitung($stokOpname, [$item->id])[0]]);
+            });
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Gagal menambahkan item: ' . $e->getMessage()], 500);
         }
@@ -862,13 +995,7 @@ class StokOpnameController extends Controller
      */
     private function buatItemObat(StokOpname $stokOpname, int $obatId, ?float $stokFisik = null): StokOpnameItem
     {
-        $batches = DB::table('erm_obat_stok_gudang')
-            ->where('obat_id', $obatId)
-            ->where('gudang_id', $stokOpname->gudang_id)
-            ->whereNull('deleted_at')
-            ->orderBy('batch')
-            ->get();
-        $totalStok = (float) $batches->sum('stok');
+        [$totalStok, $snapshot] = $this->stokSekarang((int) $stokOpname->gudang_id, $obatId);
 
         return StokOpnameItem::create([
             'stok_opname_id' => $stokOpname->id,
@@ -880,64 +1007,149 @@ class StokOpnameController extends Controller
             'stok_fisik' => $stokFisik,
             'selisih' => $stokFisik === null ? null : $stokFisik - $totalStok,
             'notes' => null,
-            'batch_snapshot' => $batches->map(fn ($b) => [
-                'id' => $b->id,
-                'batch' => $b->batch,
-                'stok' => (float) $b->stok,
-                'expiration_date' => $b->expiration_date,
-            ])->values()->toArray(),
+            'batch_snapshot' => $snapshot,
         ]);
     }
 
     /**
-     * Return available obats in the opname gudang that are not yet part of this opname (AJAX)
+     * Data of the counting page. The browser searches, filters, sorts and pages it, so typing never waits for
+     * the server.
      */
-    public function getAvailableObats($stokOpnameId)
+    private function dataHitung(StokOpname $stokOpname): array
     {
-        try {
-            $stokOpname = StokOpname::findOrFail($stokOpnameId);
-            $gudangId = $stokOpname->gudang_id;
+        $berjalan = in_array($stokOpname->status, ['draft', 'proses'], true);
 
-            $available = DB::table('erm_obat as o')
-                ->join('erm_obat_stok_gudang as sg', 'o.id', '=', 'sg.obat_id')
-                ->where('sg.gudang_id', $gudangId)
-                ->whereNull('sg.deleted_at')
-                // Same rule as Generate: active obat, or an inactive one that still has stok
-                ->where(function ($q) { $q->where('o.status_aktif', 1)->orWhere('sg.stok', '<>', 0); })
-                ->whereNotExists(function($q) use ($stokOpname) {
-                    $q->select(DB::raw(1))
-                      ->from('erm_stok_opname_items as i')
-                      ->whereRaw('i.obat_id = o.id')
-                      ->where('i.stok_opname_id', $stokOpname->id);
-                })
-                ->select('o.id', 'o.nama')
-                ->distinct()
-                ->orderBy('o.nama')
-                ->get();
-
-            return response()->json(['success' => true, 'data' => $available]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
-        }
+        return [
+            'waktu' => $this->batasPerubahan(),
+            'items' => $this->barisHitung($stokOpname),
+            'belum_ada' => $berjalan ? $this->obatBelumAda($stokOpname) : [],
+        ];
     }
 
+    /**
+     * Point in time to ask the next changes from: a little back, so a save that was still running now is not missed.
+     */
+    private function batasPerubahan(): string
+    {
+        return now()->subSeconds(10)->format('Y-m-d H:i:s');
+    }
+
+    /**
+     * What changed since `sejak`: every open counting page asks this so people counting together see each other's
+     * numbers.
+     */
+    public function perubahan(Request $request, $id)
+    {
+        $request->validate(['sejak' => 'required|date_format:Y-m-d H:i:s']);
+        $stokOpname = StokOpname::findOrFail($id);
+        $waktu = $this->batasPerubahan();
+        $ids = DB::table('erm_stok_opname_items')
+            ->where('stok_opname_id', $stokOpname->id)
+            ->where('updated_at', '>=', $request->input('sejak'))
+            ->pluck('id')
+            ->all();
+
+        return response()->json([
+            'waktu' => $waktu,
+            'status' => $stokOpname->status,
+            'items' => $ids ? $this->barisHitung($stokOpname, $ids) : [],
+        ]);
+    }
+
+    /**
+     * Table rows of the opname (or of some items). selisih = sisa belum terjelaskan: (fisik − sistem) + net temuan,
+     * NULL while the obat is not counted. The page adds up the header totals from these rows.
+     */
+    private function barisHitung(StokOpname $stokOpname, ?array $itemIds = null): array
+    {
+        $items = DB::table('erm_stok_opname_items as i')
+            ->leftJoin('erm_obat as o', 'o.id', '=', 'i.obat_id')
+            ->leftJoin('erm_metode_bayar as mb', 'mb.id', '=', 'o.metode_bayar_id')
+            ->leftJoin('users as u', 'u.id', '=', 'i.dihitung_oleh')
+            ->where('i.stok_opname_id', $stokOpname->id)
+            ->when($itemIds, fn ($q) => $q->whereIn('i.id', $itemIds))
+            ->orderBy('i.id')
+            ->get([
+                'i.id', 'i.obat_id', 'i.batch_name', 'i.stok_sistem', 'i.stok_fisik',
+                'i.dihitung_oleh', 'i.dihitung_at', 'u.name as dihitung_nama',
+                // Finished opname: the HPP at Submit
+                'o.nama as nama_obat', DB::raw('COALESCE(i.hpp, o.hpp) as hpp_obat'), 'o.kategori', 'o.metode_bayar_id',
+                'o.status_aktif as obat_aktif', 'mb.nama as metode_bayar',
+                DB::raw("COALESCE(NULLIF(o.satuan_stok, ''), o.satuan) as satuan"),
+            ]);
+        $temuan = $itemIds
+            ? StokOpnameTemuan::netPerItem('stok_opname_item_id', $itemIds)
+            : StokOpnameTemuan::netPerItem('stok_opname_id', [$stokOpname->id]);
+        // ED of the batches that still have stok, earliest first
+        $exp = DB::table('erm_obat_stok_gudang')
+            ->where('gudang_id', $stokOpname->gudang_id)
+            ->when($itemIds, fn ($q) => $q->whereIn('obat_id', $items->pluck('obat_id')))
+            ->whereNull('deleted_at')
+            ->where('stok', '>', 0)
+            ->whereNotNull('expiration_date')
+            ->orderBy('expiration_date')
+            ->get(['obat_id', DB::raw("DATE_FORMAT(expiration_date, '%Y-%m-%d') as tgl")])
+            ->groupBy('obat_id');
+
+        return $items->map(function ($i) use ($temuan, $exp) {
+            $tgl = isset($exp[$i->obat_id]) ? $exp[$i->obat_id]->pluck('tgl') : collect();
+            $i->stok_sistem = (float) $i->stok_sistem;
+            $i->stok_fisik = $i->stok_fisik === null ? null : (float) $i->stok_fisik;
+            $i->hpp_obat = (float) $i->hpp_obat;
+            $i->total_temuan = (float) ($temuan[$i->id] ?? 0);
+            $i->selisih = $i->stok_fisik === null ? null : round($i->stok_fisik - $i->stok_sistem + $i->total_temuan, 4);
+            $i->exp = $tgl->first();
+            $i->exp_tahun = $tgl->map(fn ($t) => (int) substr($t, 0, 4))->unique()->values();
+
+            return $i;
+        })->all();
+    }
+
+    /**
+     * Master obat that are not in this opname, also when the gudang never had them: something found on the
+     * shelf can always be added. Offered under the search box.
+     */
+    private function obatBelumAda(StokOpname $stokOpname)
+    {
+        return DB::table('erm_obat as o')
+            ->whereNotExists(function ($q) use ($stokOpname) {
+                $q->select(DB::raw(1))->from('erm_stok_opname_items as i')
+                    ->whereColumn('i.obat_id', 'o.id')
+                    ->where('i.stok_opname_id', $stokOpname->id);
+            })
+            // Same rule as Generate: active obat, or an inactive one that still has stok here
+            ->where(function ($q) use ($stokOpname) {
+                $q->where('o.status_aktif', 1)->orWhereExists(function ($s) use ($stokOpname) {
+                    $s->select(DB::raw(1))->from('erm_obat_stok_gudang as sg')
+                        ->whereColumn('sg.obat_id', 'o.id')
+                        ->where('sg.gudang_id', $stokOpname->gudang_id)
+                        ->whereNull('sg.deleted_at')
+                        ->where('sg.stok', '<>', 0);
+                });
+            })
+            ->orderBy('o.nama')
+            ->get(['o.id', 'o.nama']);
+    }
+
+    /**
+     * Lembar hitung: one row per obat of the opname with an empty Stok Fisik, sorted by name. Can be printed,
+     * or filled in and sent back through Upload Excel (obat_id makes the match exact).
+     */
     public function downloadExcel($id)
     {
         $stokOpname = StokOpname::findOrFail($id);
 
-        // Only include obat that have stock entries for the selected gudang
-        $gudangId = $stokOpname->gudang_id;
+        $rows = DB::table('erm_stok_opname_items as i')
+            ->join('erm_obat as o', 'o.id', '=', 'i.obat_id')
+            ->where('i.stok_opname_id', $stokOpname->id)
+            ->whereNull('i.batch_id')
+            ->orderBy('o.nama')
+            ->select('o.id', 'o.nama', DB::raw("COALESCE(NULLIF(o.satuan_stok, ''), o.satuan) as satuan"))
+            ->get();
+        $nama = 'lembar_hitung_' . \Illuminate\Support\Str::slug(optional($stokOpname->gudang)->nama ?? 'gudang', '_')
+            . '_' . $stokOpname->periode_bulan . '-' . $stokOpname->periode_tahun . '.xlsx';
 
-        $obats = Obat::whereHas('stokGudang', function($q) use ($gudangId) {
-            $q->where('gudang_id', $gudangId);
-        })
-        // eager load the stokGudang rows only for this gudang to reduce queries in export
-        ->with(['stokGudang' => function($q) use ($gudangId) {
-            $q->where('gudang_id', $gudangId);
-        }])
-        ->get();
-
-        return Excel::download(new StokOpnameTemplateExport($obats, $gudangId), 'stok_opname_template.xlsx');
+        return Excel::download(new StokOpnameTemplateExport($rows), $nama);
     }
 
     /**
@@ -1014,7 +1226,12 @@ class StokOpnameController extends Controller
     public function previewExcel(Request $request, $id)
     {
         $request->validate([
-            'file' => 'required|file|mimes:xlsx,xls,csv|max:5120',
+            // A .csv is plain text, so its content is detected as txt; the file name is checked for it instead.
+            'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:5120', function ($attribute, $file, $fail) {
+                if (!in_array(strtolower($file->getClientOriginalExtension()), ['xlsx', 'xls', 'csv'], true)) {
+                    $fail('File harus Excel (.xlsx / .xls) atau .csv.');
+                }
+            }],
         ], [
             'file.mimes' => 'File harus Excel (.xlsx / .xls) atau .csv.',
         ]);
@@ -1068,13 +1285,17 @@ class StokOpnameController extends Controller
     {
         $request->validate([
             'rows' => 'required|array|min:1',
-            'rows.*.obat_id' => 'required|integer|exists:erm_obat,id',
-            'rows.*.qty' => 'required|numeric|min:0',
-            'rows.*.baris' => 'nullable|integer',
+            'waktu_hitung' => 'nullable|in:sebelum,sesudah',
         ], [
             'rows.required' => 'Tidak ada baris yang dipilih untuk disimpan.',
-            'rows.*.qty.min' => 'Stok tidak boleh negatif.',
         ]);
+        // Checked here: "rows.*" rules take seconds on a file of 1000 rows
+        foreach ($request->input('rows') as $r) {
+            $qty = is_array($r) ? ($r['qty'] ?? null) : null;
+            if (!ctype_digit((string) ($r['obat_id'] ?? '')) || !is_numeric($qty) || $qty < 0 || $qty > 99999999) {
+                return response()->json(['success' => false, 'message' => 'Ada baris dengan obat atau stok yang tidak benar. Stok harus angka dan tidak boleh negatif.'], 422);
+            }
+        }
 
         DB::beginTransaction();
         try {
@@ -1095,33 +1316,89 @@ class StokOpnameController extends Controller
                 $qtyPerObat[$obatId] = ($qtyPerObat[$obatId] ?? 0) + (float) $r['qty'];
             }
 
-            $items = StokOpnameItem::where('stok_opname_id', $stokOpname->id)
-                ->whereIn('obat_id', array_keys($qtyPerObat))
+            $obatIds = array_keys($qtyPerObat);
+            $namaObat = DB::table('erm_obat')->whereIn('id', $obatIds)->pluck('nama', 'id');
+            if ($namaObat->count() !== count($obatIds)) {
+                DB::rollBack();
+                return response()->json(['success' => false, 'message' => 'Ada obat yang sudah tidak ada di master. Upload ulang filenya.'], 422);
+            }
+
+            $items = DB::table('erm_stok_opname_items')
+                ->where('stok_opname_id', $stokOpname->id)
+                ->whereIn('obat_id', $obatIds)
                 ->get()
                 ->groupBy('obat_id');
-            $diisi = 0;
-            $ditambah = 0;
+
+            // The file does not say when it was counted. That only matters for obat whose stok moved since the
+            // stok sistem was taken: ask once, then take the stok sistem again (sesudah) or keep it (sebelum)
+            $sekarang = $this->stokSekarangBanyak((int) $stokOpname->gudang_id, $obatIds);
+            $berubah = [];
+            foreach ($items as $obatId => $group) {
+                $item = $group->first();
+                if ($item->batch_id === null && abs(($sekarang[$obatId][0] ?? 0) - (float) $item->stok_sistem) >= 0.01) {
+                    $berubah[$obatId] = true;
+                }
+            }
+            if ($berubah && !$request->filled('waktu_hitung')) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'perlu_waktu_hitung' => true,
+                    'jumlah' => count($berubah),
+                    'contoh' => array_map(fn ($obatId) => $namaObat[$obatId], array_slice(array_keys($berubah), 0, 5)),
+                    'message' => count($berubah) . ' obat di file ini stoknya berubah sejak stok sistem diambil.',
+                ], 409);
+            }
+
+            $net = StokOpnameTemuan::netPerItem('stok_opname_id', [$stokOpname->id]);
+            $now = now();
+            $ubah = [];
+            $baru = [];
             $dilewati = [];
             foreach ($qtyPerObat as $obatId => $qty) {
-                $qty = round($qty, 4);
+                $qty = round($qty, 2);
+                [$total, $snapshot] = $sekarang[$obatId] ?? [0, []];
                 $group = $items->get($obatId);
                 if ($group && $group->contains(fn ($i) => $i->batch_id !== null)) {
                     // Old per-batch items: one total cannot be split over batches safely
-                    $nama = DB::table('erm_obat')->where('id', $obatId)->value('nama');
-                    $dilewati[] = $nama . ' (item per batch, isi di tabel)';
+                    $dilewati[] = $namaObat[$obatId] . ' (item per batch, isi di tabel)';
                     continue;
                 }
                 if ($group) {
                     $item = $group->first();
+                    if (isset($berubah[$obatId]) && $request->input('waktu_hitung') === 'sesudah') {
+                        $item->stok_sistem = $total;
+                        $item->batch_snapshot = json_encode($snapshot);
+                    }
                     $item->stok_fisik = $qty;
-                    $item->save();
-                    $this->recalcSelisihTemuan($item);
-                    $diisi++;
+                    $item->selisih = $qty - (float) $item->stok_sistem + (float) ($net[$item->id] ?? 0);
+                    $item->dihitung_oleh = Auth::id();
+                    $item->dihitung_at = $item->updated_at = $now;
+                    $ubah[] = (array) $item;
                 } else {
-                    $this->buatItemObat($stokOpname, $obatId, $qty);
-                    $ditambah++;
+                    $baru[] = [
+                        'stok_opname_id' => $stokOpname->id,
+                        'obat_id' => $obatId,
+                        'stok_sistem' => $total,
+                        'stok_fisik' => $qty,
+                        'selisih' => $qty - $total,
+                        'dihitung_oleh' => Auth::id(),
+                        'dihitung_at' => $now,
+                        'batch_snapshot' => json_encode($snapshot),
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
                 }
             }
+            foreach (array_chunk($ubah, 300) as $chunk) {
+                // Every id exists (the opname is locked), so this only updates
+                DB::table('erm_stok_opname_items')->upsert($chunk, ['id'], ['stok_sistem', 'stok_fisik', 'selisih', 'batch_snapshot', 'dihitung_oleh', 'dihitung_at', 'updated_at']);
+            }
+            foreach (array_chunk($baru, 300) as $chunk) {
+                DB::table('erm_stok_opname_items')->insert($chunk);
+            }
+            $diisi = count($ubah);
+            $ditambah = count($baru);
 
             if ($stokOpname->status === 'draft') {
                 $stokOpname->status = 'proses';
@@ -1154,158 +1431,9 @@ class StokOpnameController extends Controller
         ]);
     }
 
-        public function itemsData(Request $request, $id)
+    public function itemsData($id)
     {
-            // Use a query builder so Yajra DataTables can perform server-side paging/filtering.
-            $stokOpname = StokOpname::findOrFail($id);
-            $gudangId = (int) $stokOpname->gudang_id;
-
-                // Subquery to aggregate batches into a single string per obat (batch::stok::exp separated by ||)
-                // Use a single-line SQL string to avoid accidental backslash/newline injection issues.
-                $batchSub = "(SELECT GROUP_CONCAT(CONCAT(g.batch, '::', g.stok, '::', IFNULL(DATE_FORMAT(g.expiration_date, '%d/%m/%Y'), '-')) SEPARATOR '||') FROM erm_obat_stok_gudang g WHERE g.obat_id = erm_stok_opname_items.obat_id AND g.gudang_id = {$gudangId} AND g.stok > 0 AND g.deleted_at IS NULL) as batch_list";
-
-                // Net record-only temuan: treat 'minus/lebih' as +qty and 'plus/kurang' as -qty
-                $recordNetQuery = StokOpnameTemuan::netSubquery();
-
-                // Total temuan: use only record-only temuan (net of jenis: 'minus/lebih' as +, 'plus/kurang' as -)
-                $totalTemuanSub = "COALESCE((" . $recordNetQuery . "),0) as total_temuan";
-
-                // Adjusted selisih = (stok_fisik - stok_sistem) + net_record_temuan
-                $adjustedSelisihSub = "((erm_stok_opname_items.stok_fisik - erm_stok_opname_items.stok_sistem) + COALESCE((" . $recordNetQuery . "),0)) as adjusted_selisih";
-
-            $query = DB::table('erm_stok_opname_items')
-                ->leftJoin('erm_obat', 'erm_stok_opname_items.obat_id', '=', 'erm_obat.id')
-                ->select(
-                    'erm_stok_opname_items.*',
-                    'erm_obat.nama as nama_obat',
-                    'erm_obat.hpp as hpp_obat',
-                    DB::raw("COALESCE(NULLIF(erm_obat.satuan_stok, ''), erm_obat.satuan) as satuan"),
-                    'erm_obat.kategori as kategori',
-                    'erm_obat.status_aktif as obat_aktif',
-                    DB::raw($batchSub),
-                    DB::raw($totalTemuanSub),
-                        DB::raw($adjustedSelisihSub),
-                        // nearest expiration date (formatted) for this obat in the gudang (earliest non-null expiration)
-                        DB::raw("(SELECT IFNULL(DATE_FORMAT(MIN(g.expiration_date),'%d/%m/%Y'), '-') FROM erm_obat_stok_gudang g WHERE g.obat_id = erm_stok_opname_items.obat_id AND g.gudang_id = {$gudangId} AND g.stok > 0 AND g.expiration_date IS NOT NULL AND g.deleted_at IS NULL) as nearest_exp"),
-                    // metode_bayar name from related table (nullable)
-                    DB::raw("(SELECT mb.nama FROM erm_metode_bayar mb WHERE mb.id = erm_obat.metode_bayar_id LIMIT 1) as metode_bayar")
-                )
-                ->where('stok_opname_id', $id);
-
-            // Apply server-side filters if requested
-            $filterSelisih = $request->get('filter_selisih');
-            $filterKategori = $request->get('filter_kategori');
-            $filterMetode = $request->get('filter_metode');
-            // Expression matching adjusted selisih used above
-            $adjustExpr = "((erm_stok_opname_items.stok_fisik - erm_stok_opname_items.stok_sistem) + COALESCE((" . $recordNetQuery . "),0))";
-            if ($filterSelisih === 'with') {
-                $query->whereRaw($adjustExpr . ' <> 0');
-            } elseif ($filterSelisih === 'without') {
-                $query->whereRaw($adjustExpr . ' = 0');
-            } elseif ($filterSelisih === 'belum_ada') {
-                // Not counted yet while the system still has stok: becomes selisih if made 0 at Submit
-                $query->whereNull('erm_stok_opname_items.stok_fisik')
-                    ->whereRaw('ABS(erm_stok_opname_items.stok_sistem) >= 0.000001');
-            }
-            if (!empty($filterKategori)) {
-                $query->where('erm_obat.kategori', $filterKategori);
-            }
-            if (!empty($filterMetode)) {
-                // filter by metode_bayar id on obat table
-                $query->where('erm_obat.metode_bayar_id', $filterMetode);
-            }
-
-            // filter by expiration year if provided (numeric)
-            $filterExpYear = $request->get('filter_exp_year');
-            if (!empty($filterExpYear) && is_numeric($filterExpYear)) {
-                $year = (int) $filterExpYear;
-                $query->whereExists(function($sub) use ($gudangId, $year) {
-                    $sub->select(DB::raw('1'))
-                        ->from('erm_obat_stok_gudang as g2')
-                        ->whereRaw('g2.obat_id = erm_stok_opname_items.obat_id')
-                        ->where('g2.gudang_id', $gudangId)
-                        ->whereNull('g2.deleted_at')
-                        ->whereRaw('g2.stok > 0')
-                        ->whereRaw('YEAR(g2.expiration_date) = ' . (int)$year);
-                });
-            }
-
-            // Inactive obat (in the opname only to empty leftover stok) are hidden by default; Submit still covers them
-            if ($request->get('sembunyikan_nonaktif') === '1') {
-                $query->where('erm_obat.status_aktif', 1);
-            }
-
-            // filter by stok_fisik: kosong (belum dihitung, NULL) / zero / non-zero
-            $filterStokFisik = $request->get('filter_stok_fisik');
-            if ($filterStokFisik === 'kosong') {
-                $query->whereNull('erm_stok_opname_items.stok_fisik');
-            } elseif ($filterStokFisik === 'zero') {
-                $query->where('erm_stok_opname_items.stok_fisik', 0);
-            } elseif ($filterStokFisik === 'nonzero') {
-                $query->whereRaw('COALESCE(erm_stok_opname_items.stok_fisik,0) <> 0');
-            }
-
-            // Header "Items Selisih": whole opname, not just the current page / filters
-            // (NULL stok_fisik gives a NULL selisih, so uncounted items are not in it)
-            $itemsWithSelisih = DB::table('erm_stok_opname_items')
-                ->where('stok_opname_id', $id)
-                ->whereRaw("ABS(" . $adjustExpr . ") > 0.000001")
-                ->count();
-            $belumDihitung = DB::table('erm_stok_opname_items')
-                ->where('stok_opname_id', $id)
-                ->whereNull('stok_fisik')
-                ->count();
-            $jumlahNonaktif = DB::table('erm_stok_opname_items')
-                ->join('erm_obat', 'erm_stok_opname_items.obat_id', '=', 'erm_obat.id')
-                ->where('stok_opname_id', $id)
-                ->where('erm_obat.status_aktif', 0)
-                ->count();
-
-            return datatables()->of($query)
-                ->with(['items_with_selisih' => $itemsWithSelisih, 'belum_dihitung' => $belumDihitung, 'jumlah_nonaktif' => $jumlahNonaktif])
-                // Override selisih column to show adjusted selisih that includes unprocessed record-only temuan
-                ->addColumn('selisih', function($row) {
-                    // $row is stdClass; use adjusted_selisih if present, else fallback to stored selisih
-                    if (isset($row->adjusted_selisih)) return $row->adjusted_selisih;
-                    return $row->selisih;
-                })
-                // Ensure ordering by displayed selisih (adjusted selisih) works server-side
-                ->orderColumn('selisih', function($query, $order) use ($recordNetQuery) {
-                    $expr = "((erm_stok_opname_items.stok_fisik - erm_stok_opname_items.stok_sistem) + COALESCE((" . $recordNetQuery . "),0))";
-                    $query->orderByRaw($expr . ' ' . $order);
-                })
-                ->addColumn('batch_name', function($row) {
-                    // $row is stdClass from query
-                    if (!empty($row->batch_id)) {
-                        return e($row->batch_name ?: '-');
-                    }
-
-                    if (empty($row->batch_list)) return '-';
-
-                    $parts = [];
-                    $chunks = explode('||', $row->batch_list);
-                    foreach ($chunks as $c) {
-                        if ($c === '') continue;
-                        [$batch, $stok, $exp] = array_pad(explode('::', $c), 3, '-');
-                        $parts[] = '<strong>'.e($batch).'</strong> (' . number_format((float)$stok, 0, ',', '.') . ') <small>' . e($exp) . '</small>';
-                    }
-
-                    return implode('<br>', $parts);
-                })
-                ->filterColumn('nama_obat', function($query, $keyword) {
-                    $query->where('erm_obat.nama', 'like', "%{$keyword}%");
-                })
-                // Ensure searching by 'satuan' targets the joined `erm_obat.satuan` column
-                ->filterColumn('satuan', function($query, $keyword) {
-                    $query->where(DB::raw("COALESCE(NULLIF(erm_obat.satuan_stok, ''), erm_obat.satuan)"), 'like', "%{$keyword}%");
-                })
-                // Handle search on nearest_exp which is an alias from a subquery
-                ->filterColumn('nearest_exp', function($query, $keyword) use ($gudangId) {
-                    $expr = "(SELECT IFNULL(DATE_FORMAT(MIN(g.expiration_date),'%d/%m/%Y'), '-') FROM erm_obat_stok_gudang g WHERE g.obat_id = erm_stok_opname_items.obat_id AND g.gudang_id = {$gudangId} AND g.stok > 0 AND g.expiration_date IS NOT NULL AND g.deleted_at IS NULL)";
-                    $query->whereRaw($expr . " LIKE ?", ["%{$keyword}%"]);
-                })
-                ->rawColumns(['batch_name'])
-                ->make(true);
+        return response()->json($this->dataHitung(StokOpname::findOrFail($id)));
     }
 
     /**
@@ -1351,7 +1479,10 @@ class StokOpnameController extends Controller
         $request->validate([
             'notes' => 'nullable|string|max:255',
         ]);
-        $item = StokOpnameItem::findOrFail($itemId);
+        $item = StokOpnameItem::with('stokOpname')->findOrFail($itemId);
+        if ($blocked = $this->tolakJikaBatal($item->stokOpname)) {
+            return $blocked;
+        }
         $item->notes = $request->notes;
         $item->save();
         return response()->json(['success' => true, 'notes' => $item->notes]);
@@ -1406,15 +1537,23 @@ class StokOpnameController extends Controller
     }
 
     /**
+     * 422 response when the opname was cancelled, else null.
+     */
+    private function tolakJikaBatal(StokOpname $stokOpname)
+    {
+        return $stokOpname->status !== 'batal' ? null : response()->json([
+            'success' => false,
+            'message' => 'Opname ini sudah dibatalkan, datanya tidak bisa diubah lagi.'
+        ], 422);
+    }
+
+    /**
      * 422 response when the opname was already applied (items are then a final record), else null.
      */
     private function tolakJikaSudahDiterapkan(StokOpname $stokOpname)
     {
-        if ($stokOpname->status === 'batal') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Opname ini sudah dibatalkan, data item tidak bisa diubah lagi.'
-            ], 422);
+        if ($blocked = $this->tolakJikaBatal($stokOpname)) {
+            return $blocked;
         }
         if (!$this->opnameSudahDiterapkan($stokOpname)) {
             return null;
@@ -1433,35 +1572,32 @@ class StokOpnameController extends Controller
      */
     private function buatItemDariGudang(StokOpname $stokOpname): int
     {
-        $stokList = \App\Models\ERM\ObatStokGudang::where('gudang_id', $stokOpname->gudang_id)
-            ->with('obat')
-            ->whereHas('obat')
-            ->orderBy('obat_id')
-            ->orderBy('batch')
-            ->get();
+        $stokList = DB::table('erm_obat_stok_gudang as g')
+            ->join('erm_obat as o', 'o.id', '=', 'g.obat_id')
+            ->where('g.gudang_id', $stokOpname->gudang_id)
+            ->whereNull('g.deleted_at')
+            ->orderBy('g.obat_id')
+            ->orderBy('g.batch')
+            ->get(['g.id', 'g.obat_id', 'g.batch', 'g.stok', 'g.expiration_date', 'o.status_aktif']);
 
-        $grouped = $stokList->groupBy('obat_id')->filter(function ($collection) {
-            $obat = $collection->first()->obat;
-            return (int) $obat->status_aktif === 1 || abs((float) $collection->sum('stok')) > 0.000001;
-        });
-        foreach ($grouped as $obatId => $collection) {
-            StokOpnameItem::create([
-                'stok_opname_id' => $stokOpname->id,
-                'obat_id' => $obatId,
-                'batch_id' => null,
-                'batch_name' => null,
-                'expiration_date' => null,
-                'stok_sistem' => $collection->sum('stok'),
-                'stok_fisik' => null,
-                'selisih' => null,
-                'notes' => null,
-                'batch_snapshot' => $collection->map(fn ($b) => [
-                    'id' => $b->id,
-                    'batch' => $b->batch,
-                    'stok' => (float) $b->stok,
-                    'expiration_date' => $b->expiration_date,
-                ])->values()->toArray(),
-            ]);
+        $grouped = $stokList->groupBy('obat_id')->filter(fn ($batches) => (int) $batches->first()->status_aktif === 1
+            || abs((float) $batches->sum('stok')) > 0.000001);
+        $now = now();
+        $rows = $grouped->map(fn ($collection, $obatId) => [
+            'stok_opname_id' => $stokOpname->id,
+            'obat_id' => $obatId,
+            'stok_sistem' => $collection->sum('stok'),
+            'batch_snapshot' => json_encode($collection->map(fn ($b) => [
+                'id' => $b->id,
+                'batch' => $b->batch,
+                'stok' => (float) $b->stok,
+                'expiration_date' => $b->expiration_date ? substr($b->expiration_date, 0, 10) : null,
+            ])->values()),
+            'created_at' => $now,
+            'updated_at' => $now,
+        ])->values();
+        foreach ($rows->chunk(300) as $chunk) {
+            DB::table('erm_stok_opname_items')->insert($chunk->all());
         }
 
         return $grouped->count();
@@ -1503,29 +1639,34 @@ class StokOpnameController extends Controller
             return response()->json([
                 'success' => true,
                 'status' => $stokOpname->status,
-                'message' => 'Generated ' . $jumlahDibuat . ' items for stock opname'
+                'message' => $jumlahDibuat . ' obat dimasukkan ke stok opname.'
             ]);
 
         } catch (\Throwable $e) {
             DB::rollback();
             return response()->json([
                 'success' => false, 
-                'message' => 'Failed to generate items: ' . $e->getMessage()
+                'message' => 'Gagal membuat daftar obat: ' . $e->getMessage()
             ], 500);
         }
     }
 
     /**
-     * Items whose current gudang stok no longer equals the stok sistem captured at Generate,
-     * i.e. a transaction happened during the opname. Shown as a warning before Submit Stok.
+     * Everything the user should know before Submit Stok: uncounted items, items with transactions since they were
+     * counted (and the stok they end up with), and obat with stok in the gudang that are not in the opname.
      */
     public function submitCheck($stokOpnameId)
     {
         $stokOpname = StokOpname::findOrFail($stokOpnameId);
 
-        $items = StokOpnameItem::with('obat')
-            ->where('stok_opname_id', $stokOpname->id)
-            ->get();
+        $items = DB::table('erm_stok_opname_items as i')
+            ->leftJoin('erm_obat as o', 'o.id', '=', 'i.obat_id')
+            ->where('i.stok_opname_id', $stokOpname->id)
+            ->orderBy('i.id')
+            ->get([
+                'i.obat_id', 'i.batch_id', 'i.batch_name', 'i.stok_sistem', 'i.stok_fisik', 'o.nama', 'o.status_aktif', 'o.hpp',
+                DB::raw("COALESCE(NULLIF(o.satuan_stok, ''), o.satuan) as satuan"),
+            ]);
 
         $currentPerObat = DB::table('erm_obat_stok_gudang')
             ->where('gudang_id', $stokOpname->gudang_id)
@@ -1546,15 +1687,15 @@ class StokOpnameController extends Controller
         $nolPadahalAda = 0;
         $nilaiBelumDihitung = 0; // hpp x stok sistem of the uncounted items (what "Jadikan 0" would remove)
         foreach ($items as $item) {
-            $nama = $item->obat ? $item->obat->nama : ('Obat #' . $item->obat_id);
+            $nama = $item->nama ?? ('Obat #' . $item->obat_id);
             if ($item->stok_fisik === null) {
                 $belumDihitung[] = [
                     'nama' => $nama . ($item->batch_name ? ' (' . $item->batch_name . ')' : ''),
                     'stok_sistem' => (float) $item->stok_sistem,
-                    'satuan' => $item->obat ? ($item->obat->satuan_stok ?: $item->obat->satuan) : null,
-                    'nonaktif' => $item->obat && (int) $item->obat->status_aktif === 0,
+                    'satuan' => $item->satuan,
+                    'nonaktif' => $item->nama !== null && (int) $item->status_aktif === 0,
                 ];
-                $nilaiBelumDihitung += ($item->obat ? (float) ($item->obat->hpp ?? 0) : 0) * (float) $item->stok_sistem;
+                $nilaiBelumDihitung += (float) $item->hpp * (float) $item->stok_sistem;
                 // Previewed below as 0: that is what "Jadikan 0" at Submit would apply
             } elseif (abs((float) $item->stok_fisik) < 0.000001 && (float) $item->stok_sistem > 0.000001) {
                 $nolPadahalAda++;
@@ -1571,16 +1712,27 @@ class StokOpnameController extends Controller
                     'stok_sekarang' => $current,
                     'stok_fisik' => (float) $item->stok_fisik,
                     'belum_dihitung' => $item->stok_fisik === null,
-                    // result per Submit mode, see updateStokFromOpname (uncounted = 0)
-                    'hasil_selisih' => max(0, round($current + ((float) $item->stok_fisik - $sistem), 4)),
-                    'hasil_fisik' => (float) $item->stok_fisik,
+                    // see updateStokFromOpname (uncounted = 0)
+                    'hasil' => max(0, round($current + ((float) $item->stok_fisik - $sistem), 4)),
                 ];
             }
         }
 
+        // Came into the gudang after the list was made: Submit leaves their stok as it is
+        $tidakIkut = DB::table('erm_obat_stok_gudang as g')
+            ->join('erm_obat as o', 'o.id', '=', 'g.obat_id')
+            ->where('g.gudang_id', $stokOpname->gudang_id)
+            ->whereNull('g.deleted_at')
+            ->whereNotIn('g.obat_id', $items->pluck('obat_id')->unique())
+            ->groupBy('o.id', 'o.nama')
+            ->havingRaw('ABS(SUM(g.stok)) > 0.000001')
+            ->orderBy('o.nama')
+            ->get(['o.nama', DB::raw('SUM(g.stok) as stok')]);
+
         return response()->json([
             'success' => true,
             'berubah' => $berubah,
+            'tidak_ikut' => $tidakIkut,
             'belum_dihitung' => count($belumDihitung),
             'belum_dihitung_contoh' => array_slice($belumDihitung, 0, 50),
             'nilai_belum_dihitung' => round($nilaiBelumDihitung),
@@ -1598,14 +1750,12 @@ class StokOpnameController extends Controller
      */
     public function updateStokFromOpname(Request $request, $stokOpnameId)
     {
-        // How to treat stok that changed since Generate (transactions during the opname):
-        // 'selisih' = stok sekarang + (fisik - sistem), keeps those transactions (default)
-        // 'fisik'   = stok sekarang diset ke stok fisik (the count was made after those transactions)
-        $mode = $request->input('mode') === 'fisik' ? 'fisik' : 'selisih';
-        $hitungTarget = function (float $current, $item) use ($mode): array {
+        // Stok sistem is the stok at the moment the item was counted, so stok sekarang + (fisik - sistem) keeps
+        // every transaction made after the count and is right for all items at once.
+        $hitungTarget = function (float $current, $item): array {
             $fisik = (float) $item->stok_fisik;
             $sistem = (float) $item->stok_sistem;
-            if ($mode === 'fisik' || abs($current - $sistem) < 0.000001) {
+            if (abs($current - $sistem) < 0.000001) {
                 return [$fisik, null];
             }
             $target = round($current + ($fisik - $sistem), 4);
@@ -1649,7 +1799,7 @@ class StokOpnameController extends Controller
             
             // Process all items so we can record opname entries even when selisih == 0
             $items = StokOpnameItem::where('stok_opname_id', $stokOpnameId)
-                ->with(['obatStokGudang', 'obat'])
+                ->with('obatStokGudang')
                 ->get();
             if ($items->isEmpty()) {
                 DB::rollBack();
@@ -1674,25 +1824,85 @@ class StokOpnameController extends Controller
                         'message' => "Masih ada {$belumDihitung} obat yang stok fisiknya belum diisi. Isi stok fisiknya, atau pilih \"Jadikan 0\" saat Submit."
                     ], 409);
                 }
+                DB::table('erm_stok_opname_items')->whereIn('id', $itemsBelumDihitung->pluck('id'))->update([
+                    'stok_fisik' => 0,
+                    'selisih' => DB::raw('-stok_sistem + ' . StokOpnameTemuan::netSubquery()),
+                    'notes' => DB::raw("TRIM(CONCAT(IF(COALESCE(notes, '') = '', '', CONCAT(notes, ' | ')), 'Belum dihitung saat Submit, dijadikan 0'))"),
+                    'updated_at' => now(),
+                ]);
                 foreach ($itemsBelumDihitung as $item) {
-                    // No temuan exist on an uncounted item (blocked), so selisih = 0 - sistem
                     $item->stok_fisik = 0;
-                    $item->selisih = -(float) $item->stok_sistem + StokOpnameTemuan::netForItem($item->id);
-                    $item->notes = trim(($item->notes ? $item->notes . ' | ' : '') . 'Belum dihitung saat Submit, dijadikan 0');
-                    $item->save();
                     $dinolkanIds[$item->id] = true;
                 }
             }
+
+            // Every batch of the opname is read and locked in one query, and the changes are collected and written
+            // together: one by one this took thousands of queries while sales in this gudang had to wait
+            $batchPerObat = \App\Models\ERM\ObatStokGudang::where('gudang_id', $stokOpname->gudang_id)
+                ->whereIn('obat_id', $items->whereNull('batch_id')->pluck('obat_id')->unique())
+                ->orderBy('expiration_date', 'desc')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->toBase()
+                ->get()
+                ->groupBy('obat_id');
+            $itemPerObat = $items->countBy('obat_id');
+            $stokBaru = []; // erm_obat_stok_gudang id => new stok
+            $kartu = [];
+            $now = now();
+            $catat = function ($item, ?string $batch, string $tipe, float $qty, float $stokSetelah, string $keterangan) use (&$kartu, $stokOpname, $now) {
+                $kartu[] = [
+                    'obat_id' => $item->obat_id,
+                    'gudang_id' => $stokOpname->gudang_id,
+                    'tanggal' => $now,
+                    'tipe' => $tipe,
+                    'qty' => round($qty, 4),
+                    'stok_setelah' => round($stokSetelah, 4),
+                    'ref_type' => 'stok_opname',
+                    'ref_id' => $stokOpname->id,
+                    'batch' => $batch,
+                    'keterangan' => $keterangan,
+                    'user_id' => Auth::id(),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            };
+            $tulis = function () use (&$stokBaru, &$kartu) {
+                foreach (array_chunk($stokBaru, 300, true) as $chunk) {
+                    $ids = array_keys($chunk);
+                    $case = 'CASE id' . str_repeat(' WHEN ? THEN ?', count($chunk)) . ' END';
+                    $isi = [];
+                    foreach ($chunk as $id => $stok) {
+                        array_push($isi, $id, $stok);
+                    }
+                    DB::update(
+                        "UPDATE erm_obat_stok_gudang SET stok = {$case}, updated_at = ? WHERE id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')',
+                        [...$isi, now(), ...$ids]
+                    );
+                }
+                foreach (array_chunk($kartu, 300) as $chunk) {
+                    \App\Models\ERM\KartuStok::insert($chunk);
+                }
+                $stokBaru = $kartu = [];
+            };
 
             foreach ($items as $item) {
                 // If the item was generated per-batch we have obatStokGudang relation.
                 // If the item is aggregated per-obat (batch_id == null), distribute the change across batches.
                 if ($item->batch_id === null) {
                     // Aggregated flow: allocate target total across batches using expiry rules
-                    $batches = \App\Models\ERM\ObatStokGudang::where('obat_id', $item->obat_id)
-                        ->where('gudang_id', $stokOpname->gudang_id)
-                        ->orderBy('expiration_date', 'desc')
-                        ->get();
+                    $batches = $batchPerObat->get($item->obat_id) ?? collect();
+                    if ($itemPerObat[$item->obat_id] > 1) {
+                        // Old opname with more items for this obat: an earlier one may have changed its stok already
+                        $tulis();
+                        $batches = \App\Models\ERM\ObatStokGudang::where('obat_id', $item->obat_id)
+                            ->where('gudang_id', $stokOpname->gudang_id)
+                            ->orderBy('expiration_date', 'desc')
+                            ->orderBy('id')
+                            ->lockForUpdate()
+                            ->toBase()
+                            ->get();
+                    }
 
                     $currentTotal = (float) $batches->sum('stok');
                     [$targetTotal, $catatanMode] = $batches->isEmpty()
@@ -1720,19 +1930,7 @@ class StokOpnameController extends Controller
                                 $this->buildStokOpnameKeterangan("OPNAME-{$stokOpname->periode_bulan}-{$stokOpname->periode_tahun}", 0, $targetTotal, 'surplus ' . $this->formatStockNumber($targetTotal) . ' (tanpa batch)')
                             );
                         } else {
-                            \App\Models\ERM\KartuStok::create([
-                                'obat_id' => $item->obat_id,
-                                'gudang_id' => $stokOpname->gudang_id,
-                                'tanggal' => now(),
-                                'tipe' => 'stok_opname',
-                                'qty' => 0,
-                                'stok_setelah' => 0,
-                                'ref_type' => 'stok_opname',
-                                'ref_id' => $stokOpname->id,
-                                'batch' => null,
-                                'keterangan' => $this->buildStokOpnameKeterangan(null, 0, 0, 'tidak ada perubahan'),
-                                'user_id' => Auth::id()
-                            ]);
+                            $catat($item, null, 'stok_opname', 0, 0, $this->buildStokOpnameKeterangan(null, 0, 0, 'tidak ada perubahan'));
                         }
                         $updatedCount++;
                         continue;
@@ -1740,19 +1938,7 @@ class StokOpnameController extends Controller
 
                     // If there is no change, still record a kartu stok entry for this opname (qty 0)
                     if (abs($targetTotal - $currentTotal) < 0.000001) {
-                        \App\Models\ERM\KartuStok::create([
-                            'obat_id' => $item->obat_id,
-                            'gudang_id' => $stokOpname->gudang_id,
-                            'tanggal' => now(),
-                            'tipe' => 'stok_opname',
-                            'qty' => 0,
-                            'stok_setelah' => $currentTotal,
-                            'ref_type' => 'stok_opname',
-                            'ref_id' => $stokOpname->id,
-                            'batch' => null,
-                            'keterangan' => $this->buildStokOpnameKeterangan(null, $currentTotal, $targetTotal, 'tidak ada perubahan' . $suffix),
-                            'user_id' => Auth::id()
-                        ]);
+                        $catat($item, null, 'stok_opname', 0, $currentTotal, $this->buildStokOpnameKeterangan(null, $currentTotal, $targetTotal, 'tidak ada perubahan' . $suffix));
                         $updatedCount++;
                         continue;
                     }
@@ -1765,46 +1951,29 @@ class StokOpnameController extends Controller
                         // farthest ED gets it (conservative for expiry); batches without ED come last.
                         $surplus = $targetTotal - $currentTotal;
                         $target = $batches->sortByDesc(function ($b) {
-                            return $b->expiration_date ? \Carbon\Carbon::parse($b->expiration_date)->timestamp : -1;
+                            return $b->expiration_date ?? ''; // Y-m-d
                         })->first();
                         $current = (float) $target->stok;
 
-                        $stokService->tambahStok(
-                            $item->obat_id,
-                            $stokOpname->gudang_id,
-                            $surplus,
-                            $target->batch,
-                            $target->expiration_date,
-                            null,
-                            null,
-                            null,
-                            null,
-                            'stok_opname',
-                            $stokOpname->id,
-                            $this->buildStokOpnameKeterangan($opnameRef, $current, $current + $surplus, 'surplus ' . $this->formatStockNumber($surplus) . ' (aggregated)' . $suffix)
-                        );
+                        $stokBaru[$target->id] = round($current + $surplus, 4);
+                        $catat($item, $target->batch, 'masuk', $surplus, $current + $surplus,
+                            $this->buildStokOpnameKeterangan($opnameRef, $current, $current + $surplus, 'surplus ' . $this->formatStockNumber($surplus) . ' (aggregated)' . $suffix));
 
                     } elseif ($targetTotal < $currentTotal) {
                         // Remove stock: remove from nearest-expiry batches first
                         $toRemove = $currentTotal - $targetTotal;
                         // Nearest ED first; batches without ED last (sortBy would put NULL first)
                         $batchesAsc = $batches->sortBy(function ($b) {
-                            return $b->expiration_date ? \Carbon\Carbon::parse($b->expiration_date)->timestamp : PHP_INT_MAX;
+                            return $b->expiration_date ?? '9999-12-31'; // Y-m-d
                         });
                         foreach ($batchesAsc as $b) {
                             if ($toRemove <= 0) break;
                             $available = (float) $b->stok;
                             $remQty = min($toRemove, $available);
                             if ($remQty <= 0) continue;
-                            $stokService->kurangiStok(
-                                $item->obat_id,
-                                $stokOpname->gudang_id,
-                                $remQty,
-                                $b->batch,
-                                'stok_opname',
-                                $stokOpname->id,
-                                $this->buildStokOpnameKeterangan($opnameRef, $available, $available - $remQty, 'shortage ' . $this->formatStockNumber($remQty) . ' (aggregated)' . $suffix)
-                            );
+                            $stokBaru[$b->id] = round($available - $remQty, 4);
+                            $catat($item, $b->batch, 'keluar', $remQty, $available - $remQty,
+                                $this->buildStokOpnameKeterangan($opnameRef, $available, $available - $remQty, 'shortage ' . $this->formatStockNumber($remQty) . ' (aggregated)' . $suffix));
                             // Rounded: float leftovers (e.g. 1e-13) must not become extra tiny kartu stok rows
                             $toRemove = round($toRemove - $remQty, 4);
                         }
@@ -1814,6 +1983,7 @@ class StokOpnameController extends Controller
                     continue;
                 }
 
+                $tulis();
                 if (!$item->obatStokGudang) {
                     // Batch row removed since the import: re-create it with the counted stok
                     $targetStock = (float) $item->stok_fisik;
@@ -1903,6 +2073,14 @@ class StokOpnameController extends Controller
                 $updatedCount++;
             }
             
+            $tulis();
+
+            // From here on the value of this opname no longer follows the master HPP
+            DB::table('erm_stok_opname_items as i')
+                ->join('erm_obat as o', 'o.id', '=', 'i.obat_id')
+                ->where('i.stok_opname_id', $stokOpname->id)
+                ->update(['i.hpp' => DB::raw('COALESCE(o.hpp, 0)')]);
+
             // Mark stock opname as completed
             $stokOpname->update(['status' => 'selesai']);
             
@@ -1910,7 +2088,7 @@ class StokOpnameController extends Controller
             
             return response()->json([
                 'success' => true, 
-                'message' => "Successfully updated {$updatedCount} stock adjustments from stock opname"
+                'message' => "Stok {$updatedCount} obat sudah disesuaikan dengan hasil opname."
             ]);
 
         } catch (\Throwable $e) {
@@ -1919,7 +2097,7 @@ class StokOpnameController extends Controller
             Log::error('updateStokFromOpname failed', ['stok_opname_id' => $stokOpnameId, 'error' => $e->getMessage()]);
             return response()->json([
                 'success' => false, 
-                'message' => 'Failed to update stock: ' . $e->getMessage()
+                'message' => 'Gagal memperbarui stok: ' . $e->getMessage()
             ], 500);
         }
     }

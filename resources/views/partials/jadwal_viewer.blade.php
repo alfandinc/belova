@@ -136,9 +136,9 @@ function initBelovaJadwalViewer() {
         if (!pdfJsPromise) {
             pdfJsPromise = new Promise(function (resolve, reject) {
                 var s = document.createElement('script');
-                s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+                s.src = '{{ asset('vendor/pdfjs-3.11.174/pdf.min.js') }}';
                 s.onload = function () {
-                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = '{{ asset('vendor/pdfjs-3.11.174/pdf.worker.min.js') }}';
                     resolve(window.pdfjsLib);
                 };
                 s.onerror = reject;

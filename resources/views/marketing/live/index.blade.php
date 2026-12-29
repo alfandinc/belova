@@ -366,7 +366,7 @@
 
 @if($ready)
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="{{ asset('vendor/sweetalert2-11/sweetalert2.all.min.js') }}"></script>
 @include('marketing.partials.workflow_scripts')
 <script>
 @include('marketing.live.script')

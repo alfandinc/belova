@@ -14,13 +14,26 @@ class ErmStaffNotifications
 {
     public const ROLES = ['Perawat', 'Pendaftaran', 'Farmasi'];
 
-    /** Everyone in ROLES (plus $extraRoles, e.g. Lab for a permintaan lab) except the sender. */
-    public static function send(Notification $notification, array $extraRoles = []): void
+    /** Everyone in ROLES (plus $extraRoles, e.g. Lab for a permintaan lab) except the sender and $exceptIds. */
+    public static function send(Notification $notification, array $extraRoles = [], array $exceptIds = []): void
     {
-        $users = User::role(array_merge(self::ROLES, $extraRoles))->where('id', '!=', Auth::id())->get();
+        $users = User::role(array_merge(self::ROLES, $extraRoles))->where('id', '!=', Auth::id())
+            ->whereNotIn('id', $exceptIds)->get();
         foreach ($users as $user) {
             $user->notify($notification);
         }
+    }
+
+    /**
+     * Every Kasir user, also those with another role, except the sender. Returns their ids, to leave them out of send().
+     *
+     * @return int[]
+     */
+    public static function sendKasir(Notification $notification): array
+    {
+        return User::role('Kasir')->where('id', '!=', Auth::id())->get()
+            ->each(fn ($user) => $user->notify($notification))
+            ->pluck('id')->all();
     }
 
     /** "NAMA (RM)" */

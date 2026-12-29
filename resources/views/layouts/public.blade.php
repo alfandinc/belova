@@ -7,9 +7,9 @@
     <title>@yield('title', 'Belova')</title>
 
     <!-- Bootstrap (CDN) -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="{{ asset('vendor/bootstrap-4.6.2/bootstrap.min.css') }}" rel="stylesheet" />
     <!-- DataTables CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/datatables.net-dt@1.13.6/css/jquery.dataTables.min.css" rel="stylesheet" />
+    <link href="{{ asset('vendor/datatables-1.13.6/jquery.dataTables.min.css') }}" rel="stylesheet" />
     @stack('styles')
     <style>
         body {
@@ -28,9 +28,9 @@
     @yield('content')
 
     <!-- Scripts -->
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.4/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/datatables.net@1.13.6/js/jquery.dataTables.min.js"></script>
+    <script src="{{ asset('vendor/jquery-3.6.4/jquery.min.js') }}"></script>
+    <script src="{{ asset('vendor/bootstrap-4.6.2/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ asset('vendor/datatables-1.13.6/jquery.dataTables.min.js') }}"></script>
     @stack('scripts')
 </body>
 </html>

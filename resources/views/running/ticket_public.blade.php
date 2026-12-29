@@ -9,8 +9,8 @@
 @endsection
 
 @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="{{ asset('vendor/jsbarcode-3.11.5/JsBarcode.all.min.js') }}"></script>
+    <script src="{{ asset('vendor/html2canvas-1.4.1/html2canvas.min.js') }}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function(){
             try {

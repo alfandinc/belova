@@ -16,21 +16,25 @@
         </div>
         </div>
     </div>
-    <div class="row mb-3">
-      <div class="col-md-3">
-        <select id="filter_periode_bulan" class="form-control">
-          <option value="">-- Semua Bulan --</option>
-        </select>
-      </div>
-      <div class="col-md-2">
-        <select id="filter_periode_tahun" class="form-control">
-          <option value="">-- Semua Tahun --</option>
-        </select>
-      </div>
-      <div class="col-md-3">
-        <button type="button" id="filter_reset" class="btn btn-secondary">Reset Periode</button>
-      </div>
+    <div class="filter-opname mb-3">
+      <select id="filter_gudang" class="form-control" aria-label="Gudang">
+        <option value="">Semua gudang</option>
+        @foreach($gudangs as $gudang)<option value="{{ $gudang->id }}">{{ $gudang->nama }}</option>@endforeach
+      </select>
+      <select id="filter_status" class="form-control" aria-label="Status">
+        <option value="">Semua status</option>
+        <option value="berjalan">Belum selesai</option>
+        <option value="selesai">Selesai</option>
+        <option value="batal">Batal</option>
+      </select>
+      <select id="filter_periode_bulan" class="form-control" aria-label="Bulan">
+        <option value="">Semua bulan</option>
+      </select>
+      <select id="filter_periode_tahun" class="form-control" aria-label="Tahun">
+        <option value="">Semua tahun</option>
+      </select>
     </div>
+    <div class="table-responsive">
     <table class="table table-bordered yajra-datatable">
         <thead>
       <tr>
@@ -38,12 +42,13 @@
         <th>Periode</th>
         <th>Tanggal Opname</th>
         <th>Status</th>
-        <th title="Obat yang selisihnya belum terjelaskan temuan">Obat Belum Terjelaskan</th>
+        <th>Hasil Hitung</th>
         <th>Aksi</th>
       </tr>
         </thead>
         <tbody></tbody>
     </table>
+    </div>
 </div>
 
 <!-- Modal Tambah Stok Opname -->
@@ -60,7 +65,7 @@
         <div class="modal-body">
           <div class="form-group">
             <label for="tanggal_opname">Tanggal Opname</label>
-            <input type="date" class="form-control" name="tanggal_opname" required>
+            <input type="date" class="form-control" name="tanggal_opname" value="{{ now()->format('Y-m-d') }}" required>
           </div>
           <div class="form-group">
             <label for="gudang_id">Gudang</label>
@@ -75,23 +80,14 @@
             <label for="periode_bulan">Periode Bulan</label>
             <select class="form-control" name="periode_bulan" required>
               <option value="">Pilih Bulan</option>
-              <option value="1">Januari</option>
-              <option value="2">Februari</option>
-              <option value="3">Maret</option>
-              <option value="4">April</option>
-              <option value="5">Mei</option>
-              <option value="6">Juni</option>
-              <option value="7">Juli</option>
-              <option value="8">Agustus</option>
-              <option value="9">September</option>
-              <option value="10">Oktober</option>
-              <option value="11">November</option>
-              <option value="12">Desember</option>
+              @foreach(\App\Http\Controllers\ERM\StokOpnameController::NAMA_BULAN as $no => $nama)
+                <option value="{{ $no }}" {{ $no === (int) now()->month ? 'selected' : '' }}>{{ $nama }}</option>
+              @endforeach
             </select>
           </div>
           <div class="form-group">
             <label for="periode_tahun">Periode Tahun</label>
-            <input type="number" class="form-control" name="periode_tahun" min="2020" max="2100" required id="periode_tahun_input">
+            <input type="number" class="form-control" name="periode_tahun" min="2020" max="2100" value="{{ now()->year }}" required>
           </div>
           <div class="form-group">
             <label for="notes">Catatan</label>
@@ -100,7 +96,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan</button>
+          <button type="submit" class="btn btn-primary" id="stokOpnameSimpanBtn">Buat dan mulai hitung</button>
         </div>
       </form>
     </div>
@@ -189,13 +185,16 @@
 
 @push('scripts')
 <style>
-@keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-.blink-warning {
-  animation: blink 1s linear infinite;
-}
+  /* The theme's muted text is too faint to read under the date and in the table */
+  .page-content .text-muted, .modal .text-muted { color: #56607f !important; }
+  html.theme-dark .page-content .text-muted, html.theme-dark .modal .text-muted { color: #b6bdd3 !important; }
+  html.theme-dark .page-content .table td { color: #d5daea; }
+/* A wide table must scroll inside the page, not stretch the whole page */
+.page-wrapper { min-width: 0; }
+.page-wrapper .page-content { display: block; }
+.filter-opname { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-opname select { width: auto; flex: 0 1 200px; }
+@media (max-width: 767.98px) { .filter-opname select { flex: 1 1 45%; } }
 /* Table column sizing helpers */
 .yajra-datatable td.aksi-col { white-space: normal; }
 .yajra-datatable td.col-no { white-space: nowrap; }
@@ -285,11 +284,9 @@ $(function () {
     });
   }
 
-  // Set default year for periode_tahun input
   var now = new Date();
-  $('#periode_tahun_input').val(now.getFullYear());
 
-  // Populate month/year filter selects and default to current month/year
+  // Month/year filter options; every periode is shown until one is picked, unfinished opname first
   var bulanNames = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   var $filterBulan = $('#filter_periode_bulan');
   for (var i = 1; i <= 12; i++) {
@@ -300,13 +297,16 @@ $(function () {
   for (var y = currentYear - 5; y <= currentYear + 1; y++) {
     $filterTahun.append($('<option>').val(y).text(y));
   }
-  // default to this month's periode
-  $filterBulan.val(now.getMonth() + 1);
-  $filterTahun.val(currentYear);
 
+  var BAHASA = {
+    processing: 'Memuat...', search: 'Cari:', lengthMenu: 'Tampilkan _MENU_', zeroRecords: 'Tidak ada data yang cocok.', emptyTable: 'Belum ada data.',
+    info: '_START_–_END_ dari _TOTAL_', infoEmpty: '0 data', infoFiltered: '(dari _MAX_)', paginate: { previous: 'Sebelumnya', next: 'Berikutnya' }
+  };
   var table = $('.yajra-datatable').DataTable({
     processing: true,
     serverSide: true,
+    order: [],
+    language: BAHASA,
     // column sizing using percentages to make action buttons fit responsively
     columnDefs: [
       { targets: 0, width: '6%', className: 'col-no text-center' },
@@ -319,6 +319,8 @@ $(function () {
     ajax: {
       url: "{{ route('erm.stokopname.index') }}",
       data: function(d) {
+        d.gudang_id = $('#filter_gudang').val();
+        d.status = $('#filter_status').val();
         d.periode_bulan = $('#filter_periode_bulan').val();
         d.periode_tahun = $('#filter_periode_tahun').val();
       }
@@ -338,14 +340,15 @@ $(function () {
           return meta.row + meta.settings._iDisplayStart + 1;
         }
       },
-      {data: null, render: function(data) {
+      {data: 'periode_bulan', name: 'periode', render: function(value, type, data) {
         var bulan = data.periode_bulan || '';
         var tahun = data.periode_tahun || '';
         var bulanNames = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
         var bulanText = (bulan && typeof bulan === 'number') || (!isNaN(parseInt(bulan))) ? bulanNames[parseInt(bulan)] || bulan : (bulanNames[bulan] || bulan);
         var gudangName = (data.gudang && data.gudang.nama) ? data.gudang.nama : '';
         var out = gudangName ? (gudangName + ' - ' + (bulanText || '') + ' ' + (tahun || '')) : ((bulanText || '') + ' ' + (tahun || ''));
-        return '<strong>' + escapeHtml(out.trim()) + '</strong>';
+        // A link too: on a phone the Hitung button sits outside the visible part of the table
+        return '<a href="{{ url('erm/stokopname') }}/' + data.id + '/create"><strong>' + out.trim() + '</strong></a>'; // already escaped by the server
       }},
       {
         data: 'tanggal_opname',
@@ -393,12 +396,13 @@ $(function () {
         orderable: false,
         searchable: false,
         render: function(data, type, row) {
-          var html = data > 0
-            ? data + ' Obat Selisih <i class="fa fa-exclamation-triangle text-warning blink-warning" title="Ada selisih"></i>'
-            : data + ' Obat Selisih <i class="fa fa-check text-success" title="Tidak ada selisih"></i>';
-          // stok fisik still empty (Submit Stok is blocked until all are filled)
-          if (row.belum_dihitung > 0) {
-            html += '<div><span class="badge badge-warning text-dark">' + row.belum_dihitung + ' belum dihitung</span></div>';
+          if (!row.total_item) return '<span class="text-muted">Belum ada obat</span>';
+          var sudah = row.total_item - row.belum_dihitung;
+          var html = sudah + ' dari ' + row.total_item + ' obat dihitung';
+          if (sudah > 0) {
+            html += data > 0
+              ? '<div class="text-danger">' + data + ' selisih belum terjelaskan</div>'
+              : '<div class="text-success">Tidak ada selisih yang belum terjelaskan</div>';
           }
           return html;
         }
@@ -409,16 +413,17 @@ $(function () {
 
     // konfirmasiUlang = the user accepted creating a second opname for a periode that is already selesai
     function simpanStokOpname(formData, konfirmasiUlang) {
+        var $btn = $('#stokOpnameSimpanBtn').prop('disabled', true).text('Menyiapkan daftar obat...');
         $.ajax({
             url: "{{ route('erm.stokopname.store') }}",
             method: 'POST',
             data: formData + (konfirmasiUlang ? '&konfirmasi_ulang=1' : ''),
             headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
             success: function(res){
-                $('#stokOpnameModal').modal('hide');
-                table.ajax.reload();
+                window.location.href = res.url;
             },
             error: function(xhr){
+                $btn.prop('disabled', false).text('Buat dan mulai hitung');
                 var res = xhr.responseJSON || {};
                 var hasSwal = typeof Swal !== 'undefined';
                 if (xhr.status === 409 && res.needs_confirm) {
@@ -473,14 +478,7 @@ $(function () {
     });
 
     // reload table when periode filters change
-    $('#filter_periode_bulan, #filter_periode_tahun').on('change', function() {
-      table.ajax.reload();
-    });
-
-    // reset filter
-    $('#filter_reset').on('click', function() {
-      $filterBulan.val('');
-      $filterTahun.val(currentYear);
+    $('#filter_gudang, #filter_status, #filter_periode_bulan, #filter_periode_tahun').on('change', function() {
       table.ajax.reload();
     });
 
@@ -516,7 +514,7 @@ $(function () {
     });
 
     $('#openLemburSoModal').on('click', function() {
-      var today = new Date().toISOString().split('T')[0];
+      var today = moment().format('YYYY-MM-DD'); // local date (toISOString is UTC: yesterday until 07.00)
       $('#lembur_so_tanggal').val(today);
       $('#lemburSoModalLabel').text('Lembur SO');
       $('#lemburSoModal').modal('show');
@@ -545,15 +543,15 @@ $(function () {
               return '- ' + item.employee_name + ': ' + item.reason;
             }).join('\n');
           }
-          alert(message);
           $('#lemburSoModal').modal('hide');
+          showTemuanNotification('info', 'Lembur SO', message);
         },
         error: function(xhr) {
           var message = 'Gagal generate lembur SO.';
           if (xhr.responseJSON && xhr.responseJSON.message) {
             message = xhr.responseJSON.message;
           }
-          alert(message);
+          showTemuanNotification('error', 'Lembur SO', message);
         }
       });
     });
@@ -562,7 +560,7 @@ $(function () {
       e.preventDefault();
       var opnameId = $(this).data('id');
       var url = temuanUrlTemplate.replace('__ID__', opnameId);
-      $('#temuanModalLabel').text('Temuan Stok Opname #' + opnameId);
+      $('#temuanModalLabel').text('Temuan ' + $('<div>').html($(table.cell($(this).closest('tr'), 1).node()).html()).text());
       // set export temuan link for this opname
       var exportUrl = "{{ url('erm/stokopname') }}" + '/' + opnameId + '/export-temuan';
       $('#export-temuan-btn').attr('href', exportUrl);
@@ -572,20 +570,24 @@ $(function () {
         temuanTable = $('.temuan-datatable').DataTable({
           processing: true,
           serverSide: true,
+          language: BAHASA,
           ajax: url,
           columns: [
-            { data: null, orderable: false, searchable: false, render: function(data, type, row){ return '<input type="checkbox" class="temuan-select" data-id="'+row.id+'">'; } },
+            { data: null, orderable: false, searchable: false, render: function(data, type, row){
+              // Only temuan that can still be processed
+              return String(row.aksi).indexOf('process-temuan') === -1 ? '' : '<input type="checkbox" class="temuan-select" data-id="'+row.id+'">';
+            } },
             { data: null, orderable: false, searchable: false, render: function(data, type, row, meta){ return meta.row + meta.settings._iDisplayStart + 1; } },
             { data: 'obat', name: 'obat' },
             { data: 'qty', name: 'qty', render: function(data, type, row){
               return formatTemuanQty(data);
             } },
             { data: 'jenis', name: 'jenis', render: function(data){ return escapeHtml(temuanJenisLabel(data)); } },
-            { data: 'process_status', name: 'process_status' },
+            { data: 'process_status', name: 'process_status', searchable: false },
             { data: 'keterangan', name: 'keterangan' },
             { data: 'aksi', name: 'aksi', orderable: false, searchable: false }
           ],
-          order: [[1,'asc']]
+          order: []
         });
       }
       $('#temuanModal').modal('show');
@@ -718,7 +720,7 @@ $(function () {
       var id = $(this).data('id');
       var rowData = temuanTable ? temuanTable.row($(this).closest('tr')).data() : null;
       var info = getTemuanProcessInfo(rowData ? rowData.jenis : null);
-      var obatName = rowData && rowData.obat ? rowData.obat : 'obat ini';
+      var obatName = rowData && rowData.obat ? $('<textarea>').html(rowData.obat).text() : 'obat ini';
       var qtyText = formatTemuanQty(rowData ? rowData.qty : '');
       var jenisText = temuanJenisLabel(rowData ? rowData.jenis : null);
 
@@ -770,19 +772,21 @@ $(function () {
     // delete temuan
     $(document).on('click', '.delete-temuan', function(){
       var id = $(this).data('id');
-      if (!confirm('Hapus temuan ini?')) return;
-      $.ajax({
-        url: '/erm/stokopname-temuan/' + id + '/delete',
-        method: 'POST',
-        headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
-        success: function(res){
-          temuanTable.ajax.reload();
-          table.ajax.reload(null, false);
-        },
-        error: function(xhr){
-          var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal menghapus temuan.';
-          showTemuanNotification('error', 'Hapus temuan gagal', msg);
-        }
+      Swal.fire({ icon: 'warning', title: 'Hapus temuan ini?', showCancelButton: true, confirmButtonText: 'Hapus', cancelButtonText: 'Batal', confirmButtonColor: '#d33' }).then(function(r) {
+        if (!r.value) return;
+        $.ajax({
+          url: '/erm/stokopname-temuan/' + id + '/delete',
+          method: 'POST',
+          headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')},
+          success: function(res){
+            temuanTable.ajax.reload(null, false);
+            table.ajax.reload(null, false);
+          },
+          error: function(xhr){
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Gagal menghapus temuan.';
+            showTemuanNotification('error', 'Hapus temuan gagal', msg);
+          }
+        });
       });
     });
 });

@@ -700,6 +700,16 @@
                             Rincian billing akan aktif setelah data pasien event dibuat.
                         </div>
                     @endif
+                    @if(!empty($labDitunggu))
+                        <div class="alert alert-warning mb-3" role="alert">
+                            @if($labDitunggu === 'belum_keluar')
+                                <strong>Pasien masih menunggu hasil lab</strong> dan akan kembali ke dokter.
+                            @else
+                                <strong>Hasil lab sudah keluar.</strong> Pastikan pasien sudah kembali ke dokter.
+                            @endif
+                            Setelah pembayaran diproses, resep tidak bisa ditambah lagi.
+                        </div>
+                    @endif
                     {{-- Billing changed after "Buat Invoice" (e.g. dokter changed the biaya konsultasi): filled by renderInvoiceChanges() --}}
                     <div id="invoiceChangesAlert" class="alert alert-warning mb-3" style="display:none;"></div>
                     <div class="table-responsive">

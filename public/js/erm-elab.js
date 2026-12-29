@@ -23,6 +23,8 @@ $(document).ready(function () {
 
     let isDirty = false;
     let saving = false;
+    // The saved choice as this page knows it, so the server can tell an untouched one from a changed one
+    let hasilLabSemula = $('input[name="hasil_lab_ditunggu"]:checked').val();
 
     function escapeHtml(value) {
         return $('<div>').text(value == null ? '' : String(value)).html();
@@ -220,6 +222,11 @@ $(document).ready(function () {
         setDirty(true);
     });
 
+    $('input[name="hasil_lab_ditunggu"]').on('change', function () {
+        $('#hasilLabDitunggu').removeClass('is-kurang');
+        setDirty(true);
+    });
+
     // ---- Ulangi permintaan dari kunjungan lab terakhir (adds to what is already checked) ----
     $('#repeatPreviousLab').on('click', function () {
         if (!previousLab) return;
@@ -310,13 +317,28 @@ $(document).ready(function () {
             };
         });
 
+        const pilihan = $('input[name="hasil_lab_ditunggu"]:checked').val();
+        const adaBaru = Object.keys(requestsData).some(function (id) { return !existingLabTestStatuses[id]; });
+        if (cfg.wajibPilihHasilLab && adaBaru && pilihan === undefined) {
+            $('#hasilLabDitunggu').addClass('is-kurang');
+            Swal.fire({
+                icon: 'warning',
+                title: 'Hasil lab ditunggu?',
+                text: 'Pilih dulu Ditunggu atau Tidak ditunggu di bagian Hasil Lab.',
+                confirmButtonText: 'OK'
+            }).then(function () {
+                $('#hasilLabDitunggu')[0].scrollIntoView({ block: 'center' });
+            });
+            return;
+        }
+
         const btn = $(this);
         saving = true;
         btn.prop('disabled', true);
         $.ajax({
             url: cfg.routes.bulkUpdate,
             method: 'POST',
-            data: { visitation_id: visitationId, requests: requestsData, _token: $('meta[name="csrf-token"]').attr('content') },
+            data: { visitation_id: visitationId, requests: requestsData, hasil_lab_ditunggu: pilihan, hasil_lab_semula: hasilLabSemula, _token: $('meta[name="csrf-token"]').attr('content') },
             success: function (response) {
                 // What is saved now is the new baseline for the statuses
                 Object.keys(existingLabTestStatuses).forEach(function (k) { delete existingLabTestStatuses[k]; });
@@ -325,6 +347,11 @@ $(document).ready(function () {
                     existingLabTestStatuses[testId] = r.status;
                     existingLabTestPaket[testId] = r.lab_paket_id;
                 });
+                // Show what is really saved (someone else may have changed it; empty when no test is left)
+                const tersimpan = response.hasil_lab_ditunggu;
+                hasilLabSemula = tersimpan === true ? '1' : (tersimpan === false ? '0' : undefined);
+                $('input[name="hasil_lab_ditunggu"]').each(function () { this.checked = this.value === hasilLabSemula; });
+                $('#hasilLabDitunggu').removeClass('is-kurang');
                 applyLocks();
                 renderSelected();
                 setDirty(false);

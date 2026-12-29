@@ -584,7 +584,8 @@ class StokGudangController extends Controller {
             $stokOpnameId = $request->input('stok_opname_id');
 
             $opnameQuery = StokOpnameItem::query()
-                ->select('obat_id', DB::raw('SUM(stok_fisik) as stok_fisik'));
+                // hpp = the one at Submit (weighted when several gudang are added up)
+                ->select('obat_id', DB::raw('SUM(stok_fisik) as stok_fisik'), DB::raw('COALESCE(SUM(stok_fisik * hpp) / NULLIF(SUM(IF(hpp IS NULL, 0, stok_fisik)), 0), MAX(hpp)) as hpp_opname'));
 
             if ($stokOpnameId) {
                 $opnameQuery->where('stok_opname_id', $stokOpnameId);
@@ -623,7 +624,7 @@ class StokGudangController extends Controller {
                 $obat = $obats->get($item->obat_id);
                 $nama = $obat ? $obat->nama : ('[ID '.$item->obat_id.']');
                 $totalStok = (float) $item->stok_fisik;
-                $hpp = $obat ? ($obat->hpp ?? 0) : 0;
+                $hpp = $item->hpp_opname !== null ? round((float) $item->hpp_opname, 2) : ($obat ? ($obat->hpp ?? 0) : 0);
                 $masuk = $totals[$item->obat_id]['masuk'] ?? 0;
                 $keluar = $totals[$item->obat_id]['keluar'] ?? 0;
 

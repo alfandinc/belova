@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\DB;
  *   -> menunggu_hasil_lab -> selesai
  *
  * Non-clinical visits (produk, lab, event, ...) skip perawat / dokter and follow the rules from tindakan on.
+ * "Hasil lab ditunggu" (dokter's choice in Permintaan Lab): the pasien waits for the hasil and goes back to the dokter,
+ * so on the visit day menunggu_hasil_lab comes right after the perawat and wins over dokter, tindakan, farmasi and kasir.
+ *
  * A visit at the kasir with nothing on the bill yet gets the sub-state "tagihan kosong" (subSql).
  *
  * tindakan = done at the dokter, has tindakan, not paid yet. There is no live "tindakan finished" signal
@@ -34,7 +37,7 @@ class AlurPelayanan
         'tindakan' => ['Menjalani Tindakan', '#db2777', 'fas fa-stethoscope', 'Ada tindakan dan belum dibayar (termasuk yang sudah selesai ditindak dan sedang ke kasir)'],
         'menunggu_farmasi' => ['Menunggu Farmasi', '#6f42c1', 'fas fa-pills', 'Resep belum disubmit farmasi'],
         'menunggu_kasir' => ['Menunggu Kasir', '#e8590c', 'fas fa-cash-register', 'Belum ditransaksikan kasir'],
-        'menunggu_hasil_lab' => ['Menunggu Hasil Lab', '#0891b2', 'fas fa-flask', 'Sudah dibayar, hasil lab belum keluar'],
+        'menunggu_hasil_lab' => ['Menunggu Hasil Lab', '#0891b2', 'fas fa-flask', 'Hasil lab belum keluar: pasien menunggu untuk kembali ke dokter (ditunggu), atau sudah dibayar'],
         'selesai' => ['Selesai', '#20a374', 'fas fa-check-circle', 'Sudah dibayar, resep dilayani, hasil lab (jika ada) keluar'],
         'dibatalkan' => ['Dibatalkan', '#6c757d', 'fas fa-ban', 'Kunjungan dibatalkan'],
         // Not in the strip flow: the day has passed and the patient never arrived (no asesmen perawat)
@@ -66,6 +69,7 @@ class AlurPelayanan
             . " WHEN {$diPoli} AND COALESCE({$v}.status_kunjungan, 0) = 0 AND COALESCE({$v}.status_dokumen, '') = ''"
             . " AND {$v}.tanggal_visitation < '" . now()->toDateString() . "' THEN 'tidak_datang'"
             . " WHEN {$diPoli} AND COALESCE({$v}.status_dokumen, '') = '' THEN 'menunggu_perawat'"
+            . " WHEN " . self::labDitungguSql($v) . " THEN 'menunggu_hasil_lab'"
             . " WHEN {$diPoli} AND NOT ({$masuk}) THEN 'menunggu_dokter'"
             . " WHEN {$diPoli} THEN 'diperiksa_dokter'"
             // No live "tindakan done" signal (SPK is filled after the shift): a visit with tindakan stays here until paid
@@ -107,6 +111,17 @@ class AlurPelayanan
     {
         return "EXISTS (SELECT 1 FROM erm_lab_permintaan ap_lp WHERE ap_lp.visitation_id = {$v}.id"
             . " AND COALESCE(ap_lp.status, '') NOT IN ('completed', 'cancelled') AND ap_lp.cancelled_at IS NULL)";
+    }
+
+    /** The pasien is in the clinic waiting for the hasil lab before going back to the dokter (visit day only). */
+    public static function labDitungguSql(string $v = 'v'): string
+    {
+        if (!Visitation::tracksHasilLabDitunggu()) {
+            return '(1 = 0)';
+        }
+
+        return "({$v}.hasil_lab_ditunggu = 1 AND {$v}.tanggal_visitation = '" . now()->toDateString() . "'"
+            . " AND " . self::labOpenSql($v) . ")";
     }
 
     /** Kasir processed the invoice (any payment method, incl. piutang / asuransi). */
@@ -354,12 +369,20 @@ class AlurPelayanan
             }
             $steps[] = ['label' => 'Selesai periksa', 'at' => $fmt($t['periksa'])];
         }
+        // Ditunggu: the hasil comes before the second consultation, so before farmasi and kasir
+        $labDitunggu = $row->has_lab && !empty($row->hasil_lab_ditunggu);
+        $labStep = ['label' => 'Hasil lab selesai', 'at' => $fmt($t['lab'])];
+        if ($labDitunggu) {
+            // Keep the steps in time order: the dokter may save the asesmen only after the hasil is out
+            $sebelumPeriksa = $clinical && $t['lab'] && $t['periksa'] && $t['lab'] < $t['periksa'];
+            array_splice($steps, $sebelumPeriksa ? count($steps) - 1 : count($steps), 0, [$labStep]);
+        }
         if ($row->has_resep) {
             $steps[] = ['label' => 'Resep disubmit farmasi', 'at' => $fmt($t['resep'])];
         }
         $steps[] = ['label' => 'Transaksi kasir', 'at' => $fmt($t['bayar'])];
-        if ($row->has_lab) {
-            $steps[] = ['label' => 'Hasil lab selesai', 'at' => $fmt($t['lab'])];
+        if ($row->has_lab && !$labDitunggu) {
+            $steps[] = $labStep;
         }
 
         // Minutes between consecutive filled steps
@@ -406,6 +429,9 @@ class AlurPelayanan
         if (Visitation::tracksMulaiDilayani()) {
             $columns[] = 'v.mulai_dilayani_at';
         }
+        if (Visitation::tracksHasilLabDitunggu()) {
+            $columns[] = 'v.hasil_lab_ditunggu';
+        }
 
         return $columns;
     }
@@ -443,7 +469,8 @@ class AlurPelayanan
         $labRows = DB::table('erm_lab_permintaan')->whereIn('visitation_id', $ids)->whereNull('cancelled_at')
             ->whereRaw("COALESCE(status, '') <> 'cancelled'")
             ->groupBy('visitation_id')
-            ->selectRaw("visitation_id, SUM(COALESCE(status, '') <> 'completed') as open_total, MAX(completed_at) as done_at")
+            ->selectRaw("visitation_id, SUM(COALESCE(status, '') <> 'completed') as open_total, MAX(completed_at) as done_at,"
+                . " MIN(COALESCE(requested_at, created_at)) as diminta_at")
             ->get()->keyBy('visitation_id');
         $labPending = $labRows->map(fn ($l) => (int) $l->open_total);
 
@@ -471,14 +498,19 @@ class AlurPelayanan
             ];
             $r->has_lab = $labRows->has($id);
 
+            // Ditunggu: after the hasil came out the pasien moves on, so waiting is counted from then, not from before the lab
+            $labKeluar = !empty($r->hasil_lab_ditunggu) ? $times['lab'] : null;
+            $setelahLab = fn ($at) => $at && $labKeluar && $labKeluar > $at ? $labKeluar : $at;
+
             $since = match ($r->tahap) {
                 'menunggu_perawat' => $times['mulai'] ?? $times['daftar'],
-                'menunggu_dokter' => $times['perawat'] ?? $r->updated_at,
-                'diperiksa_dokter' => $times['masuk'],
-                'tindakan' => $times['periksa'],
-                'menunggu_farmasi' => $times['bayar'] ?? $times['periksa'],
-                'menunggu_kasir' => $times['resep'] ?? $times['periksa'],
-                'menunggu_hasil_lab' => $times['bayar'],
+                'menunggu_dokter' => $setelahLab($times['perawat'] ?? $r->updated_at),
+                'diperiksa_dokter' => $setelahLab($times['masuk']),
+                'tindakan' => $setelahLab($times['periksa']),
+                'menunggu_farmasi' => $setelahLab($times['bayar'] ?? $times['periksa']),
+                'menunggu_kasir' => $setelahLab($times['resep'] ?? $times['periksa']),
+                // Not paid yet = ditunggu: waiting since the dokter asked for it
+                'menunggu_hasil_lab' => $times['bayar'] ?? ($labRows->has($id) ? $labRows[$id]->diminta_at : null),
                 'selesai' => $times['lab'] ?? $times['bayar'],
                 default => null,
             };

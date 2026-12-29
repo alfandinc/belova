@@ -4,6 +4,7 @@ namespace App\Services\ERM;
 
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\Csv;
 
 /**
  * Reads a free-form stok opname sheet (No / Kategori / Nama Barang / Satuan / Stok Riil, or the old
@@ -135,8 +136,10 @@ class StokOpnameExcelMatcher
      */
     public function baca(string $path): array
     {
-        $sheet = IOFactory::load($path)->getSheet(0);
-        $data = $sheet->toArray(null, true, false, false);
+        $reader = IOFactory::createReaderForFile($path);
+        $data = $reader instanceof Csv
+            ? self::bacaCsv($path)
+            : $reader->load($path)->getSheet(0)->toArray(null, true, false, false);
 
         [$headerIdx, $kolom] = $this->cariHeader($data);
         if ($headerIdx === null) {
@@ -160,10 +163,43 @@ class StokOpnameExcelMatcher
                 'satuan' => isset($kolom['satuan']) ? trim((string) ($line[$kolom['satuan']] ?? '')) : '',
                 'qty_raw' => $qtyRaw === null ? '' : trim((string) $qtyRaw),
                 'qty' => self::angka($qtyRaw),
+                // "1.250" was read as 1250: shown in the preview so the user can check it
+                'ribuan' => is_string($qtyRaw) && self::ribuan($qtyRaw),
             ];
         }
 
         return ['rows' => $rows, 'kolom' => $kolom];
+    }
+
+    /**
+     * Csv rows with every cell as text: "1.250" would otherwise already be the number 1.25 when angka() sees it.
+     */
+    private static function bacaCsv(string $path): array
+    {
+        $isi = (string) file_get_contents($path);
+        if (str_starts_with($isi, "\xFF\xFE")) {
+            $isi = mb_convert_encoding(substr($isi, 2), 'UTF-8', 'UTF-16LE');
+        } elseif (str_starts_with($isi, "\xEF\xBB\xBF")) {
+            $isi = substr($isi, 3);
+        } elseif (!mb_check_encoding($isi, 'UTF-8')) {
+            $isi = mb_convert_encoding($isi, 'UTF-8', 'Windows-1252');
+        }
+        // Separator = the one used most in the first lines (Excel Indonesia writes ";")
+        $awal = implode("\n", array_slice(preg_split('/\R/', substr($isi, 0, 20000)), 0, 15));
+        $jumlah = array_map(fn ($p) => substr_count($awal, $p), [',' => ',', ';' => ';', "\t" => "\t", '|' => '|']);
+        arsort($jumlah);
+        $pemisah = (string) array_key_first($jumlah);
+
+        $f = fopen('php://temp', 'r+');
+        fwrite($f, $isi);
+        rewind($f);
+        $data = [];
+        while (($baris = fgetcsv($f, null, $pemisah, '"', '')) !== false) {
+            $data[] = $baris;
+        }
+        fclose($f);
+
+        return $data;
     }
 
     /**
@@ -218,7 +254,17 @@ class StokOpnameExcelMatcher
     }
 
     /**
-     * Number from a cell: 12 / 0.2 / "0,2" / "1.250,5" / "1,250.5". Null when blank or not a number.
+     * Text with one kind of separator and groups of exactly three digits ("1.250", "12,000", "1.250.000").
+     * Stok has at most 2 decimals, so three digits after the mark are thousands, not decimals.
+     */
+    private static function ribuan(string $s): bool
+    {
+        return (bool) preg_match('/^[1-9]\d{0,2}(\.\d{3})+$|^[1-9]\d{0,2}(,\d{3})+$/', trim($s));
+    }
+
+    /**
+     * Number from a cell: 12 / 0.2 / "0,2" / "1.250" (1250) / "1.250,5" / "1,250.5". Null when blank or not
+     * a number.
      */
     public static function angka($v): ?float
     {
@@ -232,7 +278,9 @@ class StokOpnameExcelMatcher
         if ($s === '') {
             return null;
         }
-        if (str_contains($s, ',') && str_contains($s, '.')) {
+        if (self::ribuan($s)) {
+            $s = str_replace(['.', ','], '', $s);
+        } elseif (str_contains($s, ',') && str_contains($s, '.')) {
             // Whichever comes last is the decimal mark
             $s = strrpos($s, ',') > strrpos($s, '.')
                 ? str_replace(',', '.', str_replace('.', '', $s))

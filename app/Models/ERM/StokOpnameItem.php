@@ -20,6 +20,9 @@ class StokOpnameItem extends Model
         'selisih',
         'notes',
         'batch_snapshot',
+        'dihitung_oleh', // user who counted it
+        'dihitung_at',
+        'hpp', // at Submit; NULL while the opname runs (then the master HPP counts)
     ];
 
     protected $casts = [
@@ -27,6 +30,8 @@ class StokOpnameItem extends Model
         'stok_sistem' => 'decimal:2',
         'stok_fisik' => 'decimal:2',
         'selisih' => 'decimal:2',
+        'dihitung_at' => 'datetime',
+        'hpp' => 'decimal:2',
     ];
 
     public function stokOpname()
