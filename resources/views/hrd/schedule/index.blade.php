@@ -177,7 +177,7 @@
                         @if($canEdit)
                         <div class="dropdown-divider"></div>
                         <h6 class="dropdown-header">Cuti &amp; libur</h6>
-                        <a href="#" class="dropdown-item" id="leave-capacity-btn"><i class="fa fa-users fa-fw mr-1"></i>Kuota libur harian</a>
+                        <a href="#" class="dropdown-item" id="leave-capacity-btn"><i class="fa fa-users fa-fw mr-1"></i>Batas cuti &amp; libur</a>
                         <a href="#" class="dropdown-item" id="reset-annual-btn"><i class="fa fa-undo fa-fw mr-1"></i>Reset cuti tahunan</a>
                         <a href="#" class="dropdown-item" id="pasangkan-all-btn"><i class="fa fa-link fa-fw mr-1"></i>Pasangkan ganti libur tanpa tanggal</a>
                         <a href="#" class="dropdown-item" id="libur-nasional-btn"><i class="fa fa-calendar-day fa-fw mr-1"></i>Libur nasional</a>
@@ -319,18 +319,21 @@
         </div>
     </div>
 
-    {{-- Kuota libur harian --}}
+    {{-- Batas cuti & libur: orang per hari + hari berturut-turut --}}
     <div class="modal fade" id="kuotaModal" tabindex="-1" role="dialog" aria-hidden="true">
         <div class="modal-dialog modal-sm" role="document">
             <form class="modal-content" id="kuota-form">
                 <div class="modal-header">
-                    <h5 class="modal-title">Kuota libur harian</h5>
+                    <h5 class="modal-title">Batas cuti &amp; libur</h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
                     <label for="kuota-input">Maksimal karyawan libur per hari</label>
                     <input type="number" id="kuota-input" class="form-control" min="1" max="100" required>
                     <small class="form-text text-muted">Jika tercapai, karyawan lain tidak bisa mengajukan libur di tanggal tersebut.</small>
+                    <label for="berturut-input" class="mt-3">Maksimal hari berturut-turut per karyawan</label>
+                    <input type="number" id="berturut-input" class="form-control" min="0" max="365" required>
+                    <small class="form-text text-muted">Pengajuan yang bersambung dihitung jadi satu. Isi 0 untuk tanpa batas.</small>
                     <div class="invalid-feedback d-block" id="kuota-error"></div>
                 </div>
                 <div class="modal-footer">
@@ -972,18 +975,19 @@
             .finally(function () { showLoading(false); })
             .then(function (data) {
                 $('#kuota-input').val(data.capacity || 2);
+                $('#berturut-input').val(data.max_consecutive_days);
                 $('#kuotaModal').modal('show');
             })
-            .catch(function (err) { showAlert('danger', err.message || 'Gagal memuat kuota libur'); });
+            .catch(function (err) { showAlert('danger', err.message || 'Gagal memuat batas cuti & libur'); });
     }
     $(document).on('shown.bs.modal', '#kuotaModal', function () { $('#kuota-input').trigger('focus').trigger('select'); });
     $(document).on('submit', '#kuota-form', function (e) {
         e.preventDefault();
         var $btn = $('#kuota-save').prop('disabled', true);
-        jatahRequest(URLS.leaveCapacityUpdate, 'POST', { capacity: $('#kuota-input').val() })
+        jatahRequest(URLS.leaveCapacityUpdate, 'POST', { capacity: $('#kuota-input').val(), max_consecutive_days: $('#berturut-input').val() })
             .then(function (res) {
                 $('#kuotaModal').modal('hide');
-                showAlert('success', 'Kuota libur harian: ' + res.capacity + ' orang');
+                showAlert('success', 'Batas libur: ' + res.capacity + ' orang per hari, ' + (res.max_consecutive_days > 0 ? 'maks. ' + res.max_consecutive_days + ' hari berturut-turut' : 'tanpa batas hari berturut-turut'));
             })
             .catch(function (err) { $('#kuota-error').text(err.message); })
             .finally(function () { $btn.prop('disabled', false); });

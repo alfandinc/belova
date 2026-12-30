@@ -55,6 +55,7 @@ class MainNavigation
             ]],
             ['label' => 'Bisnis', 'modules' => [
                 $this->akuntansi(),
+                $this->pembukuan(),
                 $this->marketing(),
                 $this->crm(),
                 $this->sosmed(),
@@ -164,14 +165,22 @@ class MainNavigation
         ]);
     }
 
+    /** The books per company: accounts, journals, settings. */
+    private function pembukuan(): array
+    {
+        return $this->module('pembukuan', 'Akuntansi', 'book-open', $this->can('Admin', 'Finance') ? [
+            $this->item('Kas & Bank', 'credit-card', url('/akuntansi/kas'), $this->badge('akuntansi_kas', 'warning', 'Kas masuk / keluar menunggu persetujuan')),
+            $this->item('Tutup Kasir', 'check-square', url('/akuntansi/tutup-kasir'), $this->badge('akuntansi_tutup_kasir', 'warning', 'Selisih kas menunggu persetujuan')),
+            $this->item('Perlu Dicek', 'alert-circle', url('/akuntansi/perlu-dicek'), $this->badge('akuntansi_cek', 'warning', 'Transaksi yang perlu dicek')),
+            $this->item('Jurnal', 'edit-3', url('/akuntansi/jurnal')),
+            $this->item('Daftar Akun', 'list', url('/akuntansi/akun')),
+            $this->item('Pengaturan', 'settings', url('/akuntansi/pengaturan')),
+        ] : ($this->can('Kasir') ? [$this->item('Tutup Kasir', 'check-square', url('/akuntansi/tutup-kasir'))] : []));
+    }
+
     private function akuntansi(): array
     {
-        $akuntansi = $this->can('Admin', 'Finance');
-
         return $this->module('akuntansi', 'Keuangan', 'book', [
-            
-            $akuntansi ? $this->item('Daftar Akun', 'list', $this->route('finance.akun.index')) : null,
-            $akuntansi ? $this->item('Jurnal Umum', 'edit-3', $this->route('finance.jurnal.index')) : null,
             $this->can('Admin', 'Finance', 'Manager', 'Ceo') ? $this->item('Laporan Omset', 'trending-up', $this->route('finance.omset.index')) : null,
             $this->can('Admin', 'Finance', 'Kasir') ? $this->item('Laporan Keuangan', 'pie-chart', $this->route('finance.laporan-keuangan.index')) : null,
             // Company-wide fund request: open to more roles than the accounting pages above

@@ -164,6 +164,35 @@ class Invoice extends Model
         return max(0.0, (float) ($this->total_amount ?? 0) - (float) ($this->retur_amount ?? 0));
     }
 
+    /**
+     * Overpayment left by lowering a paid invoice and not handed back yet. Every log that touches the payment stores it
+     * as "kelebihan"; older logs only had change_amount, where change given at the kasir has to be left out.
+     */
+    public function kelebihanBelumKembali(): float
+    {
+        $logs = InvoiceEditLog::where('invoice_id', $this->id)->orderBy('id')->get(['id', 'old_values', 'new_values']);
+        $last = $logs->last(fn ($log) => isset($log->new_values['kelebihan']));
+        if ($last) {
+            $refunded = $logs->where('id', '>', $last->id)->sum(fn ($log) => (float) ($log->new_values['refund_amount'] ?? 0));
+
+            return max(0.0, round((float) $last->new_values['kelebihan'] - $refunded, 2));
+        }
+
+        $changes = $logs->filter(fn ($log) => isset($log->old_values['change_amount'], $log->new_values['change_amount']));
+        if ($changes->isEmpty()) {
+            return 0.0;
+        }
+        $fromEdits = (float) $changes->last()->new_values['change_amount'] - (float) $changes->first()->old_values['change_amount'];
+
+        return max(0.0, round($fromEdits - $logs->sum(fn ($log) => (float) ($log->new_values['refund_amount'] ?? 0)), 2));
+    }
+
+    /** Money of the patient that is still here: change given at the kasir is gone, an overpayment not handed back yet is not. */
+    public function uangDipegang(): float
+    {
+        return round((float) $this->amount_paid - (float) $this->change_amount + $this->kelebihanBelumKembali(), 2);
+    }
+
     public function items()
     {
         return $this->hasMany(InvoiceItem::class, 'invoice_id');

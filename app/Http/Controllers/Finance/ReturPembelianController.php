@@ -11,6 +11,7 @@ use App\Models\ERM\Obat;
 use App\Models\ERM\ResepFarmasi;
 use App\Models\ERM\KartuStok;
 use App\Models\ERM\GudangMapping;
+use App\Services\Akuntansi\Otomatis\Pemicu;
 use App\Services\Finance\TransactionRecorderService;
 use App\Services\ERM\StokService;
 use Illuminate\Http\Request;
@@ -418,6 +419,7 @@ class ReturPembelianController extends Controller
             // A retur can settle the invoice (what remained was cancelled), which is when other member items count
             $membership->syncFromInvoice($invoice->id);
         }
+        Pemicu::invoice($retur->invoice_id); // runs once the caller's transaction is committed
     }
 
     /**
@@ -586,6 +588,7 @@ class ReturPembelianController extends Controller
             app(\App\Services\Finance\PasienMembershipStatusService::class)->syncFromInvoice($invoice->id);
 
             DB::commit();
+            Pemicu::invoice($invoice->id);
 
             return response()->json([
                 'success' => true,

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\HRD;
 
 use App\Exports\EmployeeExport;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\HRD\Concerns\ResolvesDirectManagerApprovals;
 use App\Models\HRD\Division;
 use App\Models\HRD\Employee;
 use App\Models\HRD\EmployeeLog;
@@ -19,6 +20,8 @@ use Yajra\DataTables\Facades\DataTables;
 
 class EmployeeController extends Controller
 {
+    use ResolvesDirectManagerApprovals;
+
     private const DOCUMENTS = ['doc_cv', 'doc_ktp', 'doc_pendukung']; // contract documents live on the contracts
 
     /** Hrd / Admin change karyawan data (see routes); Ceo / Head Manager only view it. */
@@ -518,6 +521,30 @@ class EmployeeController extends Controller
                     'roles' => $employee->user->roles->pluck('name')->all(),
                 ] : null,
             ],
+        ]);
+    }
+
+    /**
+     * Atasan langsung & bawahan langsung (modal content). Same resolver as the pengajuan approvals, so this
+     * shows exactly who approves this employee's cuti / lembur / tidak masuk.
+     */
+    public function struktur($id)
+    {
+        $employee = Employee::withInactive()->with('positions')->findOrFail($id);
+        $karyawan = fn(array $ids) => Employee::with('positions.divisions')->whereIn('id', $ids)->orderBy('nama')->get();
+        $parentPositionIds = $this->getDirectParentPositionIds($employee);
+
+        return response()->json([
+            'success' => true,
+            'html' => view('hrd.employee._struktur', [
+                'employee' => $employee,
+                'atasan' => $karyawan($this->getDirectManagerEmployeeIds($employee)),
+                'bawahan' => $karyawan($this->getSubordinateEmployeeIds($employee)),
+                'punyaPosisiAtasan' => !empty($parentPositionIds),
+                // Atasan positions without an active karyawan
+                'posisiKosong' => Position::whereIn('id', $parentPositionIds)->whereDoesntHave('employees')
+                    ->orderBy('name')->pluck('name'),
+            ])->render(),
         ]);
     }
 

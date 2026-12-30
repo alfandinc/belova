@@ -87,7 +87,7 @@ class Revenue
         return self::cutoffDateSql('COALESCE(r.processed_date, r.created_at)', 'fi.visitation_id');
     }
 
-    private static function cutoffDateSql(string $dateSql, string $visitationSql): string
+    public static function cutoffDateSql(string $dateSql, string $visitationSql): string
     {
         return "DATE(SUBTIME({$dateSql}, COALESCE((
             SELECT rk.report_cutoff_time FROM erm_visitations rv

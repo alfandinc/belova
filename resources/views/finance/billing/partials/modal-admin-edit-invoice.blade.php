@@ -138,7 +138,7 @@ $(function() {
         var discount = $('#aei-discount-type').val() === '%' ? subtotal * Math.min(100, dv) / 100 : Math.min(subtotal, dv);
         var tax = (subtotal - discount) * num($('#aei-tax')) / 100;
         var total = Math.ceil(subtotal - discount + tax + fees);
-        var paid = Number(current.amount_paid) || 0;
+        var paid = Number(current.uang_dipegang) || 0; // without the change given at the kasir
         var $s = function(k) { return $modal.find('[data-sum="' + k + '"]'); };
         $s('subtotal').text(rupiah(subtotal));
         $s('discount').text('- ' + rupiah(discount));

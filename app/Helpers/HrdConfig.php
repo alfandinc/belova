@@ -46,6 +46,21 @@ class HrdConfig
         self::writeAll($data);
     }
 
+    /** Most days off in a row an employee may request (default 2); 0 = no limit. */
+    public static function getLeaveMaxConsecutiveDays(): int
+    {
+        $val = self::readAll()['leave_max_consecutive_days'] ?? null;
+
+        return is_numeric($val) && (int) $val >= 0 ? (int) $val : 2;
+    }
+
+    public static function setLeaveMaxConsecutiveDays(int $days): void
+    {
+        $data = self::readAll();
+        $data['leave_max_consecutive_days'] = max(0, $days);
+        self::writeAll($data);
+    }
+
     /** Y-m-d from which worked Sundays / holidays count for ganti libur (older data is ignored). */
     public static function getGantiLiburMulai(): string
     {

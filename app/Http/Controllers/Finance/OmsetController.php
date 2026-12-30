@@ -142,6 +142,7 @@ class OmsetController extends Controller
                 'new_values' => ['transaction_date' => $new->format('Y-m-d H:i')],
             ]);
         });
+        \App\Services\Akuntansi\Otomatis\Pemicu::invoice($invoice->id);
 
         return response()->json([
             'success' => true,
@@ -197,6 +198,7 @@ class OmsetController extends Controller
                 'new_values' => ['retur_number' => $retur->retur_number, 'retur_date' => $new->format('Y-m-d H:i')],
             ]);
         });
+        \App\Services\Akuntansi\Otomatis\Pemicu::invoice($retur->invoice_id);
 
         return response()->json([
             'success' => true,

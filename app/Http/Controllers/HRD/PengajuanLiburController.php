@@ -61,6 +61,31 @@ class PengajuanLiburController extends Controller
         return $blocked;
     }
 
+    /**
+     * Number of consecutive days off the employee would have with this range, joined with their other
+     * non-rejected requests that touch it (so two back-to-back requests count as one long leave).
+     */
+    private function consecutiveDays(int $employeeId, Carbon $start, Carbon $end): int
+    {
+        $start = $start->copy()->startOfDay();
+        $end = $end->copy()->startOfDay();
+        $covering = fn(Carbon $day) => PengajuanLibur::where('employee_id', $employeeId)
+            ->whereDate('tanggal_mulai', '<=', $day->toDateString())
+            ->whereDate('tanggal_selesai', '>=', $day->toDateString())
+            ->where(fn($q) => $q->whereNull('status_manager')->orWhere('status_manager', '!=', 'ditolak'))
+            ->where(fn($q) => $q->whereNull('status_hrd')->orWhere('status_hrd', '!=', 'ditolak'))
+            ->first();
+
+        while ($before = $covering($start->copy()->subDay())) {
+            $start = $before->tanggal_mulai->copy()->startOfDay();
+        }
+        while ($after = $covering($end->copy()->addDay())) {
+            $end = $after->tanggal_selesai->copy()->startOfDay();
+        }
+
+        return $this->inclusiveDayCount($start, $end);
+    }
+
     private function overlapFilter($query, Carbon $filterStart, Carbon $filterEnd)
     {
         return $query->whereDate('tanggal_mulai', '<=', $filterEnd)
@@ -90,9 +115,12 @@ class PengajuanLiburController extends Controller
         }
 
         $blockedDates = $this->getBlockedDatesByCapacity($start, $end);
+        $employee = Auth::user()->employee;
 
         return response()->json([
             'success' => true,
+            'consecutiveDays' => $employee ? $this->consecutiveDays($employee->id, $start, $end) : null,
+            'maxConsecutiveDays' => HrdConfig::getLeaveMaxConsecutiveDays(),
             'capacityExceeded' => count($blockedDates) > 0,
             'capacity' => HrdConfig::getLeaveDailyCapacity(),
             'blockedDates' => $blockedDates,
@@ -274,6 +302,7 @@ class PengajuanLiburController extends Controller
             'isHrd' => $isHrd,
             'hasEmployeeProfile' => (bool) $employee,
             'saldo' => $employee ? $this->getSaldoSummary($employee) : null,
+            'maxBerturut' => HrdConfig::getLeaveMaxConsecutiveDays(),
             'teamPending' => $teamPending,
             'hrdPending' => $hrdPending,
             'defaultDateStart' => $filterStart->toDateString(),
@@ -343,6 +372,18 @@ class PengajuanLiburController extends Controller
             return $this->errorResponse($request, 'Anda sudah memiliki pengajuan libur pada tanggal '
                 . $overlap->tanggal_mulai->translatedFormat('j F Y') . ' - ' . $overlap->tanggal_selesai->translatedFormat('j F Y')
                 . ' yang belum ditolak.');
+        }
+
+        // Longest leave allowed in a row (0 = no limit), including requests right before / after this one
+        $maxBerturut = HrdConfig::getLeaveMaxConsecutiveDays();
+        if ($maxBerturut > 0) {
+            $berturut = $this->consecutiveDays($employee->id, $tanggalMulai, $tanggalSelesai);
+            if ($berturut > $maxBerturut) {
+                return $this->errorResponse($request, 'Cuti/libur maksimal ' . $maxBerturut . ' hari berturut-turut. '
+                    . ($berturut > $totalHari
+                        ? 'Digabung dengan pengajuan Anda yang bersambung, totalnya menjadi ' . $berturut . ' hari.'
+                        : 'Anda mengajukan ' . $totalHari . ' hari.'));
+            }
         }
 
         // Capacity check: ensure no date in the range already reached the daily limit

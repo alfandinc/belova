@@ -13,6 +13,7 @@ namespace App\Support;
 class SystemUpdates
 {
     public const RILIS = [
+        ['versi' => '2026-12-30', 'judul' => 'Akuntansi: Jurnal Otomatis, Kas & Tutup Kasir 30/12/2026', 'tanggal' => '30 Des 2026'],
         ['versi' => '2026-12-29', 'judul' => 'Surat Sehat, Resume Medis & Kertas A4 / A5 29/12/2026', 'tanggal' => '29 Des 2026'],
         ['versi' => '2026-12-27', 'judul' => 'Stok Opname & Permintaan Lab 29/12/2026', 'tanggal' => '29 Des 2026'],
         ['versi' => '2026-12-25', 'judul' => 'Perbaikan Rawat Jalan, Asesmen & E-Resep 25/12/2026', 'tanggal' => '25 Des 2026'],

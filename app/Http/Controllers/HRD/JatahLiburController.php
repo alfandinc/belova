@@ -29,6 +29,7 @@ class JatahLiburController extends Controller
         return response()->json([
             'success' => true,
             'capacity' => HrdConfig::getLeaveDailyCapacity(),
+            'max_consecutive_days' => HrdConfig::getLeaveMaxConsecutiveDays(),
         ]);
     }
 
@@ -36,12 +37,20 @@ class JatahLiburController extends Controller
     {
         $request->validate([
             'capacity' => 'required|integer|min:1|max:100',
+            'max_consecutive_days' => 'sometimes|required|integer|min:0|max:365',
+        ], [], [
+            'capacity' => 'karyawan libur per hari',
+            'max_consecutive_days' => 'hari berturut-turut',
         ]);
         HrdConfig::setLeaveDailyCapacity((int)$request->input('capacity'));
+        if ($request->has('max_consecutive_days')) {
+            HrdConfig::setLeaveMaxConsecutiveDays((int) $request->input('max_consecutive_days'));
+        }
         return response()->json([
             'success' => true,
-            'message' => 'Kuota libur harian berhasil diperbarui',
+            'message' => 'Batas cuti & libur berhasil diperbarui',
             'capacity' => HrdConfig::getLeaveDailyCapacity(),
+            'max_consecutive_days' => HrdConfig::getLeaveMaxConsecutiveDays(),
         ]);
     }
 

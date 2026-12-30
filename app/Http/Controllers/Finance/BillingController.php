@@ -24,6 +24,7 @@ use App\Models\Marketing\PromoItem;
 use App\Models\Marketing\PromoVoucher;
 use App\Support\Marketing\PromoVouchers;
 use App\Services\Finance\PasienMembershipStatusService;
+use App\Services\Akuntansi\Otomatis\Pemicu;
 use App\Services\Finance\TransactionRecorderService;
 use App\Services\ERM\StokService;
 use App\Models\ERM\PaketRacikan;
@@ -4728,6 +4729,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
 
             DB::commit();
             $this->invoiceCutBudget = null;
+            if ($mode === 'payment') {
+                Pemicu::invoice($invoice->id); // journal; never fails the payment
+            }
 
             // Determine paid status using the same integer-ceil comparison used for stock reduction
             $invoiceAmountPaidRaw = floatval($invoice->amount_paid ?? 0);
@@ -6078,6 +6082,7 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 throw new \RuntimeException($blocker);
             }
             $old = $invoice->only(['subtotal', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'shortage_amount', 'status']);
+            $kelebihan = $invoice->kelebihanBelumKembali(); // stays to be handed back; amount_paid below leaves it out
 
             $this->invoiceCutBudget = null;
             $lines = [];
@@ -6146,13 +6151,14 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
                 'reason' => 'Tambah item setelah lunas (' . $names . '): ' . trim($data['reason']),
                 'old_values' => $old,
                 'new_values' => $invoice->only(['subtotal', 'tax', 'total_amount', 'amount_paid', 'change_amount', 'shortage_amount', 'status'])
-                    + ['diterima' => $received, 'piutang_tambahan' => $unpaid, 'metode' => $data['payment_method']],
+                    + ['diterima' => $received, 'piutang_tambahan' => $unpaid, 'metode' => $data['payment_method'], 'kelebihan' => $kelebihan],
             ]);
 
             app(PasienMembershipStatusService::class)->syncFromInvoice($invoice->id);
 
             DB::commit();
             $this->invoiceCutBudget = null;
+            Pemicu::invoice($invoice->id);
 
             return response()->json([
                 'message' => 'Item ditambahkan ke invoice ' . $invoice->invoice_number . ': Rp ' . number_format($due, 0, ',', '.')
@@ -6383,8 +6389,9 @@ if (!empty($desc) && !in_array($desc, $feeDescriptions)) {
             'user_id' => Auth::id(),
             'reason' => $logPrefix . $reason,
             'old_values' => $old + ['kas_dihapus' => $summary['kas_count'], 'kas_net' => $summary['kas_net'], 'piutang_dihapus' => $summary['piutang_count'], 'stok_dikembalikan' => $summary['obat']],
-            'new_values' => $reset,
+            'new_values' => $reset + ['kelebihan' => 0],
         ]);
+        Pemicu::invoice($invoice->id); // runs once the caller's transaction is committed
     }
 
     /**

@@ -59,6 +59,7 @@ require __DIR__ . '/web/pencarian.php';
 require __DIR__ . '/web/erm.php';
 require __DIR__ . '/web/stok.php';
 require __DIR__ . '/web/finance.php';
+require __DIR__ . '/web/akuntansi.php';
 require __DIR__ . '/web/marketing.php';
 require __DIR__ . '/web/inventory.php';
 require __DIR__ . '/web/hrd.php';

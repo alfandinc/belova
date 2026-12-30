@@ -57,6 +57,14 @@ class NavigationBadges
             $counts['harga_tindakan_menunggu'] = $this->safe(fn () => \App\Models\ERM\TindakanHargaPengajuan::where('status', 'menunggu')->count());
         }
 
+        if ($user->hasAnyRole(['Admin', 'Finance'])) {
+            $counts['akuntansi_cek'] = $this->safe(fn () => \App\Models\Akuntansi\Cek::siap() ? \App\Models\Akuntansi\Cek::terbuka()->count() : 0);
+        }
+        if ($user->hasRole('Admin')) {
+            $counts['akuntansi_kas'] = $this->safe(fn () => \App\Models\Akuntansi\Jurnal::whereIn('jenis', \App\Models\Akuntansi\Jurnal::JENIS_KAS)->where('status', 'menunggu')->count());
+            $counts['akuntansi_tutup_kasir'] = $this->safe(fn () => \App\Models\Akuntansi\TutupKasir::where('status', 'menunggu')->count());
+        }
+
         if ($user->hasAnyRole(['Admin', 'Rnd'])) {
             // Products with a sertifikasi ending within 90 days or already ended (same as the "Perlu perpanjangan" card)
             $counts['rnd_sertifikasi'] = $this->safe(fn () => \App\Models\Rnd\RndProduk::query()

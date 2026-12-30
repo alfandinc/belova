@@ -3,9 +3,7 @@
 use App\Http\Controllers\ERM\NotificationController;
 use App\Http\Controllers\FinanceDashboardController;
 use App\Http\Controllers\Finance\BillingController;
-use App\Http\Controllers\Finance\FinanceAkunController;
 use App\Http\Controllers\Finance\FinanceApproverController;
-use App\Http\Controllers\Finance\FinanceJurnalController;
 use App\Http\Controllers\Finance\FinancePengajuanDanaController;
 use App\Http\Controllers\Finance\FinanceRekeningController;
 use App\Http\Controllers\Finance\FinanceReportController;
@@ -84,24 +82,12 @@ Route::prefix('finance')->middleware('role:Kasir|Admin|Farmasi|Finance|Employee|
             Route::get('/laporan-keuangan/detail-data', [FinanceReportController::class, 'detailData'])->name('finance.laporan-keuangan.detail-data');
         });
         Route::middleware('role:Admin|Finance')->group(function () {
-            Route::get('/akun', [FinanceAkunController::class, 'index'])->name('finance.akun.index');
-            Route::get('/akun/data', [FinanceAkunController::class, 'data'])->name('finance.akun.data');
-            Route::post('/akun', [FinanceAkunController::class, 'store'])->name('finance.akun.store');
-            Route::get('/akun/{akun}', [FinanceAkunController::class, 'show'])->name('finance.akun.show');
-            Route::put('/akun/{akun}', [FinanceAkunController::class, 'update'])->name('finance.akun.update');
-            Route::delete('/akun/{akun}', [FinanceAkunController::class, 'destroy'])->name('finance.akun.destroy');
             Route::get('/metode-bayar', [MetodeBayarController::class, 'index'])->name('finance.metode-bayar.index');
             Route::get('/metode-bayar/data', [MetodeBayarController::class, 'data'])->name('finance.metode-bayar.data');
             Route::post('/metode-bayar', [MetodeBayarController::class, 'store'])->name('finance.metode-bayar.store');
             Route::get('/metode-bayar/{metodeBayar}', [MetodeBayarController::class, 'show'])->name('finance.metode-bayar.show');
             Route::put('/metode-bayar/{metodeBayar}', [MetodeBayarController::class, 'update'])->name('finance.metode-bayar.update');
             Route::delete('/metode-bayar/{metodeBayar}', [MetodeBayarController::class, 'destroy'])->name('finance.metode-bayar.destroy');
-            Route::get('/jurnal', [FinanceJurnalController::class, 'index'])->name('finance.jurnal.index');
-            Route::get('/jurnal/data', [FinanceJurnalController::class, 'data'])->name('finance.jurnal.data');
-            Route::post('/jurnal', [FinanceJurnalController::class, 'store'])->name('finance.jurnal.store');
-            Route::get('/jurnal/{jurnal}', [FinanceJurnalController::class, 'show'])->name('finance.jurnal.show');
-            Route::put('/jurnal/{jurnal}', [FinanceJurnalController::class, 'update'])->name('finance.jurnal.update');
-            Route::delete('/jurnal/{jurnal}', [FinanceJurnalController::class, 'destroy'])->name('finance.jurnal.destroy');
             // Old Target Revenue page: targets are now set from Laporan Omset ("Atur Target")
             Route::get('/revenue-targets', [FinanceRevenueTargetController::class, 'legacy'])->name('finance.revenue-targets.index');
         });

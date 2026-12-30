@@ -9,6 +9,7 @@ use App\Models\Finance\InvoiceEditLog;
 use App\Models\Finance\Piutang;
 use App\Models\Finance\ReturPembelian;
 use App\Services\Finance\PasienMembershipStatusService;
+use App\Services\Akuntansi\Otomatis\Pemicu;
 use App\Services\Finance\TransactionRecorderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Admin-only edit of a processed invoice: item unit price / discount and the invoice discount / tax.
- * Quantities and stock are never touched. amount_paid stays as received; kekurangan, kembalian, status
+ * Quantities and stock are never touched. The money received stays the same; kekurangan, kembalian, status
  * and the piutang follow the new total. Every edit is logged with a reason.
  */
 class InvoiceEditController extends Controller
@@ -55,9 +56,10 @@ class InvoiceEditController extends Controller
             'invoice_number' => $invoice->invoice_number,
             'pasien' => optional(optional($invoice->visitation)->pasien)->nama,
             'editable_error' => $this->notEditableReason($invoice),
-            'refund_due' => $this->refundDue($invoice),
+            'refund_due' => $invoice->kelebihanBelumKembali(),
             'payment_method' => $invoice->payment_method,
             'amount_paid' => (float) $invoice->amount_paid,
+            'uang_dipegang' => $invoice->uangDipegang(),
             'total_amount' => (float) $invoice->total_amount,
             'discount_type' => $invoice->discount_type ?: '%',
             'discount_value' => (float) $invoice->discount_value,
@@ -141,7 +143,6 @@ class InvoiceEditController extends Controller
                 : min($subtotal, $discountValue);
             $taxPercentage = (float) $data['tax_percentage'];
             $taxAmount = ($subtotal - $discountAmount) * $taxPercentage / 100;
-            $oldTotal = (float) $invoice->total_amount;
             $newTotal = (float) ceil($subtotal - $discountAmount + $taxAmount + $fees);
 
             $invoice->subtotal = $subtotal;
@@ -152,10 +153,14 @@ class InvoiceEditController extends Controller
             $invoice->tax_percentage = $taxPercentage;
             $invoice->total_amount = $newTotal;
 
-            // amount_paid is money already received: keep it, recompute what follows from the new total
-            $paid = (float) $invoice->amount_paid;
+            // What the new total is measured against
+            $held = $invoice->uangDipegang();
+            $shortage = max(0, $newTotal - $held);
+            $excess = max(0, $held - $newTotal);
+            $paid = $shortage > 0 ? $held : max((float) $invoice->amount_paid, $held);
+            $invoice->amount_paid = $paid;
             $invoice->change_amount = max(0, $paid - $newTotal);
-            $invoice->shortage_amount = max(0, $newTotal - $paid);
+            $invoice->shortage_amount = $shortage;
             $paidInt = (int) ceil($paid);
             $totalInt = (int) ceil($newTotal);
             if ($totalInt <= 0 || $paidInt >= $totalInt) {
@@ -178,7 +183,7 @@ class InvoiceEditController extends Controller
             }
             $invoice->save();
 
-            $this->syncPiutang($invoice, $newTotal - $oldTotal);
+            $this->syncPiutang($invoice);
             app(PasienMembershipStatusService::class)->syncFromInvoice($invoice);
 
             InvoiceEditLog::create([
@@ -186,13 +191,15 @@ class InvoiceEditController extends Controller
                 'user_id' => Auth::id(),
                 'reason' => $data['reason'],
                 'old_values' => $old,
-                'new_values' => $new,
+                'new_values' => $new + ['kelebihan' => $excess],
             ]);
 
+            Pemicu::invoice($invoice->id); // journal, once this transaction is committed
+
             $message = 'Invoice berhasil diperbarui.';
-            if ($invoice->change_amount > 0 && $newTotal < $oldTotal) {
+            if ($excess > 0) {
                 $message .= ' Total baru lebih kecil dari yang sudah dibayar: kelebihan Rp '
-                    . number_format($this->refundDue($invoice), 0, ',', '.') . ' perlu dikembalikan. Setelah uangnya diserahkan, klik Konfirmasi Pengembalian di form ini.';
+                    . number_format($excess, 0, ',', '.') . ' perlu dikembalikan. Setelah uangnya diserahkan, klik Konfirmasi Pengembalian di form ini.';
             } elseif ($invoice->shortage_amount > 0) {
                 $message .= ' Kekurangan Rp ' . number_format($invoice->shortage_amount, 0, ',', '.') . ' dicatat sebagai piutang.';
             }
@@ -211,7 +218,7 @@ class InvoiceEditController extends Controller
         return DB::transaction(function () use ($data, $id) {
             $invoice = Invoice::lockForUpdate()->findOrFail($id);
 
-            $amount = $this->refundDue($invoice);
+            $amount = $invoice->kelebihanBelumKembali();
             if ($amount <= 0) {
                 return response()->json(['success' => false, 'message' => 'Tidak ada kelebihan bayar yang perlu dikembalikan.'], 422);
             }
@@ -232,32 +239,13 @@ class InvoiceEditController extends Controller
                 'old_values' => [],
                 'new_values' => ['refund_amount' => $amount],
             ]);
+            Pemicu::invoice($invoice->id);
 
             return response()->json([
                 'success' => true,
                 'message' => 'Pengembalian Rp ' . number_format($amount, 0, ',', '.') . ' tercatat sebagai kas keluar.',
             ]);
         });
-    }
-
-    /**
-     * Overpayment created by admin edits and not handed back yet. Taken from the edit logs, so change given
-     * at the kasir (already recorded as cash out when it was paid) is left out.
-     */
-    private function refundDue(Invoice $invoice): float
-    {
-        $changes = InvoiceEditLog::where('invoice_id', $invoice->id)
-            ->orderBy('id')
-            ->get(['old_values', 'new_values'])
-            ->filter(fn ($log) => isset($log->old_values['change_amount'], $log->new_values['change_amount']));
-
-        if ($changes->isEmpty()) {
-            return 0.0;
-        }
-
-        $fromEdits = (float) $changes->last()->new_values['change_amount'] - (float) $changes->first()->old_values['change_amount'];
-
-        return max(0.0, round($fromEdits - $this->refundedAmount($invoice), 2));
     }
 
     private function refundedAmount(Invoice $invoice): float
@@ -291,10 +279,10 @@ class InvoiceEditController extends Controller
     }
 
     /**
-     * Keep the piutang in line with the new total: it moves by the same amount as the invoice total
-     * (payments already made on it stay), and a new kekurangan without a piutang gets one.
+     * The piutang holds what is still owed plus the payments already made on it (same rule as the billing page);
+     * a new kekurangan without a piutang gets one.
      */
-    private function syncPiutang(Invoice $invoice, float $totalDelta): void
+    private function syncPiutang(Invoice $invoice): void
     {
         $piutang = Piutang::where('invoice_id', $invoice->id)->orderByDesc('id')->first();
 
@@ -311,12 +299,8 @@ class InvoiceEditController extends Controller
             ]);
         }
 
-        $piutang->amount = max(0, (float) $piutang->amount + $totalDelta);
-        if ($piutang->amount <= 0 && $invoice->shortage_amount > 0) {
-            $piutang->amount = (float) $invoice->shortage_amount;
-        }
-
         $paidPiutang = (float) ($piutang->paid_amount ?? 0);
+        $piutang->amount = $paidPiutang + (float) $invoice->shortage_amount;
         if ($paidPiutang >= (float) $piutang->amount) {
             $piutang->payment_status = 'paid';
             $piutang->payment_date = $piutang->payment_date ?: now();

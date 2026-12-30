@@ -275,7 +275,8 @@ $(function () {
     var checkCapacityUrl = "{{ route('hrd.libur.check_capacity') }}";
     var $jenis = $('#jenis_libur'), $mulai = $('#tanggal_mulai'), $selesai = $('#tanggal_selesai'), $alasan = $('#alasan');
     var $submit = $('#btnSubmitLibur');
-    var capacity = { key: null, blocked: [], max: null };
+    var maxBerturut = {{ (int) $maxBerturut }}; // 0 = no limit
+    var capacity = { key: null, blocked: [], max: null, berturut: null };
 
     function fmtDate(d) { return moment(d, 'YYYY-MM-DD').locale('id').format('D MMM YYYY'); }
 
@@ -336,7 +337,8 @@ $(function () {
 
         if (!days) {
             html = '<div class="alert alert-light border small mb-0"><i class="fas fa-info-circle mr-1"></i>'
-                + 'Jumlah hari dihitung inklusif. Libur 1 hari: isi tanggal mulai dan selesai sama.</div>';
+                + 'Jumlah hari dihitung inklusif. Libur 1 hari: isi tanggal mulai dan selesai sama.'
+                + (maxBerturut > 0 ? ' Maksimal ' + maxBerturut + ' hari berturut-turut.' : '') + '</div>';
         } else {
             var lines = ['Anda mengajukan <strong>' + days + ' hari</strong> (' + fmtDate(s) + (s !== e ? ' - ' + fmtDate(e) : '') + ').'];
             var cls = 'alert-info';
@@ -361,6 +363,15 @@ $(function () {
                     lines.push('<i class="fas fa-calendar-check mr-1"></i>' + hmMsg);
                 }
             }
+            // Requests right before / after this one count too (known once the server answered for these dates)
+            var berturut = Math.max(days, (capacity.key === s + '|' + e && capacity.berturut) || 0);
+            if (maxBerturut > 0 && berturut > maxBerturut) {
+                cls = 'alert-danger';
+                var maxMsg = 'Maksimal ' + maxBerturut + ' hari berturut-turut.'
+                    + (berturut > days ? ' Digabung dengan pengajuan Anda yang bersambung, totalnya menjadi ' + berturut + ' hari.' : '');
+                problem = problem || maxMsg;
+                lines.push('<i class="fas fa-ban mr-1"></i>' + maxMsg);
+            }
             if (capacity.key === s + '|' + e && capacity.blocked.length) {
                 cls = 'alert-danger';
                 var capMsg = 'Kuota libur penuh (maks. ' + capacity.max + ' orang/hari) pada: ' + $.map(capacity.blocked, fmtDate).join(', ') + '.';
@@ -381,7 +392,8 @@ $(function () {
         return $.getJSON(checkCapacityUrl, { start: s, end: e })
             .done(function (r) {
                 if ($mulai.val() + '|' + $selesai.val() !== key) return; // dates changed meanwhile
-                capacity = { key: key, blocked: (r && r.blockedDates) || [], max: r && r.capacity };
+                capacity = { key: key, blocked: (r && r.blockedDates) || [], max: r && r.capacity, berturut: r && r.consecutiveDays };
+                if (r && r.maxConsecutiveDays != null) maxBerturut = r.maxConsecutiveDays;
                 evaluate();
             });
             // On failure the server still validates capacity when submitting
@@ -428,7 +440,7 @@ $(function () {
     $('#btnCreateLibur').on('click', function () {
         $form[0].reset();
         P.clearFieldErrors($form);
-        capacity = { key: null, blocked: [], max: null };
+        capacity = { key: null, blocked: [], max: null, berturut: null };
         // Reload each time: Sundays used by other requests change
         hariMasuk = null;
         $hariMasukList.empty();

@@ -376,6 +376,13 @@
         <div class="modal-content"></div>
     </div>
 </div>
+
+<!-- Atasan langsung & bawahan (content loaded from hrd.employee.struktur) -->
+<div class="modal fade" id="strukturModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable" role="document">
+        <div class="modal-content"></div>
+    </div>
+</div>
 @endsection
 
 
@@ -660,6 +667,7 @@ $(function() {
                     var html = '<div class="btn-group">';
                     if (CAN_MANAGE) html += '<button type="button" class="btn btn-sm btn-primary open-employee-form" data-id="' + row.id + '" title="Edit data karyawan"><i class="fas fa-edit mr-1"></i>Edit</button>';
                     html += '<button type="button" class="btn btn-sm btn-outline-primary open-contracts" data-id="' + row.id + '" title="Riwayat, perpanjang, putus kontrak"><i class="fas fa-file-contract mr-1"></i>Kontrak</button>';
+                    html += '<button type="button" class="btn btn-sm btn-outline-primary open-struktur" data-id="' + row.id + '" title="Lihat atasan langsung dan bawahan"><i class="fas fa-sitemap mr-1"></i>Struktur</button>';
                     return html + '</div>';
                 }
             }
@@ -1444,6 +1452,19 @@ $(function() {
     $('#employees-table').on('click', '.open-contracts', function(e) {
         e.preventDefault();
         openContracts($(this).data('id'), false, !!$(this).data('baru'));
+    });
+
+    // ---------- Atasan langsung & bawahan (modal) ----------
+    var $strukturModal = $('#strukturModal');
+    var strukturRequest = null;
+
+    $('#employees-table').on('click', '.open-struktur', function() {
+        if (strukturRequest) strukturRequest.abort(); // a slow earlier answer must not replace this one
+        modalLoading($strukturModal, 'Memuat...');
+        $strukturModal.modal('show');
+        strukturRequest = $.ajax({ url: EMPLOYEE_URL + '/' + $(this).data('id') + '/struktur', type: 'GET', dataType: 'json' })
+            .done(function(res) { $strukturModal.find('.modal-content').html(res.html); })
+            .fail(function(xhr, status) { if (status !== 'abort') loadFailed($strukturModal, xhr); });
     });
 
     // From the detail modal: close it first (Bootstrap 4 does not stack modals)

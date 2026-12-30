@@ -177,6 +177,7 @@ Route::prefix('hrd')->middleware('role:Hrd|Manager|Head Manager|Employee|Admin|C
         Route::get('/employee/export', [EmployeeController::class, 'export'])->name('hrd.employee.export');
         Route::get('/employee/{id}/get-details', [EmployeeController::class, 'getDetails'])->name('hrd.employee.get-details');
         Route::get('/employee/{id}/logs', [EmployeeController::class, 'logs'])->name('hrd.employee.logs');
+        Route::get('/employee/{id}/struktur', [EmployeeController::class, 'struktur'])->name('hrd.employee.struktur');
         Route::get('/employee/{employeeId}/contracts', [EmployeeContractController::class, 'index'])->name('hrd.employee.contracts.index');
         Route::get('/employee/{employeeId}/contracts/{contractId}/document', [EmployeeContractController::class, 'document'])->name('hrd.employee.contracts.document');
         Route::get('/employee/{employeeId}/contracts/{contractId}/cetak', [EmployeeContractController::class, 'printLetter'])->name('hrd.employee.contracts.print');

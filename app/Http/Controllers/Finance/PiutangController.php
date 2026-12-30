@@ -269,6 +269,7 @@ class PiutangController extends Controller
             }
 
             DB::commit();
+            \App\Services\Akuntansi\Otomatis\Pemicu::invoice($invoiceId);
 
             return response()->json(['success' => true, 'message' => 'Pembayaran tercatat']);
         } catch (\Exception $e) {

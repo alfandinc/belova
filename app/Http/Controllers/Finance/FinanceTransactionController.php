@@ -225,6 +225,7 @@ class FinanceTransactionController extends Controller
                 );
 
                 if ($created) {
+                    \App\Services\Akuntansi\Otomatis\Pemicu::invoice($invoice->id);
                     $createdCount++;
                     $createdTotal += $changeAmount;
                 }
@@ -275,8 +276,12 @@ class FinanceTransactionController extends Controller
                     ->from('finance_transactions')
                     ->whereColumn('finance_transactions.invoice_id', 'finance_invoices.id')
                     ->where('finance_transactions.jenis_transaksi', 'out')
-                    ->whereRaw('ABS(finance_transactions.jumlah - finance_invoices.change_amount) < 0.01');
-            });
+                    ->where(fn ($q) => $q->where('finance_transactions.deskripsi', 'like', 'Kembalian%')
+                        ->orWhereRaw('ABS(finance_transactions.jumlah - finance_invoices.change_amount) < 0.01'));
+            })
+            // After an edit of the price change_amount also holds an overpayment, which was never given at the kasir
+            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('finance_invoice_edit_logs')
+                ->whereColumn('finance_invoice_edit_logs.invoice_id', 'finance_invoices.id')->where('new_values', 'like', '%"change_amount"%'));
 
         if ($cashOnly) {
             $query->where('payment_method', 'cash');
