@@ -40,7 +40,7 @@
     </ul>
   </li>
   <li>Pembelian, HPP dan biaya dari Pengajuan Dana <b>belum</b> masuk buku. Itu tahap berikutnya</li>
-  <li><b>HRD &gt; Data Karyawan :</b> tombol <b>Struktur</b> di tiap baris menampilkan atasan langsung dan bawahan karyawan</li>
+  <li><b>HRD &gt; Data Karyawan :</b> tombol <b>Struktur</b> di tiap baris menampilkan atasan langsung dan bawahan karyawan. Karyawan yang merangkap jabatan ditampilkan <b>per jabatan</b></li>
   <li><b>HRD &gt; Cuti &amp; Libur :</b>
     <ul>
       <li>Cuti dan ganti libur maksimal <b>2 hari berturut-turut</b>. Pengajuan yang tanggalnya bersambung dihitung jadi satu</li>

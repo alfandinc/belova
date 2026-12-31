@@ -94,6 +94,12 @@
     .photo-viewer-img { max-width: 100%; max-height: 70vh; border-radius: 8px; object-fit: contain; }
     .emp-avatar { width: 34px; height: 34px; min-width: 34px; border-radius: 50%; object-fit: cover; margin-right: 8px; flex: none; }
     .emp-avatar-initials { display: inline-flex; align-items: center; justify-content: center; background: #e9ecef; color: #6c757d; font-size: 12px; font-weight: 700; }
+    /* Atasan & bawahan modal: label left, people right */
+    .struktur-baris { display: flex; align-items: flex-start; }
+    .struktur-label { flex: 0 0 68px; line-height: 20px; padding-top: 9px; }
+    .struktur-isi { flex: 1; min-width: 0; }
+    .struktur-ket { line-height: 20px; padding: 9px 0 4px; }
+    .struktur-nama { min-width: 0; line-height: 1.25; }
     /* Tambah / edit karyawan: footer stays visible, the body scrolls */
     #employeeFormModal .ef-body { max-height: calc(100vh - 220px); overflow-y: auto; }
     #employeeFormModal .ef-tabs .nav-link { white-space: nowrap; }
@@ -824,7 +830,8 @@ $(function() {
             showConfirmButton: false,
             showCloseButton: true,
             width: 'auto',
-            padding: '1rem'
+            padding: '1rem',
+            keydownListenerCapture: true // Esc closes only the photo, not the modal behind it
         });
     });
 

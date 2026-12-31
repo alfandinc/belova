@@ -525,26 +525,44 @@ class EmployeeController extends Controller
     }
 
     /**
-     * Atasan langsung & bawahan langsung (modal content). Same resolver as the pengajuan approvals, so this
-     * shows exactly who approves this employee's cuti / lembur / tidak masuk.
+     * Atasan langsung & bawahan langsung per jabatan (modal content). The people come from the same resolver as the
+     * pengajuan approvals, so this shows exactly who approves this employee's cuti / lembur / tidak masuk.
      */
     public function struktur($id)
     {
-        $employee = Employee::withInactive()->with('positions')->findOrFail($id);
+        $employee = Employee::withInactive()
+            ->with(['positions.parentPositions.employees:id', 'positions.childPositions'])
+            ->findOrFail($id);
+
         $karyawan = fn(array $ids) => Employee::with('positions.divisions')->whereIn('id', $ids)->orderBy('nama')->get();
-        $parentPositionIds = $this->getDirectParentPositionIds($employee);
+        $atasan = $karyawan($this->getDirectManagerEmployeeIds($employee));
+        $bawahan = $karyawan($this->getSubordinateEmployeeIds($employee));
+
+        // The people holding one of the positions, with only the jabatan that links them to this employee
+        $pemegang = fn($orang, $positionIds) => $orang
+            ->map(fn($e) => ['karyawan' => $e, 'posisi' => $e->positions->whereIn('id', $positionIds)])
+            ->filter(fn($baris) => $baris['posisi']->isNotEmpty())
+            ->values();
+
+        $jabatan = $employee->positions
+            ->sortBy([fn($a, $b) => $b->pivot->is_primary <=> $a->pivot->is_primary, fn($a, $b) => $a->name <=> $b->name])
+            ->map(function ($position) use ($atasan, $bawahan, $pemegang) {
+                $parents = $position->directParentPositions();
+
+                return [
+                    'posisi' => $position,
+                    'utama' => (bool) $position->pivot->is_primary,
+                    'atasan' => $pemegang($atasan, $parents->pluck('id')),
+                    'bawahan' => $pemegang($bawahan, $position->directChildPositions()->pluck('id')),
+                    'punyaPosisiAtasan' => $parents->isNotEmpty(),
+                    // Atasan positions without an active karyawan
+                    'posisiKosong' => $parents->filter(fn($p) => $p->employees->isEmpty())->pluck('name')->sort(),
+                ];
+            })->values();
 
         return response()->json([
             'success' => true,
-            'html' => view('hrd.employee._struktur', [
-                'employee' => $employee,
-                'atasan' => $karyawan($this->getDirectManagerEmployeeIds($employee)),
-                'bawahan' => $karyawan($this->getSubordinateEmployeeIds($employee)),
-                'punyaPosisiAtasan' => !empty($parentPositionIds),
-                // Atasan positions without an active karyawan
-                'posisiKosong' => Position::whereIn('id', $parentPositionIds)->whereDoesntHave('employees')
-                    ->orderBy('name')->pluck('name'),
-            ])->render(),
+            'html' => view('hrd.employee._struktur', compact('employee', 'jabatan'))->render(),
         ]);
     }
 
